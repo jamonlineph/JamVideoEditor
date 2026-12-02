@@ -20,6 +20,7 @@ export * from "./ops/elements.js";
 export * from "./ops/edit.js";
 export * from "./ops/arrange.js";
 export * from "./ops/clipboard.js";
+export * from "./ops/freeze.js";
 export * from "./ops/visual.js";
 export * from "./ops/transitions.js";
 export * from "./ops/speedOps.js";

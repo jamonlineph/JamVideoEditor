@@ -216,10 +216,15 @@ function ClipActions({ el }: { el: Element }) {
     const { playhead } = ui.get();
     return playhead > el.start && playhead < el.start + el.duration;
   });
+  const canFreeze = useSyncExternalStore(ui.subscribe, () => {
+    const { playhead } = ui.get();
+    return playhead >= el.start - 1e-3 && playhead <= el.start + el.duration + 1e-3;
+  });
   return (
     <div className="inspector-actions" role="toolbar" aria-label="Clip actions">
       <button className="icon ghost" title="Split at playhead" aria-label="Split at playhead" disabled={!canSplit} onClick={() => run("split", { elementId, time: ui.get().playhead })}><EditorIcon name="split" /></button>
       <button className="icon ghost" title="Duplicate" aria-label="Duplicate" onClick={() => run("duplicate", { elementId })}><EditorIcon name="copy" /></button>
+      {el.type === "video" && el.trackId === live.state.project?.tracks[0].id && <button className="icon ghost" title="Freeze frame: hold the frame at the playhead for 2 s" aria-label="Freeze frame" disabled={!canFreeze} onClick={() => run("freezeFrame", { elementId, atSeconds: ui.get().playhead })}><EditorIcon name="freeze" /></button>}
       {(el.type === "video" || el.type === "image" || el.type === "audio") && <button className="icon ghost" title="Replace media" aria-label="Replace media" onClick={() => openPanel(el.type, "replace")}><EditorIcon name="replace" /></button>}
       <button className="icon ghost danger" title="Delete" aria-label="Delete" onClick={() => run("delete", { elementIds: [elementId] })}><EditorIcon name="delete" /></button>
     </div>

@@ -222,6 +222,18 @@ describe("MCP tool surface", () => {
     await call("convertToMain", { elementId: clipB, index: 0 });
     const dup = (await call("duplicate", { elementId: overlay })).elementId;
     {
+      const target = host.project.tracks[0].elementIds.map((id) => host.project.elements[id]).find((e) => e.type === "video")!;
+      const before = host.project.tracks[0].elementIds.length;
+      const frozen = await call("freezeFrame", { elementId: target.id, atSeconds: target.start + Math.min(0.5, target.duration / 2), durationSeconds: 1.5 });
+      const still = host.project.elements[frozen.elementId];
+      expect(still.type).toBe("image");
+      expect(still.duration).toBeCloseTo(1.5);
+      expect(host.project.tracks[0].elementIds.length).toBe(before + 2);
+      expect(fs.existsSync(host.project.media[frozen.mediaId].path)).toBe(true);
+      await call("undo");
+      expect(host.project.tracks[0].elementIds.length).toBe(before);
+    }
+    {
       const mainBefore = host.project.tracks[0].elementIds.length;
       const copied = await call("copyElements", { elementIds: [clipB, overlay] });
       expect(copied.count).toBe(2);
