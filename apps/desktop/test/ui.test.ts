@@ -93,6 +93,8 @@ describe("desktop app", () => {
     const [first] = await mainIds();
     await app.call("setSelection", { elementIds: [first] });
     await app.waitFor(`document.querySelector(".inspector .kind")?.textContent.startsWith("video")`);
+    expect(await app.eval(clickButton("Color", ".inspector-tabs"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".inspector .panel-list")`);
     expect(await app.eval(clickButton("Adjust", ".panel-list"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".inspector .field input[type=range]")`);
     const before = await app.eval<number>("window.jamcut.live.state.version");
@@ -130,6 +132,8 @@ describe("desktop app", () => {
   it("double-clicking a slider restores its default", async () => {
     const [first] = await mainIds();
     await app.call("setSelection", { elementIds: [first] });
+    await app.waitFor(`!!document.querySelector(".inspector-tabs")`);
+    expect(await app.eval(clickButton("Layout", ".inspector-tabs"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".panel-list")`);
     expect(await app.eval(clickButton("Transform", ".panel-list"))).toBe(true);
     const scaleInput = `[...document.querySelectorAll(".inspector .field")].find((f) => f.querySelector("label")?.textContent?.trim().endsWith("Scale")).querySelector("input")`;

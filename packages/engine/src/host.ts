@@ -23,6 +23,7 @@ import { acquireLock } from "./lock.js";
 import { expandHome } from "./ffmpeg.js";
 import { createFfprobe, type Prober } from "./media/probe.js";
 import { listMediaFolder } from "./inbox.js";
+import { writeProjectThumbnail } from "./media/projectThumbnail.js";
 import { JobManager } from "./jobs.js";
 import { AudioService } from "./audio/service.js";
 import { RenderService } from "./render/service.js";
@@ -244,6 +245,7 @@ export class EngineHost extends EventEmitter {
         });
         const change: ChangeEvent = { projectId: id, kind: e.kind, version: e.version, label: e.label, source: e.source, patches: e.patches };
         this.emit("change", change);
+        this.scheduleThumbnail(id, row.dir, () => session.state);
       });
       this.current = { id, session, store, release, unsubscribe };
     } catch (e) {
@@ -253,6 +255,7 @@ export class EngineHost extends EventEmitter {
       throw e;
     }
     this.library.touchOpened(id, this.now());
+    if (!row.thumbnailPath || !fs.existsSync(row.thumbnailPath)) this.scheduleThumbnail(id, row.dir, () => (this.current?.id === id ? this.current.session.state : null), 0);
     this.setAppState({ screen: "editor", openProjectId: id, selection: { elementIds: [] }, playheadSeconds: 0, activeTool: null, isPlaying: false });
     this.persistSessionFile();
     this.emit("change", { projectId: id, kind: "open", version: this.current.session.version, label: "open", source: "engine", patches: [] } satisfies ChangeEvent);
@@ -262,6 +265,7 @@ export class EngineHost extends EventEmitter {
   closeProject(): string | null {
     const cur = this.current;
     if (!cur) return null;
+    this.flushThumbnail(cur.id);
     cur.unsubscribe();
     cur.store.saveState(cur.session.state, cur.session.version, this.now());
     cur.store.close();
@@ -469,7 +473,45 @@ export class EngineHost extends EventEmitter {
     return this.settings;
   }
 
+  private readonly thumbnailTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>();
+  private disposed = false;
+
+  /**
+   * Refresh the Home screen's thumbnail a little after edits settle (one FFmpeg frame grab, from
+   * the first main-track clip). Failures only leave the previous thumbnail in place.
+   */
+  private scheduleThumbnail(id: string, dir: string, state: () => Project | null, delayMs = 2500) {
+    const prev = this.thumbnailTimers.get(id);
+    if (prev) clearTimeout(prev.timer);
+    const run = () => {
+      this.thumbnailTimers.delete(id);
+      const project = state();
+      if (!project || this.disposed) return;
+      void writeProjectThumbnail(project, dir).then((file) => {
+        if (this.disposed || !file) return;
+        const row = this.library.get(id);
+        if (!row || row.thumbnailPath === file) return;
+        // Home polls the project list, so it picks the new picture up without a change event.
+        this.library.updateSummary(id, { updatedAt: row.updatedAt, thumbnailPath: file });
+      }).catch(() => {});
+    };
+    const timer = setTimeout(run, delayMs);
+    timer.unref?.();
+    this.thumbnailTimers.set(id, { timer, run });
+  }
+
+  /** Make a pending thumbnail now (closing a project should not lose it). */
+  private flushThumbnail(id: string) {
+    const pending = this.thumbnailTimers.get(id);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pending.run();
+  }
+
   dispose() {
+    for (const t of this.thumbnailTimers.values()) clearTimeout(t.timer);
+    this.thumbnailTimers.clear();
+    this.disposed = true;
     void this.jobs.cancelAll();
     this.render.dispose();
     this.closeProjectKeepingSession();

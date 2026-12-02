@@ -21,7 +21,7 @@ import {
 import { live, selectedElements, useFeatures, useLive, type Features } from "./live.js";
 import { ui, useUi, capturePointer, seek } from "./uiStore.js";
 import { PreviewTile } from "./PreviewTile.js";
-import { EditorIcon } from "./EditorIcon.js";
+import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { TextStylePanel } from "./TextStylePanel.js";
 import type { PreviewKind } from "./thumbs.js";
 
@@ -155,35 +155,105 @@ export function Inspector() {
 
   const el = sel[0];
   const styleAliases = ["textFont", "textPreset", "captionStyle"];
-  const panels = TOOL_PANELS.filter((p) => p.data.appliesTo.includes(el.type) && !styleAliases.includes(p.id));
+  const panels = TOOL_PANELS.filter((p) => p.data.appliesTo.includes(el.type) && !styleAliases.includes(p.id) && !HEADER_ACTIONS.includes(p.id));
   const defaultPanel = el.type === "text" || el.type === "caption" ? "textStyle" : panels[0]?.id;
-  const requestedPanel = activePanel ?? s.appState?.activeTool ?? defaultPanel;
+  // The panel you last opened for this kind of clip; another kind's choice does not carry over
+  // (grading several videos keeps Color open, but selecting a title opens its text style).
+  const chosen = activePanel && panelForType.get(el.type) === activePanel ? activePanel : undefined;
+  const requestedPanel = chosen ?? s.appState?.activeTool ?? panelForType.get(el.type) ?? defaultPanel;
   const panel = panels.find((p) => p.id === (styleAliases.includes(requestedPanel) ? "textStyle" : requestedPanel)) ?? panels.find((p) => p.id === defaultPanel) ?? panels[0];
   const onMain = mainTrack(project).elementIds.includes(el.id);
+  const tabs = INSPECTOR_TABS.map((t) => ({ ...t, panels: panels.filter((p) => tabOf(p.id, p.category) === t.id) })).filter((t) => t.panels.length);
+  const tab = tabs.find((t) => t.panels.some((p) => p.id === panel?.id)) ?? tabs[0];
+  if (panel) lastPanelInTab.set(tab.id, panel.id);
+  const choose = (id: string) => openPanel(el.type, id);
+  const openTab = (t: (typeof tabs)[number]) => choose(t.panels.find((p) => p.id === lastPanelInTab.get(t.id))?.id ?? t.panels[0].id);
   return (
     <div className="inspector">
       <div className="head">
-        <div className="kind">
-          {el.type}
-          {onMain ? " · main track" : ""}
+        <div className="inspector-head-row">
+          <div className="kind">
+            {el.type}
+            {onMain ? " · main track" : ""}
+          </div>
+          <ClipActions el={el} />
         </div>
         <div className="inspector-selection-name">{el.name ?? (el.type === "text" ? el.text : "mediaId" in el ? project.media[el.mediaId]?.name ?? el.type : el.type)}</div>
         <div className="muted small">
           {el.start.toFixed(2)}s → {(el.start + el.duration).toFixed(2)}s ({el.duration.toFixed(2)}s)
         </div>
       </div>
-      <div className="panel-list">
-        {panels.map((p) => (
-          <button key={p.id} className={p.id === panel.id ? "on" : ""} aria-pressed={p.id === panel.id} onClick={() => ui.set({ panel: p.id })}>
-            {p.id === "textStyle" ? "Style" : p.name}
-          </button>
-        ))}
-      </div>
+      {tabs.length > 1 && (
+        <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
+          {tabs.map((t) => (
+            <button key={t.id} role="tab" className={t.id === tab.id ? "on" : ""} aria-selected={t.id === tab.id} title={t.label} onClick={() => openTab(t)}>
+              <EditorIcon name={t.icon} />
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {tab.panels.length > 1 && (
+        <div className="panel-list">
+          {tab.panels.map((p) => (
+            <button key={p.id} className={p.id === panel.id ? "on" : ""} aria-pressed={p.id === panel.id} onClick={() => choose(p.id)}>
+              {p.id === "textStyle" ? "Style" : p.name}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="pane">
         <SelectedPanel id={panel.id} el={el} project={project} onMain={onMain} />
       </div>
     </div>
   );
+}
+
+function ClipActions({ el }: { el: Element }) {
+  const elementId = el.id;
+  // Re-renders only when "the playhead is inside this clip" changes, not on every frame.
+  const canSplit = useSyncExternalStore(ui.subscribe, () => {
+    const { playhead } = ui.get();
+    return playhead > el.start && playhead < el.start + el.duration;
+  });
+  return (
+    <div className="inspector-actions" role="toolbar" aria-label="Clip actions">
+      <button className="icon ghost" title="Split at playhead" aria-label="Split at playhead" disabled={!canSplit} onClick={() => run("split", { elementId, time: ui.get().playhead })}><EditorIcon name="split" /></button>
+      <button className="icon ghost" title="Duplicate" aria-label="Duplicate" onClick={() => run("duplicate", { elementId })}><EditorIcon name="copy" /></button>
+      {(el.type === "video" || el.type === "image" || el.type === "audio") && <button className="icon ghost" title="Replace media" aria-label="Replace media" onClick={() => openPanel(el.type, "replace")}><EditorIcon name="replace" /></button>}
+      <button className="icon ghost danger" title="Delete" aria-label="Delete" onClick={() => run("delete", { elementIds: [elementId] })}><EditorIcon name="delete" /></button>
+    </div>
+  );
+}
+
+/** Split, Duplicate and Delete are one-click actions in the Inspector header, not panels. */
+const HEADER_ACTIONS = ["split", "duplicate", "delete"];
+
+/** Inspector sections. Panels are grouped by their catalog category, with a few moves for clarity. */
+const INSPECTOR_TABS = [
+  { id: "text", label: "Text", icon: "text" },
+  { id: "layout", label: "Layout", icon: "transform" },
+  { id: "time", label: "Speed", icon: "speed" },
+  { id: "color", label: "Color", icon: "color" },
+  { id: "effects", label: "Effects", icon: "effects" },
+  { id: "audio", label: "Audio", icon: "audio" },
+  { id: "animate", label: "Animate", icon: "animate" },
+] as const satisfies readonly { id: string; label: string; icon: EditorIconName }[];
+
+function tabOf(panelId: string, category: string): (typeof INSPECTOR_TABS)[number]["id"] {
+  if (panelId === "keyframeEasing" || panelId === "textAnimation") return "animate";
+  if (panelId === "replace") return "layout";
+  if (category === "captions" || category === "text") return "text";
+  return (INSPECTOR_TABS.some((t) => t.id === category) ? category : "layout") as (typeof INSPECTOR_TABS)[number]["id"];
+}
+
+/** The panel last opened in each section, so switching sections back and forth keeps your place. */
+const lastPanelInTab = new Map<string, string>();
+/** The panel last opened for each kind of clip (video, text, audio, ...). */
+const panelForType = new Map<string, string>();
+function openPanel(type: string, id: string) {
+  panelForType.set(type, id);
+  ui.set({ panel: id });
 }
 
 function SelectedPanel(props: Omit<Parameters<typeof PanelBody>[0], "playhead">) {
