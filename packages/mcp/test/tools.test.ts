@@ -222,6 +222,11 @@ describe("MCP tool surface", () => {
     await call("convertToMain", { elementId: clipB, index: 0 });
     const dup = (await call("duplicate", { elementId: overlay })).elementId;
     {
+      const ws = await call("workspaceSummary", { recentExports: 2 });
+      expect(ws.bytes.projects).toBeGreaterThan(0);
+      expect(Array.isArray(ws.recentExports)).toBe(true);
+    }
+    {
       const intro = (await call("addMarker", { timeSeconds: 0, name: "Intro", kind: "chapter" })).marker;
       const note = (await call("addMarker", { timeSeconds: 1, name: "check audio" })).marker;
       await call("updateMarker", { markerId: note.id, kind: "chapter", name: "Main part", color: "#5fd39a" });

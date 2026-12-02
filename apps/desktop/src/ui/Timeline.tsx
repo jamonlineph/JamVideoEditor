@@ -418,7 +418,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
               </div>
             ))}
             {dropX !== null && <div className="drop-line" style={{ left: dropX }} />}
-            <TimelinePlayhead scroller={scroller} pps={pps} />
+            <TimelinePlayhead scroller={scroller} pps={pps} fps={project.canvas.fps} />
           </div>
         </div>
       </div>
@@ -426,14 +426,19 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   );
 }
 
-function TimelinePlayhead({ scroller, pps }: { scroller: RefObject<HTMLDivElement | null>; pps: number }) {
+function TimelinePlayhead({ scroller, pps, fps }: { scroller: RefObject<HTMLDivElement | null>; pps: number; fps: number }) {
   const marker = useRef<HTMLDivElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     let previous = ui.get().playhead;
     const update = () => {
       const { playhead, playing } = ui.get();
       const x = playhead * pps;
       marker.current!.style.transform = `translateX(${x}px)`;
+      // Updated in place: the playhead moves every frame and must not re-render the timeline.
+      label.current!.textContent = formatTime(playhead, fps);
+      // Keep the label inside the timeline near 0.
+      label.current!.style.transform = x < 32 ? `translateX(${-Math.min(x, 32)}px)` : "translateX(-50%)";
       const el = scroller.current;
       if (el && playing && previous !== playhead && (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 24)) {
         el.scrollLeft = Math.max(0, x - Math.min(80, el.clientWidth / 3));
@@ -442,8 +447,8 @@ function TimelinePlayhead({ scroller, pps }: { scroller: RefObject<HTMLDivElemen
     };
     update();
     return ui.subscribe(update);
-  }, [pps, scroller]);
-  return <div className="playhead" ref={marker} />;
+  }, [pps, fps, scroller]);
+  return <div className="playhead" ref={marker}><span className="playhead-time" ref={label} /></div>;
 }
 
 function Clip({ el, project, pps, selected, drag, onPointerDown }: { el: Element; project: Project; pps: number; selected: boolean; drag: Drag | null; onPointerDown: (e: React.PointerEvent, kind: "body" | "l" | "r") => void }) {

@@ -57,6 +57,24 @@ type Filter = (typeof filters)[number]["id"];
 type Aspect = (typeof aspects)[number]["id"];
 type CreationMode = "empty" | "files";
 
+interface WorkspaceSummary {
+  bytes: { projects: number; exports: number; cache: number };
+  freeBytes: number | null;
+  recentExports: { name: string; path: string; sizeBytes: number; modifiedAt: number }[];
+}
+
+function bytes(n: number) {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
 function editedLabel(time: number) {
   const date = new Date(time);
   return `Edited ${date.toDateString() === new Date().toDateString() ? "today" : date.toLocaleDateString(undefined, { dateStyle: "medium" })}`;
@@ -94,6 +112,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
   const [createMode, setCreateMode] = useState<CreationMode | null>(null);
   const [opening, setOpening] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [workspace, setWorkspace] = useState<WorkspaceSummary>();
 
   useEffect(() => {
     if (!connected) return;
@@ -118,6 +137,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
           setJobs(result.jobs);
           setWaiting(result.waiting);
         }),
+        live.call<WorkspaceSummary>("workspaceSummary", { recentExports: 4 }).then((result) => { if (!stopped) setWorkspace(result); }),
         live.call<{ shortcutMap: ShortcutMapId }>("getSettings").then((result) => { if (!stopped) setShortcutMap(result.shortcutMap); }),
       ];
       await Promise.allSettled(tasks);
@@ -177,6 +197,33 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
               {item.id === "inbox" && !!inbox?.length && <span className="nav-count">{inbox.length}</span>}
             </button>
           ))}
+          {workspace && <div className="home-nav-footer">
+            {workspace.recentExports.length > 0 && <section aria-labelledby="recent-exports">
+              <h2 id="recent-exports">Recent exports</h2>
+              <ul>
+                {workspace.recentExports.map((file) => (
+                  <li key={file.path}>
+                    <button className="ghost" title={`${file.name}\n${WEB ? "Download" : "Show in folder"}`} onClick={() => void import("electron").then(({ ipcRenderer }) => ipcRenderer.invoke("reveal", file.path)).catch((error: Error) => live.toast("error", error.message))}>
+                      <EditorIcon name={/\.(mp3|wav|m4a)$/i.test(file.name) ? "audio" : /\.(srt|vtt|txt)$/i.test(file.name) ? "captions" : "export"} />
+                      <span>{file.name}</span>
+                      <small>{bytes(file.sizeBytes)}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>}
+            <section className="home-storage" aria-label="Storage">
+              <div className="storage-bar" aria-hidden="true">
+                {(["projects", "exports", "cache"] as const).map((k) => <i key={k} className={k} style={{ flexGrow: workspace.bytes[k] }} />)}
+              </div>
+              <dl>
+                <div><dt><i className="projects" />Projects</dt><dd>{bytes(workspace.bytes.projects)}</dd></div>
+                <div><dt><i className="exports" />Exports</dt><dd>{bytes(workspace.bytes.exports)}</dd></div>
+                <div><dt><i className="cache" />Cache</dt><dd>{bytes(workspace.bytes.cache)}</dd></div>
+                {workspace.freeBytes !== null && <div><dt>Free on disk</dt><dd>{bytes(workspace.freeBytes)}</dd></div>}
+              </dl>
+            </section>
+          </div>}
         </nav>
         <main className="home-content" key={section}>
           {section === "projects" && <>

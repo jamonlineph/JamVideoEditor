@@ -174,6 +174,35 @@ export const projectTools = [
     handler: async (a, ctx) => ({ inbox: ctx.host.paths.inbox, files: await ctx.host.listInbox({ probe: a.probe }) }),
   }),
   defineTool({
+    name: "workspaceSummary",
+    title: "Workspace summary",
+    category: "project",
+    description: "Disk use of the workspace (projects, exports, cache), free space on its drive, and the most recent exports in the outbox.",
+    input: z.object({ recentExports: z.number().int().min(0).max(20).optional() }),
+    readOnly: true,
+    handler: (a, ctx) => {
+      const { paths } = ctx.host;
+      const exportExts = /\.(mp4|mov|webm|gif|mp3|wav|m4a|png|srt|vtt|txt)$/i;
+      const exports = listFiles(paths.outbox)
+        .filter((f) => exportExts.test(f.name))
+        .sort((x, y) => y.modifiedAt - x.modifiedAt)
+        .slice(0, a.recentExports ?? 4);
+      let freeBytes: number | null = null;
+      try {
+        const st = fs.statfsSync(paths.root);
+        freeBytes = st.bavail * st.bsize;
+      } catch {
+        // statfs is missing on some platforms; leave free space unknown.
+      }
+      return {
+        root: paths.root,
+        bytes: { projects: dirSize(paths.projects), exports: dirSize(paths.outbox), cache: dirSize(paths.cache) },
+        freeBytes,
+        recentExports: exports,
+      };
+    },
+  }),
+  defineTool({
     name: "create_project",
     title: "Create project from files",
     category: "project",
@@ -247,3 +276,48 @@ export const projectTools = [
     }),
   }),
 ];
+
+interface FileEntry {
+  name: string;
+  path: string;
+  sizeBytes: number;
+  modifiedAt: number;
+}
+
+function listFiles(dir: string): FileEntry[] {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isFile() && !d.name.startsWith("."))
+      .map((d) => {
+        const file = path.join(dir, d.name);
+        const st = fs.statSync(file);
+        return { name: d.name, path: file, sizeBytes: st.size, modifiedAt: st.mtimeMs };
+      });
+  } catch {
+    return [];
+  }
+}
+
+/** Total size of a folder, stopping after a bounded number of entries so huge folders stay quick. */
+function dirSize(dir: string, budget = { left: 20000 }): number {
+  let total = 0;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const d of entries) {
+    if (budget.left-- <= 0) break;
+    const file = path.join(dir, d.name);
+    if (d.isDirectory()) total += dirSize(file, budget);
+    else if (d.isFile()) {
+      try {
+        total += fs.statSync(file).size;
+      } catch {
+        // Removed while we looked.
+      }
+    }
+  }
+  return total;
+}

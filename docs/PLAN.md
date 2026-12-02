@@ -19,7 +19,7 @@ Written 2 December 2026. A working plan for the next round of features, a crimso
 | 2.2 Inspector tabs | Done |
 | 2.3 Tool rail | Done on wide windows; compact and Android layouts are unchanged |
 | 2.4 Home thumbnails | Done |
-| 2.5 Polish | Not started |
+| 2.5 Polish | Done: playhead timecode label; Home sidebar shows recent exports and storage (Inbox count was already there) |
 | R Rename | Done. Instead of moving the old workspace folder, the app keeps using `~/Movies/OpenEdits` (or `~/Videos/OpenEdits`) when it exists and no JamCut folder does. `OPENEDITS_*` env vars, the `openedits` CLI, the old token header and cookie still work |
 | Phase 3, 4 | Not started |
 
