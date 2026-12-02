@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { TextStyle } from "@openedits/core";
+import type { TextStyle } from "@jamcut/core";
 
 /** View state that only this window cares about (not shared with agents). */
 export interface UiState {
@@ -36,7 +36,7 @@ export const ui = {
  * about it. The editor routes this to the player.
  */
 export function seek(seconds: number) {
-  window.dispatchEvent(new CustomEvent("openedits-seek", { detail: seconds }));
+  window.dispatchEvent(new CustomEvent("jamcut-seek", { detail: seconds }));
 }
 
 export function useUi<K extends keyof UiState>(key: K): UiState[K] {

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addMediaToTimeline, applyTranscriptOps, mainTrack, normalizeWord, timelineWords } from "@openedits/core";
+import { addMediaToTimeline, applyTranscriptOps, mainTrack, normalizeWord, timelineWords } from "@jamcut/core";
 import { EngineHost, alignWords, chunkBoundaries, dtwPreset, findPauses, levelStats, parseWhisperJson, refineWordBounds, rmsEnvelope, toMono, renderAudioMix } from "../src/index.js";
 import { canSpeak, haveWhisper, speechClip, tempWorkspace, testMedia } from "./media.js";
 

@@ -1,3 +1,4 @@
+export * from "./legacyEnv.js";
 export * from "./workspace.js";
 export * from "./library.js";
 export * from "./projectStore.js";

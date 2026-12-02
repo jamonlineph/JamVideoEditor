@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds OpenEdits Studio for Android and Googlebooks: one .apk with the whole editor (engine,
+# Builds JamCut Studio for Android and Googlebooks: one .apk with the whole editor (engine,
 # FFmpeg, UI), for 64-bit ARM and Intel/AMD devices. Uses the Android SDK's own tools (no Gradle,
 # no libraries).
 #
@@ -18,7 +18,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME to the Android SDK}}"
 version="$(node -p "require('$root/package.json').version")"
-out="${1:-$root/release/dist/OpenEdits-Studio-$version-android.apk}"
+out="${1:-$root/release/dist/JamCut-Studio-$version-android.apk}"
 stage="$here/build/stage"
 abis="${ANDROID_ABIS:-arm64-v8a,x86_64}"
 case "$abis" in
@@ -65,13 +65,13 @@ for abi in ${abis//,/ }; do cp -r "$stage/lib/$abi" "$work/native/lib/"; done
 "$tools/zipalign" -f -p 4 "$work/unsigned.apk" "$work/aligned.apk"
 
 keystore="${ANDROID_KEYSTORE:-}"
-password="${ANDROID_KEYSTORE_PASSWORD:-openedits}"
-alias="${ANDROID_KEY_ALIAS:-openedits}"
+password="${ANDROID_KEYSTORE_PASSWORD:-jamcut}"
+alias="${ANDROID_KEY_ALIAS:-jamcut}"
 if [ -z "$keystore" ]; then
   keystore="$here/build/throwaway.keystore"
   if [ ! -f "$keystore" ]; then
     keytool -genkeypair -keystore "$keystore" -storepass "$password" -keypass "$password" -alias "$alias" \
-      -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=OpenEdits Studio" >/dev/null 2>&1
+      -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=JamCut Studio" >/dev/null 2>&1
   fi
   echo "signing with a throwaway key (set ANDROID_KEYSTORE to use your own)"
 fi

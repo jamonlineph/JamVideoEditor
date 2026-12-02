@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { compositionDuration, mainTrack, clipBoundaries } from "@openedits/core";
+import { compositionDuration, mainTrack, clipBoundaries } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
 import { ui, useUi, type UiState } from "./uiStore.js";
 import { Dock, DOCK_LABEL, DOCK_RAIL, importFiles } from "./Dock.js";
@@ -193,11 +193,11 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
     };
     window.addEventListener("menu", onMenu);
     const onSeek = (e: Event) => viewport.current?.player?.seek((e as CustomEvent<number>).detail);
-    window.addEventListener("openedits-seek", onSeek);
+    window.addEventListener("jamcut-seek", onSeek);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("menu", onMenu);
-      window.removeEventListener("openedits-seek", onSeek);
+      window.removeEventListener("jamcut-seek", onSeek);
     };
   }, [shortcutMap]);
 

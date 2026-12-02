@@ -1,4 +1,4 @@
-import { fontStack, isVisibleHexColor, type CaptionLayer, type ShapeLayer, type StickerLayer, type TextLayer, type TextStyle } from "@openedits/core";
+import { fontStack, isVisibleHexColor, type CaptionLayer, type ShapeLayer, type StickerLayer, type TextLayer, type TextStyle } from "@jamcut/core";
 
 export interface Raster {
   canvas: OffscreenCanvas;

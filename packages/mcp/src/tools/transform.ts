@@ -19,7 +19,7 @@ import {
   setSpeedCurve,
   setTransform,
   splitScreen,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
 import { easingInput, element, expectedVersion, hexColor, keyframeProperty, mutate, resolveElementId, round, transformInput } from "./common.js";
 

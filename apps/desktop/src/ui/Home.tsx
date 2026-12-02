@@ -165,7 +165,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
   return (
     <div className="home-shell">
       <header className="titlebar home-titlebar">
-        <span className="brand"><Logo />OpenEdits Studio</span>
+        <span className="brand"><Logo />JamCut Studio</span>
         <div className="spacer" />
         <span className="connection-status" role="status">
           <i className={`status-dot ${connected ? "" : "off"}`} />
@@ -260,7 +260,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
                 <span>Couldn’t load the inbox.</span><button disabled={!connected} onClick={refresh}>Retry</button>
               </div>}
               {!inbox && !inboxError && <p className="muted" role="status">{connected ? "Loading inbox…" : "Waiting for the engine…"}</p>}
-              {inbox?.length === 0 && <p className="muted">{WEB ? "Files shared to OpenEdits Studio from other apps appear here." : <>Drop media into <code>{path.join(WORKSPACE, "inbox")}</code>.</>}</p>}
+              {inbox?.length === 0 && <p className="muted">{WEB ? "Files shared to JamCut Studio from other apps appear here." : <>Drop media into <code>{path.join(WORKSPACE, "inbox")}</code>.</>}</p>}
               {inbox?.map((file) => (
                 <div className="list-row" key={file.path}>
                   <EditorIcon name={file.kind === "audio" ? "audio" : "media"} />

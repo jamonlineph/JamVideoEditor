@@ -12,7 +12,7 @@ import WebSocket from "ws";
 const [port, token, clip, outDir] = process.argv.slice(2);
 if (!port || !token || !clip || !outDir) throw new Error("usage: emulator-check.mjs <port> <token> <clip> <out-dir>");
 const base = `http://127.0.0.1:${port}`;
-const headers = { "x-openedits-token": token };
+const headers = { "x-jamcut-token": token };
 fs.mkdirSync(outDir, { recursive: true });
 
 const step = (text) => console.log(`--- ${text}`);

@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { EditError, compositionDuration } from "@openedits/core";
-import { expandHome, type JobInfo, type RenderOutput } from "@openedits/engine";
+import { EditError, compositionDuration } from "@jamcut/core";
+import { expandHome, type JobInfo, type RenderOutput } from "@jamcut/engine";
 import { IMAGES_KEY, defineTool, type ToolContext } from "../defineTool.js";
 import { round } from "./common.js";
 

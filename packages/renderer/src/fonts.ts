@@ -1,4 +1,4 @@
-import { FONTS, type Scene } from "@openedits/core";
+import { FONTS, type Scene } from "@jamcut/core";
 
 const bundled = new Set(FONTS.filter(({ data }) => data.builtIn).map(({ data }) => data.family));
 

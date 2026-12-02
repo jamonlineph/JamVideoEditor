@@ -1,5 +1,5 @@
 // "electron" for the compositor page when it runs in a browser view instead of a hidden Electron
-// window (OPENEDITS_RENDER_HOST=web; on Android the app keeps this page open in a WebView). The page's
+// window (JAMCUT_RENDER_HOST=web; on Android the app keeps this page open in a WebView). The page's
 // messages to and from the engine go over a WebSocket (/web/render-host) instead of Electron's IPC.
 type Handler = (event: unknown, msg: unknown) => void;
 
@@ -12,7 +12,7 @@ function connect() {
   socket.onopen = () => {
     socket.send(JSON.stringify({ type: "ready", versions: { chrome: /Chrome\/([\d.]+)/.exec(navigator.userAgent)?.[1] ?? "unknown", web: "1" } }));
     for (const m of outbox.splice(0)) socket.send(m);
-    document.title = "OpenEdits render host (connected)";
+    document.title = "JamCut render host (connected)";
   };
   socket.onmessage = (ev) => {
     let msg: unknown;
@@ -26,7 +26,7 @@ function connect() {
   // The engine restarted or replaced this page: start over with a fresh page (and a fresh compositor).
   socket.onclose = () => {
     for (const h of handlers) h(null, { method: "disconnect" });
-    document.title = "OpenEdits render host (reconnecting)";
+    document.title = "JamCut render host (reconnecting)";
     setTimeout(() => location.reload(), 1500);
   };
 }

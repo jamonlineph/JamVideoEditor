@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { ipcRenderer } from "electron";
-import { evaluateScene, sceneMediaLayers, type RenderContext } from "@openedits/core";
-import { Compositor, loadSceneFonts } from "@openedits/renderer";
+import { evaluateScene, sceneMediaLayers, type RenderContext } from "@jamcut/core";
+import { Compositor, loadSceneFonts } from "@jamcut/renderer";
 import { MediaManager } from "./media.js";
 
 const canvas = document.createElement("canvas");

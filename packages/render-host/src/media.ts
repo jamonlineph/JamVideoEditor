@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
-import { builtinLut, type MediaLayer, type MediaRenderInfo as MediaInfo, type RenderContext } from "@openedits/core";
-import { parseCube, type Compositor, type LutTexture, type SceneResources, type TextureInfo } from "@openedits/renderer";
+import { builtinLut, type MediaLayer, type MediaRenderInfo as MediaInfo, type RenderContext } from "@jamcut/core";
+import { parseCube, type Compositor, type LutTexture, type SceneResources, type TextureInfo } from "@jamcut/renderer";
 
 export const even = (n: number) => Math.max(16, Math.round(n / 2) * 2);
 const DEFAULT_READER_MEMORY = 192 * 1024 * 1024;

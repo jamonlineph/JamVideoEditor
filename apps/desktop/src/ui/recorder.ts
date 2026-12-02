@@ -15,7 +15,7 @@ export interface RecorderState {
   error: string | null;
 }
 
-const FFMPEG = process.env.OPENEDITS_FFMPEG ?? ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].find((p) => fs.existsSync(p)) ?? "ffmpeg";
+const FFMPEG = process.env.JAMCUT_FFMPEG ?? ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].find((p) => fs.existsSync(p)) ?? "ffmpeg";
 
 /** Microphone recorder with a pre-roll countdown and a live dBFS meter; takes land on a voiceover lane. */
 class VoiceRecorder {
@@ -136,13 +136,13 @@ class VoiceRecorder {
 export const recorder = new VoiceRecorder();
 
 /**
- * The microphone stream. In UI tests (OPENEDITS_UI_TEST=1) a generated 440 Hz tone stands in for
+ * The microphone stream. In UI tests (JAMCUT_UI_TEST=1) a generated 440 Hz tone stands in for
  * the device, since macOS microphone permission cannot be granted headlessly.
  */
 let toneContext: AudioContext | null = null; // held so the generator is not garbage-collected mid-take
 
 async function microphone(deviceId?: string | null): Promise<MediaStream> {
-  if (process.env.OPENEDITS_UI_TEST === "1") {
+  if (process.env.JAMCUT_UI_TEST === "1") {
     void toneContext?.close();
     const ctx = (toneContext = new AudioContext());
     const osc = ctx.createOscillator();

@@ -35,7 +35,7 @@ import {
   TextStyleSchema,
   type MediaAsset,
   type TextStyle,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { element, expectedVersion, hexColor, mutate, pageInput, paginate, resolveElementId, round, transformInput } from "./common.js";
 

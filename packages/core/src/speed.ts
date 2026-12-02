@@ -6,7 +6,7 @@ export type SpeedPreset = (typeof SPEED_PRESETS)[number];
 
 /**
  * Speed ramp presets. Rate is piecewise-linear over the normalized source position.
- * These shapes are original to OpenEdits.
+ * These shapes are original to JamCut.
  */
 export const SPEED_CURVE_PRESETS: Record<SpeedPreset, { name: string; description: string; points: SpeedPoint[] }> = {
   MONTAGE: {

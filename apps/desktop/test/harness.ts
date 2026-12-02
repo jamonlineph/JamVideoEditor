@@ -33,7 +33,7 @@ export class AppHarness {
     // Chromium refuses to start as root with its sandbox on (containers, CI).
     const flags = process.platform === "linux" && process.getuid?.() === 0 ? ["--no-sandbox"] : [];
     const child = spawn(electron, [path.join(ROOT, "apps/desktop"), ...flags], {
-      env: { ...process.env, OPENEDITS_UI_TEST: "1", OPENEDITS_WORKSPACE: workspace, ELECTRON_RUN_AS_NODE: undefined },
+      env: { ...process.env, JAMCUT_UI_TEST: "1", JAMCUT_WORKSPACE: workspace, ELECTRON_RUN_AS_NODE: undefined },
       stdio: ["ignore", "ignore", "inherit", "ipc"],
     });
     const app = new AppHarness(child, workspace);
@@ -65,7 +65,7 @@ export class AppHarness {
 
   /** Call a tool as the UI does (same handlers agents use, source "ui"). */
   call<T = Record<string, unknown>>(tool: string, args: Record<string, unknown> = {}): Promise<T> {
-    return this.eval<T>(`window.openedits.live.call(${JSON.stringify(tool)}, ${JSON.stringify(args)})`);
+    return this.eval<T>(`window.jamcut.live.call(${JSON.stringify(tool)}, ${JSON.stringify(args)})`);
   }
 
   capture(file: string) {

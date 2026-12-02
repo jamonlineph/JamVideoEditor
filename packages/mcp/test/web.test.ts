@@ -6,7 +6,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { EngineHost, ffmpegPath } from "@openedits/engine";
+import { EngineHost, ffmpegPath } from "@jamcut/engine";
 import { startHttpServer, type HttpServerHandle } from "../src/index.js";
 import { allTools } from "../src/registry.js";
 import { runTool } from "../src/server.js";
@@ -15,7 +15,7 @@ import { spawn as browserSpawn } from "../../../apps/desktop/src/web/child_proce
 const tools = new Map(allTools().map((t) => [t.name, t]));
 import { ROOT, tempWorkspace, testMedia } from "../../engine/test/media.js";
 
-/** Browser mode (`openedits serve --web`): what the page in a browser relies on. */
+/** Browser mode (`jamcut serve --web`): what the page in a browser relies on. */
 describe("browser mode", () => {
   let host: EngineHost;
   let http: HttpServerHandle;
@@ -27,7 +27,7 @@ describe("browser mode", () => {
     host = EngineHost.create({ workspaceRoot: tempWorkspace("web") });
     http = await startHttpServer(host, { port: 0, web: { root, ffmpeg: ffmpegPath() } });
     base = `http://localhost:${http.port}`;
-    cookie = `openedits_token=${http.token}`;
+    cookie = `jamcut_token=${http.token}`;
   });
   afterAll(async () => {
     await http.close();
@@ -39,7 +39,7 @@ describe("browser mode", () => {
     expect((await fetch(`${base}/?token=wrong`)).status).toBe(401);
     const signIn = await fetch(`${base}/?token=${http.token}`, { redirect: "manual" });
     expect(signIn.status).toBe(302);
-    expect(signIn.headers.get("set-cookie")).toContain(`openedits_token=${http.token}`);
+    expect(signIn.headers.get("set-cookie")).toContain(`jamcut_token=${http.token}`);
     const page = await fetch(`${base}/`, { headers: { cookie } });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain("app.js");
@@ -86,11 +86,11 @@ describe("browser mode", () => {
     const res = await fetch(endpoint, { method: "POST", headers: { cookie } });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const { config: { mcpServers: { jamvideoeditor } } } = await res.json();
+    const { config: { mcpServers: { jamcut } } } = await res.json();
     const client = new Client({ name: "connection-test", version: "1.0.0" });
     try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(jamvideoeditor.serverUrl), {
-        requestInit: { headers: jamvideoeditor.headers },
+      await client.connect(new StreamableHTTPClientTransport(new URL(jamcut.serverUrl), {
+        requestInit: { headers: jamcut.headers },
       }));
       expect((await client.listTools()).tools.some((tool) => tool.name === "newProject")).toBe(true);
     } finally {
@@ -172,7 +172,7 @@ describe("browser FFmpeg input", () => {
     // Use the browser adapter with a real WebSocket and a child we can block on demand.
     class BrowserSocket extends WebSocket {
       constructor(url: string) {
-        super(url, { headers: { cookie: `openedits_token=${http.token}` } });
+        super(url, { headers: { cookie: `jamcut_token=${http.token}` } });
       }
     }
     vi.stubGlobal("WebSocket", BrowserSocket);
@@ -251,29 +251,29 @@ describe("browser FFmpeg input", () => {
 });
 
 /**
- * OpenEdits Studio on Android: the compositor is a page in the app's WebView that connects to the
- * engine (OPENEDITS_RENDER_HOST=web), instead of an Electron window the engine starts. A stand-in
+ * JamCut Studio on Android: the compositor is a page in the app's WebView that connects to the
+ * engine (JAMCUT_RENDER_HOST=web), instead of an Electron window the engine starts. A stand-in
  * page answers here the way the real one does.
  */
-describe("render page over a socket (OPENEDITS_RENDER_HOST=web)", () => {
+describe("render page over a socket (JAMCUT_RENDER_HOST=web)", () => {
   let host: EngineHost;
   let http: HttpServerHandle;
   const root = path.join(ROOT, "apps/desktop/dist/web");
 
   beforeAll(async () => {
-    process.env.OPENEDITS_RENDER_HOST = "web";
+    process.env.JAMCUT_RENDER_HOST = "web";
     host = EngineHost.create({ workspaceRoot: tempWorkspace("render-page") });
     http = await startHttpServer(host, { port: 0, web: { root, ffmpeg: ffmpegPath() } });
   });
   afterAll(async () => {
-    delete process.env.OPENEDITS_RENDER_HOST;
+    delete process.env.JAMCUT_RENDER_HOST;
     await http.close();
     host.dispose();
   });
 
   const connectPage = (onRequest: (msg: { id: number; method: string; params: Record<string, unknown> }, ws: WebSocket) => void) =>
     new Promise<WebSocket>((resolve, reject) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${http.port}/web/render-host`, { headers: { cookie: `openedits_token=${http.token}` } });
+      const ws = new WebSocket(`ws://127.0.0.1:${http.port}/web/render-host`, { headers: { cookie: `jamcut_token=${http.token}` } });
       ws.on("open", () => {
         ws.send(JSON.stringify({ type: "ready", versions: { chrome: "test" } }));
         resolve(ws);

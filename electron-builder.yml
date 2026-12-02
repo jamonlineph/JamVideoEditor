@@ -1,7 +1,7 @@
 # Installable apps (npm run dist). See scripts/package.mjs for how release/app is staged.
-appId: app.openedits.studio
-productName: OpenEdits Studio
-copyright: Copyright © 2026 OpenEdits
+appId: app.jamcut.studio
+productName: JamCut Studio
+copyright: Copyright © 2026 JamCut
 electronVersion: 45.2.3
 directories:
   app: release/app
@@ -17,7 +17,7 @@ extraResources:
   - from: build/vendor/${arch}
     to: vendor
     filter: ["**/*"]
-artifactName: OpenEdits-Studio-${version}-${os}-${arch}.${ext}
+artifactName: JamCut-Studio-${version}-${os}-${arch}.${ext}
 
 mac:
   category: public.app-category.video
@@ -31,9 +31,9 @@ mac:
   identity: "-"
   hardenedRuntime: false
   extendInfo:
-    NSMicrophoneUsageDescription: OpenEdits Studio records voiceovers from your microphone.
+    NSMicrophoneUsageDescription: JamCut Studio records voiceovers from your microphone.
 dmg:
-  title: OpenEdits Studio ${version}
+  title: JamCut Studio ${version}
   contents:
     - { x: 140, y: 190 }
     - { x: 400, y: 190, type: link, path: /Applications }
@@ -42,7 +42,7 @@ linux:
   category: AudioVideo
   syncDesktopName: true
   icon: build/icon.png
-  maintainer: OpenEdits <noreply@openedits.app>
+  maintainer: JamCut <noreply@jamcut.app>
   synopsis: Local-first video editor with a built-in MCP server
   target:
     - deb
@@ -53,9 +53,11 @@ deb:
   # electron-builder's usual list, plus the sound and graphics-buffer libraries Chromium loads at start:
   # a minimal Debian (a Googlebook's Linux Terminal, a container) does not come with them.
   depends: [libgtk-3-0, libnotify4, libnss3, libxss1, libxtst6, xdg-utils, libatspi2.0-0, libuuid1, libsecret-1-0, libasound2, libgbm1, libdrm2, libxkbcommon0]
-  # `openedits-web`: the editor in a browser, for a Googlebook's Linux Terminal (see README).
+  # `jamcut-web`: the editor in a browser, for a Googlebook's Linux Terminal (see README).
   fpm:
-    - build/linux/openedits-web=/usr/bin/openedits-web
+    - build/linux/jamcut-web=/usr/bin/jamcut-web
+    # The command's name before the rename from OpenEdits Studio.
+    - build/linux/jamcut-web=/usr/bin/openedits-web
 
 win:
   icon: build/icon.png

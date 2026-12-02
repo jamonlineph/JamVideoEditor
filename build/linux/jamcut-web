@@ -1,0 +1,23 @@
+#!/bin/sh
+# JamCut Studio in a browser: for computers whose Linux has no desktop to open the app's window on
+# but whose browser can reach Linux's localhost. That is a Googlebook (run this in its Terminal, then
+# open the printed link in Chrome), and also a remote Linux box behind an SSH tunnel.
+#
+#   jamcut-web                 start the editor and print its link
+#   JAMCUT_PORT=5000 jamcut-web
+# Settings from before the rename (OpenEdits Studio) still work.
+JAMCUT_PORT="${JAMCUT_PORT:-$OPENEDITS_PORT}"
+APP="/opt/JamCut Studio"
+BIN="$APP/jamcut-studio"
+RES="$APP/resources"
+if [ ! -x "$BIN" ]; then
+  echo "JamCut Studio is not installed in $APP" >&2
+  exit 1
+fi
+# The FFmpeg bundled with the app, unless you point at your own.
+[ -z "$JAMCUT_FFMPEG" ] && [ -x "$RES/vendor/ffmpeg" ] && export JAMCUT_FFMPEG="$RES/vendor/ffmpeg"
+[ -z "$JAMCUT_FFPROBE" ] && [ -x "$RES/vendor/ffprobe" ] && export JAMCUT_FFPROBE="$RES/vendor/ffprobe"
+# The engine runs on the Node.js inside the app, and uses the app itself as its (never shown) compositor.
+export JAMCUT_ELECTRON="$BIN"
+export ELECTRON_RUN_AS_NODE=1
+exec "$BIN" "$RES/app/engine/cli.mjs" serve --web --port "${JAMCUT_PORT:-4417}" "$@"

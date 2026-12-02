@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { EngineHost } from "@openedits/engine";
+import type { EngineHost } from "@jamcut/engine";
 
 export type ToolCategory = "discovery" | "project" | "timeline" | "transform" | "color" | "text" | "audio" | "export";
 

@@ -1,4 +1,4 @@
-import { EditError } from "@openedits/core";
+import { EditError } from "@jamcut/core";
 import { runFfmpeg } from "../ffmpeg.js";
 
 const SIG_W = 32;

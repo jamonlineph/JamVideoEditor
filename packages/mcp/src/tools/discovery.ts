@@ -20,7 +20,7 @@ import {
   setRippleTiers,
   setTrackFlags,
   gainToDb,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
 import { allTools, PLANNED_TOOLS, VERSION } from "../registry.js";
 import { element, expectedVersion, hexColor, inRange, mutate, pageInput, paginate, projectSummary, rangeInput, round, summarize } from "./common.js";
@@ -50,7 +50,7 @@ export const discoveryTools = [
       const byCategory: Record<string, string[]> = {};
       for (const t of tools) (byCategory[t.category] ??= []).push(t.name);
       return {
-        app: "OpenEdits Studio",
+        app: "JamCut Studio",
         version: VERSION,
         schemaVersion: SCHEMA_VERSION,
         conventions: CONVENTIONS,

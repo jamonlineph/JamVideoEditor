@@ -10,7 +10,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "customConditions": ["@openedits/source"]
+    "customConditions": ["@jamcut/source"]
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

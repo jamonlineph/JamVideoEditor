@@ -1,4 +1,4 @@
-import type { AdjustmentLayer, DrawLayer, EffectInstance, Mask, MediaLayer, ResolvedColor, Scene, TransitionLayer } from "@openedits/core";
+import type { AdjustmentLayer, DrawLayer, EffectInstance, Mask, MediaLayer, ResolvedColor, Scene, TransitionLayer } from "@jamcut/core";
 import {
   BLEND_FS,
   BLEND_MODES,
@@ -142,7 +142,7 @@ const HSL_ORDER = ["red", "orange", "yellow", "green", "aqua", "blue", "purple",
 const MASK_TYPES: Record<string, number> = { none: 0, rectangle: 1, ellipse: 2, line: 3, shutter: 4 };
 
 /**
- * WebGL2 compositor: draws a `Scene` (from @openedits/core) into an offscreen accumulation buffer.
+ * WebGL2 compositor: draws a `Scene` (from @jamcut/core) into an offscreen accumulation buffer.
  * The same class renders previews, captured frames and exports.
  */
 export class Compositor {

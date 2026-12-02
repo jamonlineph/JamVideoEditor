@@ -12,7 +12,7 @@ import {
   setFade,
   setSound,
   setVoiceEnhance,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
 import { expectedVersion, mutate, resolveElementId, round } from "./common.js";
 

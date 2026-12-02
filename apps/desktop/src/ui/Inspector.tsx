@@ -17,7 +17,7 @@ import {
   type Element,
   type KeyframeProperty,
   type Project,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { live, selectedElements, useFeatures, useLive, type Features } from "./live.js";
 import { ui, useUi, capturePointer, seek } from "./uiStore.js";
 import { PreviewTile } from "./PreviewTile.js";

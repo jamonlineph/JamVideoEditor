@@ -1,12 +1,12 @@
 {
-  "name": "@openedits/desktop",
+  "name": "@jamcut/desktop",
   "version": "0.1.0",
   "private": true,
   "main": "dist/main.cjs",
   "dependencies": {
-    "@openedits/core": "0.1.0",
-    "@openedits/renderer": "0.1.0",
-    "@openedits/render-host": "0.1.0",
+    "@jamcut/core": "0.1.0",
+    "@jamcut/renderer": "0.1.0",
+    "@jamcut/render-host": "0.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

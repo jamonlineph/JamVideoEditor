@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { addMediaToTimeline } from "@openedits/core";
+import { addMediaToTimeline } from "@jamcut/core";
 import { EngineHost, type EngineOptions } from "./host.js";
 import { mediaKindFromExt } from "./media/probe.js";
 import { resolveWorkspace, type WorkspacePaths } from "./workspace.js";

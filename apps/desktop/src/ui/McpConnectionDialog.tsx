@@ -7,7 +7,7 @@ interface McpConnection {
   port: number;
   config: {
     mcpServers: {
-      jamvideoeditor: { serverUrl: string; headers: { Authorization: string } };
+      jamcut: { serverUrl: string; headers: { Authorization: string } };
     };
   };
 }
@@ -21,7 +21,7 @@ async function loadConnection(signal: AbortSignal): Promise<McpConnection> {
   const { port, token } = await ipcRenderer.invoke("ensure-engine") as { port: number; token: string };
   return {
     port,
-    config: { mcpServers: { jamvideoeditor: {
+    config: { mcpServers: { jamcut: {
       serverUrl: `http://127.0.0.1:${port}/mcp`,
       headers: { Authorization: `Bearer ${token}` },
     } } },
@@ -39,7 +39,7 @@ export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
   const [failed, setFailed] = useState(false);
   const [showToken, setShowToken] = useState(false);
   const [status, setStatus] = useState("");
-  const android = WEB && window.__openedits?.android === true;
+  const android = WEB && window.__jamcut?.android === true;
 
   useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
@@ -57,7 +57,7 @@ export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
     return () => request.abort();
   }, [attempt, connected]);
 
-  const server = connection?.config.mcpServers.jamvideoeditor;
+  const server = connection?.config.mcpServers.jamcut;
   const config = connection ? JSON.stringify(connection.config, null, 2) : "";
   const displayed = !showToken && server ? config.replace(server.headers.Authorization, "Bearer ••••••••") : config;
   const adb = connection ? `adb forward tcp:${connection.port} tcp:${connection.port}` : "";
@@ -114,14 +114,14 @@ export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
         </div>
         <div className="mcp-instructions">
           <h4>Antigravity configuration</h4>
-          <p>Open <strong>MCP Servers → Manage MCP Servers → View raw config</strong>. Paste the <code>jamvideoeditor</code> entry under <code>mcpServers</code> and refresh the server list.</p>
+          <p>Open <strong>MCP Servers → Manage MCP Servers → View raw config</strong>. Paste the <code>jamcut</code> entry under <code>mcpServers</code> and refresh the server list.</p>
         </div>
         <textarea className="mcp-config" ref={configField} aria-label="Antigravity MCP configuration" readOnly value={displayed} wrap="off" rows={9} />
         <div className="mcp-config-actions">
           <button className="primary" onClick={() => void copy(config, "Configuration", configField.current)}><EditorIcon name="copy" />Copy configuration</button>
           <button aria-pressed={showToken} onClick={() => { setShowToken((shown) => !shown); setStatus(""); }}><EditorIcon name={showToken ? "eyeOff" : "eye"} />{showToken ? "Hide token" : "Show token"}</button>
         </div>
-        <p className="muted small">The copied configuration includes the private token. Other MCP clients can use the server URL and the same Authorization header. Keep OpenEdits Studio running while connected.</p>
+        <p className="muted small">The copied configuration includes the private token. Other MCP clients can use the server URL and the same Authorization header. Keep JamCut Studio running while connected.</p>
         {android && <details className="mcp-forward">
           <summary>Antigravity in a separate Linux environment</summary>
           <p className="muted small">With ADB connected to Android, run this command in the Linux environment before connecting.</p>

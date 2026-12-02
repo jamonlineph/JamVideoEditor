@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { ipcRenderer, webUtils } from "electron";
-import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, fontStack, mainTrack, type MediaAsset } from "@openedits/core";
+import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, fontStack, mainTrack, type MediaAsset } from "@jamcut/core";
 import { fileUrl, live, selectedElements, useFeatures, useLive, WEB, WORKSPACE } from "./live.js";
 import { ui, useUi, type UiState } from "./uiStore.js";
 import { PreviewTile } from "./PreviewTile.js";
@@ -114,7 +114,7 @@ function MediaTab() {
           key={m.id}
           className="media-item"
           draggable
-          onDragStart={(e) => e.dataTransfer.setData("application/x-openedits-media", m.id)}
+          onDragStart={(e) => e.dataTransfer.setData("application/x-jamcut-media", m.id)}
           onDoubleClick={() => add(m)}
           title="Double-click to add · drag onto the timeline · drop on a clip to replace"
         >
@@ -281,7 +281,7 @@ function TextTab({ captions }: { captions: boolean }) {
             key={c.id}
             className="tile"
             onClick={() => {
-              if (features && !features.transcription) return live.toast("info", "Captions need whisper.cpp (whisper-cli) and a Whisper model. Run `openedits doctor` for setup steps.");
+              if (features && !features.transcription) return live.toast("info", "Captions need whisper.cpp (whisper-cli) and a Whisper model. Run `jamcut doctor` for setup steps.");
               if (!hasMain) return live.toast("info", "Add a talking clip to the main track first");
               live.toast("info", "Transcribing and adding captions…");
               void live.run("generateCaptions", { style: c.id }).then((r) => r && live.toast("info", "Captions added"));

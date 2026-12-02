@@ -16,7 +16,7 @@ import {
   type MediaAsset,
   type Project,
   type SessionEvent,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { Library, type ProjectFilter, type ProjectRow, type ProjectSort } from "./library.js";
 import { ProjectStore, type RevisionInfo } from "./projectStore.js";
 import { acquireLock } from "./lock.js";
@@ -167,7 +167,7 @@ export class EngineHost extends EventEmitter {
   /** Ask the most recently connected desktop window to do something only it can (e.g. record the mic). */
   requestUi(command: string, args: Record<string, unknown>, timeoutMs = 30_000): Promise<unknown> {
     const send = this.uiClients[this.uiClients.length - 1];
-    if (!send) return Promise.reject(new EditError("NOT_IMPLEMENTED", `${command} needs the OpenEdits desktop app to be open`));
+    if (!send) return Promise.reject(new EditError("NOT_IMPLEMENTED", `${command} needs the JamCut desktop app to be open`));
     const id = ++this.uiSeq;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {

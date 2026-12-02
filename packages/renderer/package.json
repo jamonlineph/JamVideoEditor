@@ -1,5 +1,5 @@
 {
-  "name": "@openedits/renderer",
+  "name": "@jamcut/renderer",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,12 +7,12 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "@openedits/source": "./src/index.ts",
+      "@jamcut/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
   },
   "dependencies": {
-    "@openedits/core": "0.1.0"
+    "@jamcut/core": "0.1.0"
   }
 }

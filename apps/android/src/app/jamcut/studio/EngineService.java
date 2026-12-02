@@ -1,4 +1,4 @@
-package app.openedits.studio;
+package app.jamcut.studio;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -37,7 +37,7 @@ public class EngineService extends Service {
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Editor engine", NotificationManager.IMPORTANCE_LOW));
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, CHANNEL)
-                .setContentTitle("OpenEdits Studio")
+                .setContentTitle("JamCut Studio")
                 .setContentText("The editor is running. Exports keep going in the background.")
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentIntent(open)

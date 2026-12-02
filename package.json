@@ -1,8 +1,8 @@
 {
-  "name": "openedits-studio",
+  "name": "jamcut-studio",
   "private": true,
   "version": "0.1.0",
-  "description": "OpenEdits Studio: local-first NLE with a first-class MCP server",
+  "description": "JamCut Studio: local-first NLE with a first-class MCP server",
   "type": "module",
   "workspaces": [
     "packages/core",
@@ -20,7 +20,7 @@
     "typecheck": "node scripts/build.mjs",
     "test": "npm run build && vitest run",
     "test:watch": "vitest",
-    "openedits": "node packages/mcp/dist/cli.js",
+    "jamcut": "node packages/mcp/dist/cli.js",
     "clean": "node scripts/clean.mjs",
     "test:unit": "vitest run packages/core packages/engine",
     "app": "npm run build && node scripts/app.mjs",

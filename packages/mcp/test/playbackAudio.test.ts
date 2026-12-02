@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { expect, it } from "vitest";
-import { addMediaToTimeline, setSound, setTransform } from "@openedits/core";
-import { EngineHost } from "@openedits/engine";
+import { addMediaToTimeline, setSound, setTransform } from "@jamcut/core";
+import { EngineHost } from "@jamcut/engine";
 import { tempWorkspace, testMedia } from "../../engine/test/media.js";
 import { runTool } from "../src/server.js";
 import { uiTools } from "../src/tools/ui.js";

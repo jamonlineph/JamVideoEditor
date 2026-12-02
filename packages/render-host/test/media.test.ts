@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { RenderContext } from "@openedits/core";
-import type { Compositor } from "@openedits/renderer";
+import type { RenderContext } from "@jamcut/core";
+import type { Compositor } from "@jamcut/renderer";
 import { VideoReader } from "../src/media.js";
 
 const W = 64;
@@ -16,7 +16,7 @@ let delayed: string;
 let reference: Buffer;
 
 beforeAll(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "openedits-vfr-"));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "jamcut-vfr-"));
   file = path.join(dir, "vfr.mp4");
   delayed = path.join(dir, "delayed.mp4");
   execFileSync("ffmpeg", [

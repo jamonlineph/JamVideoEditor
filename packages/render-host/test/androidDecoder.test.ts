@@ -3,8 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createProject, sequentialIds, type MediaLayer } from "@openedits/core";
-import type { Compositor } from "@openedits/renderer";
+import { createProject, sequentialIds, type MediaLayer } from "@jamcut/core";
+import type { Compositor } from "@jamcut/renderer";
 import { MediaManager } from "../src/media.js";
 
 const fallback = vi.hoisted(() => ({ command: "", attempts: 0 }));
@@ -26,7 +26,7 @@ let dir: string;
 let file: string;
 
 beforeAll(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "openedits-mediacodec-"));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "jamcut-mediacodec-"));
   file = path.join(dir, "sample.mp4");
   execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=10:duration=1", "-c:v", "libx264", file]);
 });

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { z } from "zod";
-import { EditError, formatTranscript, type TimelineWord, type TranscriptWord } from "@openedits/core";
+import { EditError, formatTranscript, type TimelineWord, type TranscriptWord } from "@jamcut/core";
 import type { AiClient } from "./claude.js";
 import { imageBlock } from "./claude.js";
 import type { Box } from "../vision/helper.js";

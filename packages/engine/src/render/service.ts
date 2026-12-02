@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { EditError, compositionDuration, fpsExpression, frameTimes, renderContextFor, renderSizeFor, type Project } from "@openedits/core";
+import { EditError, compositionDuration, fpsExpression, frameTimes, renderContextFor, renderSizeFor, type Project } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobInfo } from "../jobs.js";
 import { expandHome, ffmpegEncoders, ffmpegPath, runFfmpeg, videoEncoderArgs, writeWav } from "../ffmpeg.js";
@@ -35,9 +35,9 @@ const BITRATE_1080P30 = { low: 5e6, medium: 8e6, high: 12e6, max: 24e6 } as cons
 const FAST_PRESET_HEIGHT = { "fast-720p": 720, "fast-1080p": 1080 } as const;
 
 async function androidFastEncoder(width: number, height: number, fps: number, bitrate: number, signal: AbortSignal) {
-  const names = process.env.OPENEDITS_ANDROID_AVC_ENCODERS?.split(",").filter(Boolean);
+  const names = process.env.JAMCUT_ANDROID_AVC_ENCODERS?.split(",").filter(Boolean);
   const encoder = "h264_mediacodec";
-  if (!names?.length || process.env.OPENEDITS_NO_HWACCEL || !ffmpegEncoders().has(encoder)) return;
+  if (!names?.length || process.env.JAMCUT_NO_HWACCEL || !ffmpegEncoders().has(encoder)) return;
   // The device may expose an encoder that rejects this resolution, rotation or buffer format.
   const probeSignal = AbortSignal.any([signal, AbortSignal.timeout(4_000)]);
   for (const name of names) {
@@ -89,7 +89,7 @@ export class RenderService {
 
   /** Everything the render host needs to draw this project, plus warnings about sources it cannot show faithfully. */
   private context(project: Project, opts: { hideCaptions?: boolean } = {}) {
-    return renderContextFor(project, { ffmpeg: ffmpegPath(), hideCaptions: opts.hideCaptions, ...(process.env.OPENEDITS_NO_HWACCEL ? { hwaccel: false } : {}) });
+    return renderContextFor(project, { ffmpeg: ffmpegPath(), hideCaptions: opts.hideCaptions, ...(process.env.JAMCUT_NO_HWACCEL ? { hwaccel: false } : {}) });
   }
 
   private clampTime(project: Project, t: number): number {
@@ -221,7 +221,7 @@ export class RenderService {
       const wav = path.join(audioDir, `mix-${this.stamp()}.wav`);
       // Write the partial render to a private directory so cancellation or a failed encoder
       // cannot remove or replace an existing export.
-      const staging = fs.mkdtempSync(path.join(path.dirname(output), ".openedits-render-"));
+      const staging = fs.mkdtempSync(path.join(path.dirname(output), ".jamcut-render-"));
       try {
         job.progress(0.01, "Mixing audio");
         {

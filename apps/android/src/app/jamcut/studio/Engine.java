@@ -1,4 +1,4 @@
-package app.openedits.studio;
+package app.jamcut.studio;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;
@@ -42,7 +42,7 @@ import java.util.regex.Pattern;
  * files/runtime and unpacks the JavaScript (assets/app) to files/app when the app was updated.
  */
 final class Engine {
-    static final String TAG = "OpenEdits";
+    static final String TAG = "JamCut";
     private static final Pattern LINK = Pattern.compile("http://localhost:(\\d+)/\\?token=([0-9a-f]+)");
     private static final int PORT = 4417;
     private static final int LOG_LINES = 300;
@@ -76,7 +76,7 @@ final class Engine {
     }
 
     File workspace() {
-        return new File(context.getFilesDir(), "OpenEdits");
+        return new File(context.getFilesDir(), "JamCut");
     }
 
     synchronized boolean isReady() {
@@ -108,7 +108,7 @@ final class Engine {
             return;
         }
         if (starter != null && starter.isAlive()) return;
-        starter = new Thread(this::run, "openedits-engine-start");
+        starter = new Thread(this::run, "jamcut-engine-start");
         starter.start();
     }
 
@@ -183,7 +183,7 @@ final class Engine {
             copyAssets("app", rt.app);
             writeText(stampFile, stamp);
         }
-        for (String dir : new String[] {"home", "OpenEdits"}) new File(files, dir).mkdirs();
+        for (String dir : new String[] {"home", "JamCut"}) new File(files, dir).mkdirs();
         new File(context.getCacheDir(), "tmp").mkdirs();
         return rt;
     }
@@ -223,21 +223,21 @@ final class Engine {
         env.put("OPENSSL_CONF", new File(rt.bin.getParentFile(), "openssl.cnf").getPath());
         env.put("SSL_CERT_DIR", "/system/etc/security/cacerts");
         env.put("ESPEAK_DATA_PATH", rt.app.getPath());
-        env.put("OPENEDITS_WORKSPACE", workspace().getPath());
-        env.put("OPENEDITS_WEB_ROOT", new File(rt.app, "web").getPath());
-        env.put("OPENEDITS_FFMPEG", new File(rt.bin, "ffmpeg").getPath());
-        env.put("OPENEDITS_FFPROBE", new File(rt.bin, "ffprobe").getPath());
+        env.put("JAMCUT_WORKSPACE", workspace().getPath());
+        env.put("JAMCUT_WEB_ROOT", new File(rt.app, "web").getPath());
+        env.put("JAMCUT_FFMPEG", new File(rt.bin, "ffmpeg").getPath());
+        env.put("JAMCUT_FFPROBE", new File(rt.bin, "ffprobe").getPath());
         // The compositor runs in this app's WebView (MainActivity), not in an Electron window.
-        env.put("OPENEDITS_RENDER_HOST", "web");
-        env.put("OPENEDITS_ANDROID", "1");
-        env.put("OPENEDITS_ANDROID_AVC_ENCODERS", hardwareAvcEncoders());
+        env.put("JAMCUT_RENDER_HOST", "web");
+        env.put("JAMCUT_ANDROID", "1");
+        env.put("JAMCUT_ANDROID_AVC_ENCODERS", hardwareAvcEncoders());
         env.put("NODE_OPTIONS", "--max-old-space-size=" + heapMegabytes());
 
         final Process p = pb.start();
         synchronized (this) {
             process = p;
         }
-        Thread reader = new Thread(() -> readOutput(p), "openedits-engine-output");
+        Thread reader = new Thread(() -> readOutput(p), "jamcut-engine-output");
         reader.start();
         Thread waiter = new Thread(() -> {
             int code;
@@ -256,7 +256,7 @@ final class Engine {
             }
             Log.w(TAG, "engine exited with code " + code);
             if (current) fail("The engine stopped (exit code " + code + ").");
-        }, "openedits-engine-wait");
+        }, "jamcut-engine-wait");
         waiter.start();
     }
 
@@ -303,7 +303,7 @@ final class Engine {
                 }
             }
             fail("The engine started but does not answer on port " + p + ".");
-        }, "openedits-engine-health").start();
+        }, "jamcut-engine-health").start();
     }
 
     // ---- Talking to the screen ----------------------------------------------------------------------

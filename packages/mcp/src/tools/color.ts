@@ -16,7 +16,7 @@ import {
   setCurve,
   setHsl,
   type ColorGrade,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
 import { element, expectedVersion, mutate, resolveElementId } from "./common.js";
 

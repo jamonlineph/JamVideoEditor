@@ -1,6 +1,6 @@
 {
-  "name": "OpenEdits Studio",
-  "short_name": "OpenEdits",
+  "name": "JamCut Studio",
+  "short_name": "JamCut",
   "description": "Local-first video editor with a built-in MCP server",
   "start_url": "/",
   "scope": "/",

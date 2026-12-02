@@ -2,8 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { EditError } from "@openedits/core";
-import { runFfmpeg } from "@openedits/engine";
+import { EditError } from "@jamcut/core";
+import { runFfmpeg } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
 
 const pending = new Map<string, Promise<void>>();

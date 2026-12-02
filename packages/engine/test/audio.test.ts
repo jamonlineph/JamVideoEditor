@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { addMediaToTimeline, setDucking, setFade, setReversed, setSound, setSpeed, setSpeedCurve, trimElement, type AudioElement } from "@openedits/core";
+import { addMediaToTimeline, setDucking, setFade, setReversed, setSound, setSpeed, setSpeedCurve, trimElement, type AudioElement } from "@jamcut/core";
 import { EngineHost, JobManager, atempoChain, clipFilterGraph, levelStats, renderAudioMix, rmsEnvelope, toMono } from "../src/index.js";
-import { buildAudioPlan } from "@openedits/core";
+import { buildAudioPlan } from "@jamcut/core";
 import { tempWorkspace, testMedia } from "./media.js";
 
 let host: EngineHost;

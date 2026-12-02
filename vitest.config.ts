@@ -2,11 +2,11 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    conditions: ["@openedits/source"],
+    conditions: ["@jamcut/source"],
   },
   ssr: {
     resolve: {
-      conditions: ["@openedits/source"],
+      conditions: ["@jamcut/source"],
     },
   },
   test: {

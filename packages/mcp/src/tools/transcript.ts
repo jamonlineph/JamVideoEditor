@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { EditError, formatTranscript, mainTrack, timelineWords, type TranscriptOp } from "@openedits/core";
-import type { JobInfo } from "@openedits/engine";
+import { EditError, formatTranscript, mainTrack, timelineWords, type TranscriptOp } from "@jamcut/core";
+import type { JobInfo } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { expectedVersion, round } from "./common.js";
 

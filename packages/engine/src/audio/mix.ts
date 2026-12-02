@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { buildAudioPlan, clipGainAt, compositionDuration, type AudioClipPlan, type Project } from "@openedits/core";
+import { buildAudioPlan, clipGainAt, compositionDuration, type AudioClipPlan, type Project } from "@jamcut/core";
 import { atempoChain, decodePcm } from "../ffmpeg.js";
 
 export const MIX_SAMPLE_RATE = 48000;

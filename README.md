@@ -1,4 +1,6 @@
-# OpenEdits Studio
+# JamCut Studio
+
+> **Renamed from OpenEdits Studio.** Existing setups keep working: an `~/Movies/OpenEdits` or `~/Videos/OpenEdits` workspace is still used when there is no JamCut one, `OPENEDITS_*` environment variables are read as `JAMCUT_*`, the `openedits` and `openedits-web` commands still work, and the old token header and cookie are accepted. The Android app has a new package id (`app.jamcut.studio`), so it installs beside the old one; uninstall OpenEdits Studio after moving any exports you want to keep.
 
 A local-first video editor with a built-in MCP server. Creators edit in the desktop UI, and AI agents inspect and edit the same live composition through MCP tools.
 
@@ -10,23 +12,23 @@ Installers are built by the **Build apps** GitHub Actions workflow on every push
 
 | Computer | File | How to install |
 | --- | --- | --- |
-| Mac with Apple Silicon (M1 and later) | `OpenEdits-Studio-<version>-mac-arm64.dmg` | Open the .dmg and drag **OpenEdits Studio** to Applications. |
-| Mac with an Intel processor | `OpenEdits-Studio-<version>-mac-x64.dmg` | Same. |
-| Chromebook or Linux PC (Intel/AMD) | `OpenEdits-Studio-<version>-linux-amd64.deb` (or `-x86_64.AppImage`) | See *Chromebook* below; on other Linux, `sudo apt install ./OpenEdits-Studio-…-amd64.deb`. |
-| Googlebook, Android tablet or phone | `OpenEdits-Studio-<version>-android.apk` (one file for ARM and Intel/AMD) | Open the file and allow installing it. Everything runs inside the app: see *Googlebook and Android* below. |
-| Chromebook or Linux on ARM | `OpenEdits-Studio-<version>-linux-arm64.deb` (or `-arm64.AppImage`) | Same. |
-| Windows | `OpenEdits-Studio-<version>-win-x64.exe` | Run the installer. |
+| Mac with Apple Silicon (M1 and later) | `JamCut-Studio-<version>-mac-arm64.dmg` | Open the .dmg and drag **JamCut Studio** to Applications. |
+| Mac with an Intel processor | `JamCut-Studio-<version>-mac-x64.dmg` | Same. |
+| Chromebook or Linux PC (Intel/AMD) | `JamCut-Studio-<version>-linux-amd64.deb` (or `-x86_64.AppImage`) | See *Chromebook* below; on other Linux, `sudo apt install ./JamCut-Studio-…-amd64.deb`. |
+| Googlebook, Android tablet or phone | `JamCut-Studio-<version>-android.apk` (one file for ARM and Intel/AMD) | Open the file and allow installing it. Everything runs inside the app: see *Googlebook and Android* below. |
+| Chromebook or Linux on ARM | `JamCut-Studio-<version>-linux-arm64.deb` (or `-arm64.AppImage`) | Same. |
+| Windows | `JamCut-Studio-<version>-win-x64.exe` | Run the installer. |
 
 **First launch on a Mac.** The app is ad-hoc signed, not signed with an Apple Developer ID, so macOS asks before opening it the first time. Double-click it once, then go to **System Settings → Privacy & Security** and click **Open Anyway** (on older macOS, right-click the app and choose **Open**). To ship without this step, sign and notarize with a Developer ID: set `mac.identity` in `electron-builder.yml` and add the certificate to the workflow's secrets.
 
-**Chromebook.** Turn on Linux (**Settings → About ChromeOS → Developers → Linux development environment**), download the `.deb` for your Chromebook's processor (most are Intel/AMD → `amd64`; ARM Chromebooks such as MediaTek models → `arm64`), then double-click it in the Files app and choose **Install**. OpenEdits Studio then appears in the launcher under *Linux apps*. Video preview and export run on the processor, so expect them to be slower than on a Mac.
+**Chromebook.** Turn on Linux (**Settings → About ChromeOS → Developers → Linux development environment**), download the `.deb` for your Chromebook's processor (most are Intel/AMD → `amd64`; ARM Chromebooks such as MediaTek models → `arm64`), then double-click it in the Files app and choose **Install**. JamCut Studio then appears in the launcher under *Linux apps*. Video preview and export run on the processor, so expect them to be slower than on a Mac.
 
-**Googlebook and Android.** Install `OpenEdits-Studio-<version>-android.apk`: open the file on the Googlebook (or tablet, or phone) and allow installing apps from that source when asked. Then start **OpenEdits Studio** from the launcher. That is all: no Linux Terminal, no `.deb`, no account.
+**Googlebook and Android.** Install `JamCut-Studio-<version>-android.apk`: open the file on the Googlebook (or tablet, or phone) and allow installing apps from that source when asked. Then start **JamCut Studio** from the launcher. That is all: no Linux Terminal, no `.deb`, no account.
 
 - The app contains the whole editor: the engine, FFmpeg and ffprobe, eSpeak NG for text to speech, and the same UI and compositor as the desktop app. One `.apk` covers 64-bit ARM (`arm64-v8a`) and Intel/AMD (`x86_64`) devices, Android 10 and later.
-- **Projects:** OpenEdits Studio starts on Home. Search or filter your past projects, or choose **Resume editing**. Use **Home** in the editor to visit your projects without closing the current edit.
-- **Importing:** **Import media** in the editor and **Start from files** on Home open Android's file picker. You can also share videos, music or pictures to OpenEdits Studio from Files, Photos or any other app (or use *Open with* for videos). Shared files land in the Home screen's **Inbox** and in the open project's media library.
-- **Exports** are kept in the app's workspace; the export dialog's **Download** button copies a video to *Movies/OpenEdits Studio* (it then shows up in Photos and Files), audio to *Music* and pictures to *Pictures*.
+- **Projects:** JamCut Studio starts on Home. Search or filter your past projects, or choose **Resume editing**. Use **Home** in the editor to visit your projects without closing the current edit.
+- **Importing:** **Import media** in the editor and **Start from files** on Home open Android's file picker. You can also share videos, music or pictures to JamCut Studio from Files, Photos or any other app (or use *Open with* for videos). Shared files land in the Home screen's **Inbox** and in the open project's media library.
+- **Exports** are kept in the app's workspace; the export dialog's **Download** button copies a video to *Movies/JamCut Studio* (it then shows up in Photos and Files), audio to *Music* and pictures to *Pictures*.
 - **Editing in a resized window:** use the tools row to open Media, Text, Captions and other libraries. Scroll the row horizontally in narrow windows. **Inspector** edits the selected clip. The library and inspector open over the preview in compact windows, leaving the timeline accessible. **Fit** shows the full cut in the timeline.
 - **Playback quality:** **Preview → Quality → Auto** lowers preview resolution when playback falls behind. **Auto** shows the reduced resolution when it lowers quality. **Draft** starts low and **High** favors detail. **Try MediaCodec** is an experimental Android preview option for eligible H.264 and HEVC clips. The player falls back to software decoding when the hardware decoder cannot supply a frame.
 - **Editing cache:** open **Proxies** in the preview controls or **Editor tools → Editing cache** to generate smaller proxies for supported SDR video such as H.264, HEVC and AV1. The dialog shows storage used by proxies, previews and thumbnails and lets you clear them. Exports use the original media.
@@ -42,7 +44,7 @@ Installers are built by the **Build apps** GitHub Actions workflow on every push
 The app is a thin Android shell (`apps/android`, three Java classes, no libraries) around the same engine the desktop apps run:
 
 - `Engine.java` starts `node cli.mjs serve --web` with Node.js built for Android, and waits for its link. Android only lets apps run files installed from the APK's `lib/<abi>/` folder under `lib*.so` names, so every program and library ships as `lib_<name>.so`; at start-up the app recreates their real names as symlinks (`files/runtime/bin`, `files/runtime/lib`) and points `PATH` and `LD_LIBRARY_PATH` there. The engine's JavaScript and the UI are unpacked from the APK's assets when the app is installed or updated.
-- `MainActivity.java` shows the editor's page in a WebView. A second WebView, behind it, runs the compositor page (`render-host.html`). The engine runs with `OPENEDITS_RENDER_HOST=web`, so instead of starting a hidden Electron window it waits for that page to connect over `/web/render-host` and sends it the same render requests. Previews, frame captures and exports all go through it.
+- `MainActivity.java` shows the editor's page in a WebView. A second WebView, behind it, runs the compositor page (`render-host.html`). The engine runs with `JAMCUT_RENDER_HOST=web`, so instead of starting a hidden Electron window it waits for that page to connect over `/web/render-host` and sends it the same render requests. Previews, frame captures and exports all go through it.
 - `EngineService.java` is a foreground service that keeps the engine running while the window is in the background.
 
 The native programs come from [Termux](https://termux.dev)'s package repository (`nodejs-lts`, `ffmpeg`, `espeak` and the libraries they need), which builds them for Android's own C library. `apps/android/fetch-runtime.mjs` downloads them and works out which libraries each program loads.
@@ -57,16 +59,16 @@ The `.apk` lands in `release/dist`. Set `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PA
 
 </details>
 
-**Antigravity MCP on Googlebook.** Choose **MCP settings** in the Home or editor header. Copy the configuration and add its `jamvideoeditor` entry under `mcpServers` in Antigravity's raw MCP configuration. **Show token** reveals the private authorization header for manual setup. Keep the editor open while connected. The engine only listens on loopback. If Antigravity runs in a separate Linux environment, expand the ADB instructions in the Android app's dialog and run the command with ADB connected to Android. If your device does not support forwarding, run the editor engine and Antigravity in the same Linux environment using the setup below. That engine uses its own workspace.
+**Antigravity MCP on Googlebook.** Choose **MCP settings** in the Home or editor header. Copy the configuration and add its `jamcut` entry under `mcpServers` in Antigravity's raw MCP configuration. **Show token** reveals the private authorization header for manual setup. Keep the editor open while connected. The engine only listens on loopback. If Antigravity runs in a separate Linux environment, expand the ADB instructions in the Android app's dialog and run the command with ADB connected to Android. If your device does not support forwarding, run the editor engine and Antigravity in the same Linux environment using the setup below. That engine uses its own workspace.
 
 **Googlebook, the Linux way (optional).** The editor also runs in a Googlebook's Linux Terminal and opens in Chrome, if you prefer that:
 
 1. Open the **Terminal** app (turn on the Linux Terminal in the Googlebook's settings first if you have not used it yet).
-2. Find out which file you need: `dpkg --print-architecture` prints `amd64` or `arm64`. Download the matching `OpenEdits-Studio-<version>-linux-<amd64|arm64>.deb` and put it where the Terminal can see it.
-3. Install it from the folder the file is in: `sudo apt update && sudo apt install ./OpenEdits-Studio-*.deb`
-4. Start the editor: `openedits-web`. It prints a link like `http://localhost:4417/?token=…`. Open that link in Chrome on the Googlebook. If the Googlebook asks whether to allow the port, allow it. For an icon in the launcher, choose **Cast, save and share → Install page as app** in Chrome's menu.
+2. Find out which file you need: `dpkg --print-architecture` prints `amd64` or `arm64`. Download the matching `JamCut-Studio-<version>-linux-<amd64|arm64>.deb` and put it where the Terminal can see it.
+3. Install it from the folder the file is in: `sudo apt update && sudo apt install ./JamCut-Studio-*.deb`
+4. Start the editor: `jamcut-web`. It prints a link like `http://localhost:4417/?token=…`. Open that link in Chrome on the Googlebook. If the Googlebook asks whether to allow the port, allow it. For an icon in the launcher, choose **Cast, save and share → Install page as app** in Chrome's menu.
 
-In Chrome, **Import** uploads files from the Googlebook into the editor's workspace (`~/Videos/OpenEdits/uploads` inside Linux), and a finished export has a **Download** button that saves it to the Googlebook's Downloads. Give the Terminal as much memory as you can in its settings. `OPENEDITS_PORT=5000 openedits-web` uses another port.
+In Chrome, **Import** uploads files from the Googlebook into the editor's workspace (`~/Videos/JamCut/uploads` inside Linux), and a finished export has a **Download** button that saves it to the Googlebook's Downloads. Give the Terminal as much memory as you can in its settings. `JAMCUT_PORT=5000 jamcut-web` uses another port.
 
 The same command works on any Linux machine without a desktop, for example a server reached with `ssh -L 4417:localhost:4417 …`.
 
@@ -98,7 +100,7 @@ The editor runs on macOS, Windows and Linux. You need Node.js 22+ and FFmpeg on 
 | Text to speech | system voices | Windows voices | eSpeak NG (`sudo apt install espeak-ng`) |
 | Auto reframe, cutouts, tracking, subject effects | Apple Vision | not available | not available |
 
-The app greys out what this computer cannot do and says what to install. For transcripts, put `whisper-cli` from the [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) on the `PATH` (or set `OPENEDITS_WHISPER` to its path) and download `ggml-large-v3-turbo-q5_0.bin` to the path `doctor` prints. Without a GPU (virtual machines, remote desktops) the preview and exports render in software, which is slower but looks the same.
+The app greys out what this computer cannot do and says what to install. For transcripts, put `whisper-cli` from the [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) on the `PATH` (or set `JAMCUT_WHISPER` to its path) and download `ggml-large-v3-turbo-q5_0.bin` to the path `doctor` prints. Without a GPU (virtual machines, remote desktops) the preview and exports render in software, which is slower but looks the same.
 
 ### Keep generated files out of iCloud
 
@@ -111,21 +113,21 @@ rm -rf node_modules.nosync && mv node_modules node_modules.nosync && ln -s node_
 Connect Claude Code:
 
 ```bash
-claude mcp add openedits -- node "$PWD/packages/mcp/dist/cli.js" mcp   # run from the repo root
+claude mcp add jamcut -- node "$PWD/packages/mcp/dist/cli.js" mcp   # run from the repo root
 ```
 
 ## CLI
 
 | Command | What it does |
 | --- | --- |
-| `openedits serve [--port N] [--web]` | Runs the engine. MCP over Streamable HTTP is at `/mcp`, live patches and UI calls go over the WebSocket at `/live`, and `/health` reports status. With `--web` it also serves the editor to a browser on the same machine and prints its link (this is what `openedits-web` and the Android app run). With `OPENEDITS_RENDER_HOST=web` the compositor is a page (`/render-host.html`) that connects to the engine, instead of a hidden Electron window it starts. |
-| `openedits mcp` | Starts a stdio MCP server. It joins a running engine if there is one; otherwise it hosts one, which other clients can join over HTTP. |
-| `openedits call <tool> '<json>'` | Calls a single tool and prints the JSON result. |
-| `openedits repl` | Interactive prompt; each line is `<tool> <json>`. |
-| `openedits tools [--json]` | Lists implemented and planned tools. |
-| `openedits doctor` | Checks ffmpeg, ffprobe, whisper.cpp and the Whisper model. |
+| `jamcut serve [--port N] [--web]` | Runs the engine. MCP over Streamable HTTP is at `/mcp`, live patches and UI calls go over the WebSocket at `/live`, and `/health` reports status. With `--web` it also serves the editor to a browser on the same machine and prints its link (this is what `jamcut-web` and the Android app run). With `JAMCUT_RENDER_HOST=web` the compositor is a page (`/render-host.html`) that connects to the engine, instead of a hidden Electron window it starts. |
+| `jamcut mcp` | Starts a stdio MCP server. It joins a running engine if there is one; otherwise it hosts one, which other clients can join over HTTP. |
+| `jamcut call <tool> '<json>'` | Calls a single tool and prints the JSON result. |
+| `jamcut repl` | Interactive prompt; each line is `<tool> <json>`. |
+| `jamcut tools [--json]` | Lists implemented and planned tools. |
+| `jamcut doctor` | Checks ffmpeg, ffprobe, whisper.cpp and the Whisper model. |
 
-`--workspace DIR` (or `$OPENEDITS_WORKSPACE`) points the CLI at a different workspace. The default is `~/Movies/OpenEdits` on macOS and `~/Videos/OpenEdits` on Windows and Linux (an existing `~/Movies/OpenEdits` is kept).
+`--workspace DIR` (or `$JAMCUT_WORKSPACE`) points the CLI at a different workspace. The default is `~/Movies/JamCut` on macOS and `~/Videos/JamCut` on Windows and Linux (an existing `~/Movies/JamCut` is kept).
 
 ## Conventions (enforced everywhere)
 
@@ -193,12 +195,12 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 ### Live sharing
 
 - One engine owns the workspace and writes `.engine.json` with its port and bearer token (mode 0600).
-- `openedits mcp` proxies to that engine, so every agent and the UI see one composition.
+- `jamcut mcp` proxies to that engine, so every agent and the UI see one composition.
 - The HTTP server binds to loopback only. It requires the token and rejects foreign Host and Origin headers. The one exception is `/live`, which also accepts `file://`, the origin of the desktop app's page; it still needs the token.
 
 ### Browser mode
 
-`openedits serve --web` serves the desktop app's UI as a web page from the engine, for machines where no window can be opened (a Googlebook's Linux Terminal, a headless server).
+`jamcut serve --web` serves the desktop app's UI as a web page from the engine, for machines where no window can be opened (a Googlebook's Linux Terminal, a headless server).
 
 - The page is the same React UI, built a second time for browsers (`apps/desktop/dist/web`). What the Electron window did with Node is swapped at build time for small stand-ins in `apps/desktop/src/web`: ffmpeg processes for the live preview run beside the engine and stream their frames over a WebSocket (`/web/spawn`), file dialogs become uploads to `<workspace>/uploads`, local files are read through `/web/file` (with range requests), and "Show in file manager" becomes a download.
 - The link carries a token that is kept in `<workspace>/.web-token`. Opening it once stores the token in an HttpOnly, SameSite cookie, so the installed web app keeps working across restarts. Requests must come from the page's own origin and name this machine's loopback as their host; the server still listens on loopback only.
@@ -206,7 +208,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 
 ## Desktop app (`apps/desktop`)
 
-- **Process model.** The Electron main process starts or joins `openedits serve` and opens one window. The window is a pure `/live` client: every button, slider and drag calls the same tool handlers agents use. The engine runs in its own process on the Node.js built into Electron and stores projects with Node's built-in SQLite (`node:sqlite`), so the app has no native modules and needs no separate Node install. In the packaged app the same binary also serves as the hidden compositor window (`--openedits-render-host`).
+- **Process model.** The Electron main process starts or joins `jamcut serve` and opens one window. The window is a pure `/live` client: every button, slider and drag calls the same tool handlers agents use. The engine runs in its own process on the Node.js built into Electron and stores projects with Node's built-in SQLite (`node:sqlite`), so the app has no native modules and needs no separate Node install. In the packaged app the same binary also serves as the hidden compositor window (`--jamcut-render-host`).
 - **Home.** A project grid with search, pinned and favorite filters, rename, delete, and a new project at any aspect. Also the inbox (one click makes a project), autopilot jobs, and the shortcut map picker.
 - **Editor.** Four panes:
   - **Media dock:** import, drag and drop, filters, and audio from `brand/music` and `brand/sfx`; text presets and caption styles; filters, effects, transitions, LUTs and stickers. Every filter, effect, transition, adjust preset and LUT tile shows a preview drawn by the real compositor on built-in sample pictures; hovering a tile animates it (effects sweep in, transitions play, LUTs slide a log/Rec.709 divider).
@@ -240,7 +242,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 - `detectShots` and `detectCuts` find hard cuts and dissolves frame-accurately (twin-comparison on tiny frame signatures) and group shots by camera angle.
 - An Apple Vision helper (`packages/engine/native/vision.swift`, compiled by the build) runs on-device: `detectSubjects` (faces, people, salient regions), `autoReframe` (static or follow framing, or a stacked split screen when two speakers can't share a vertical frame), `trackObject`, `addStickerFromCutout`, and `applySubjectEffect` (background blur, subject glow, outline from per-frame masks).
 - `applyTextToSpeech` uses the system's voices (`ttsVoices`): macOS voices, Windows voices, or eSpeak NG on Linux.
-- Autopilot: videos dropped in `<workspace>/auto-edit` become projects with the STYLE.md first pass and a final render in the outbox (`openedits autopilot`, `openedits serve --autopilot`, or once with `openedits auto-edit FILE`). Each job runs in its own engine, so it never touches the project you have open. `list_autopilot_jobs` reports them.
+- Autopilot: videos dropped in `<workspace>/auto-edit` become projects with the STYLE.md first pass and a final render in the outbox (`jamcut autopilot`, `jamcut serve --autopilot`, or once with `jamcut auto-edit FILE`). Each job runs in its own engine, so it never touches the project you have open. `list_autopilot_jobs` reports them.
 
 ### Optional Claude features
 
@@ -248,7 +250,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 
 ## Catalog
 
-All presets are original to OpenEdits; no assets are copied from other apps. The catalog includes:
+All presets are original to JamCut; no assets are copied from other apps. The catalog includes:
 
 - 34 text presets and 39 caption styles
 - 22 text animations

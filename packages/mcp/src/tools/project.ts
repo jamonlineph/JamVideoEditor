@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { AspectRatioSchema, EditError, FpsSchema, ResolutionSchema, addMediaToTimeline, compositionDuration, mainTrack, setBrief } from "@openedits/core";
-import { AutopilotWatcher, expandHome, listAutopilotJobs } from "@openedits/engine";
+import { AspectRatioSchema, EditError, FpsSchema, ResolutionSchema, addMediaToTimeline, compositionDuration, mainTrack, setBrief } from "@jamcut/core";
+import { AutopilotWatcher, expandHome, listAutopilotJobs } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { expectedVersion, mutate, projectSummary, round, summarize } from "./common.js";
 
@@ -237,7 +237,7 @@ export const projectTools = [
     name: "list_autopilot_jobs",
     title: "List autopilot jobs",
     category: "project",
-    description: "Hands-free jobs: videos dropped in the workspace auto-edit folder become projects with the STYLE.md first pass applied and a final render in the outbox (run `openedits autopilot` or `openedits serve --autopilot` to watch the folder). Shows recent jobs and files still waiting.",
+    description: "Hands-free jobs: videos dropped in the workspace auto-edit folder become projects with the STYLE.md first pass applied and a final render in the outbox (run `jamcut autopilot` or `jamcut serve --autopilot` to watch the folder). Shows recent jobs and files still waiting.",
     input: z.object({ limit: z.number().int().min(1).max(200).optional() }),
     readOnly: true,
     handler: (a, ctx) => ({

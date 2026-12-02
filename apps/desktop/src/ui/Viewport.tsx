@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { produce } from "immer";
-import { canvasShortSide, clipBoundaries, compositionDuration, type DrawLayer, type Element, type Project } from "@openedits/core";
+import { canvasShortSide, clipBoundaries, compositionDuration, type DrawLayer, type Element, type Project } from "@jamcut/core";
 import { useEditingCache } from "./editingCache.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { live, useLive, WEB } from "./live.js";
@@ -13,7 +13,7 @@ export interface ViewportApi {
 }
 
 type Drag = { mode: "move" | "scale" | "rotate"; startX: number; startY: number; cx: number; cy: number; base: { x: number; y: number; scale: number; rotationDegrees: number }; elementId: string };
-const ANDROID_PREVIEW = WEB && window.__openedits?.android === true;
+const ANDROID_PREVIEW = WEB && window.__jamcut?.android === true;
 
 /** A box around a drawn layer, in canvas pixels. Text sizes are estimated (the compositor rasterizes them). */
 function layerBox(l: DrawLayer): { cx: number; cy: number; w: number; h: number; rot: number } {

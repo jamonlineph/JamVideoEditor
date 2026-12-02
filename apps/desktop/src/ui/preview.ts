@@ -1,13 +1,13 @@
 import fs from "node:fs";
-import { compositionDuration, evaluateScene, renderContextFor, renderSizeFor, sceneMediaLayers, type Project, type Scene } from "@openedits/core";
-import { Compositor, loadSceneFonts } from "@openedits/renderer";
-import { MediaManager } from "@openedits/render-host/media";
+import { compositionDuration, evaluateScene, renderContextFor, renderSizeFor, sceneMediaLayers, type Project, type Scene } from "@jamcut/core";
+import { Compositor, loadSceneFonts } from "@jamcut/renderer";
+import { MediaManager } from "@jamcut/render-host/media";
 import { AdaptivePreviewQuality } from "./adaptiveQuality.js";
 import { live } from "./live.js";
 import { PlaybackAudio } from "./playbackAudio.js";
 import { ui } from "./uiStore.js";
 
-const FFMPEG = process.env.OPENEDITS_FFMPEG ?? ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].find((p) => fs.existsSync(p)) ?? "ffmpeg";
+const FFMPEG = process.env.JAMCUT_FFMPEG ?? ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].find((p) => fs.existsSync(p)) ?? "ffmpeg";
 type EditingProxies = Record<string, { path: string; width: number; height: number }>;
 type PreviewMode = "interactive" | "playback" | "seek";
 type FrameRequest = { time: number; mode: PreviewMode; generation: number; requestedAt: number };
@@ -20,7 +20,7 @@ type PlaybackSample = {
 };
 
 function measurePreview(event: string, start: number, end: number, detail: Record<string, number>) {
-  const name = `openedits.preview.${event}`;
+  const name = `jamcut.preview.${event}`;
   performance.clearMeasures(name);
   performance.measure(name, { start, end, detail });
 }

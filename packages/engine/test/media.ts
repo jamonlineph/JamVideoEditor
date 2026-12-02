@@ -40,7 +40,7 @@ export function testMedia(): Record<"clipA" | "clipB" | "music" | "photo" | "cou
 }
 
 export function tempWorkspace(label: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `openedits-${label}-`));
+  return fs.mkdtempSync(path.join(os.tmpdir(), `jamcut-${label}-`));
 }
 
 export { ROOT };
@@ -106,7 +106,7 @@ function has(command: string, args: string[]): boolean {
 export const canSpeak = process.platform === "darwin" || has("espeak-ng", ["--version"]);
 
 /** The whisper.cpp CLI and model the transcript tests need. */
-export const haveWhisper = has(process.env.OPENEDITS_WHISPER ?? "whisper-cli", ["--help"]) && fs.existsSync(path.join(os.homedir(), "Movies", "OpenCut", "models", "ggml-large-v3-turbo-q5_0.bin"));
+export const haveWhisper = has(process.env.JAMCUT_WHISPER ?? "whisper-cli", ["--help"]) && fs.existsSync(path.join(os.homedir(), "Movies", "OpenCut", "models", "ggml-large-v3-turbo-q5_0.bin"));
 
 /** A talking-head style clip with real speech (macOS `say`, eSpeak NG elsewhere), generated once. */
 export function speechClip(): string {

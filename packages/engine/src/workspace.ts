@@ -34,15 +34,26 @@ export interface Settings {
 }
 
 /**
- * ~/Movies/OpenEdits on macOS; ~/Videos/OpenEdits on Windows and Linux (their standard video
- * folder), unless a ~/Movies/OpenEdits workspace is already there.
+ * ~/Movies/JamCut on macOS; ~/Videos/JamCut on Windows and Linux (their standard video folder),
+ * unless a ~/Movies/JamCut workspace is already there. A workspace from before the rename
+ * (~/Movies/OpenEdits or ~/Videos/OpenEdits) keeps being used when there is no JamCut one, so
+ * existing projects stay where they are.
  */
 export function defaultWorkspaceRoot(): string {
-  if (process.env.OPENEDITS_WORKSPACE) return process.env.OPENEDITS_WORKSPACE;
-  const movies = path.join(os.homedir(), "Movies", "OpenEdits");
-  if (process.platform === "darwin" || fs.existsSync(movies)) return movies;
-  return path.join(os.homedir(), "Videos", "OpenEdits");
+  if (process.env.JAMCUT_WORKSPACE) return process.env.JAMCUT_WORKSPACE;
+  const home = os.homedir();
+  const movies = path.join(home, "Movies", "JamCut");
+  const videos = path.join(home, "Videos", "JamCut");
+  if (fs.existsSync(movies)) return movies;
+  if (process.platform !== "darwin" && fs.existsSync(videos)) return videos;
+  for (const legacy of [path.join(home, "Movies", LEGACY_NAME), path.join(home, "Videos", LEGACY_NAME)]) {
+    if (fs.existsSync(legacy)) return legacy;
+  }
+  return process.platform === "darwin" ? movies : videos;
 }
+
+/** The app was called OpenEdits Studio before it became JamCut Studio. */
+const LEGACY_NAME = "OpenEdits";
 
 export function resolveWorkspace(root = defaultWorkspaceRoot()): WorkspacePaths {
   const r = path.resolve(root);

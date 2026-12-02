@@ -1,9 +1,9 @@
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
-import { EditError } from "@openedits/core";
+import { EditError } from "@jamcut/core";
 
-export const ffmpegPath = () => process.env.OPENEDITS_FFMPEG ?? "ffmpeg";
+export const ffmpegPath = () => process.env.JAMCUT_FFMPEG ?? "ffmpeg";
 
 /** Expand a leading "~" to the home directory (works on Windows too, where $HOME is usually unset). */
 export function expandHome(p: string): string {

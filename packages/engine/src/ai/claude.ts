@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
-import { EditError } from "@openedits/core";
+import { EditError } from "@jamcut/core";
 import type { Settings } from "../workspace.js";
 
 export type AiContent = Anthropic.Beta.BetaContentBlockParam;

@@ -25,8 +25,8 @@ import {
   type Element,
   type MediaAsset,
   type VideoElement,
-} from "@openedits/core";
-import { describeClip, detectBoundaries, visionHelperPath, frameSignatures, listVoices, locateObject, runFfmpeg, shotsFrom, synthesize, transcriptText, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@openedits/engine";
+} from "@jamcut/core";
+import { describeClip, detectBoundaries, visionHelperPath, frameSignatures, listVoices, locateObject, runFfmpeg, shotsFrom, synthesize, transcriptText, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { expectedVersion, hexColor, mutate, round, transformInput } from "./common.js";
 

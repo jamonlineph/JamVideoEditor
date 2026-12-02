@@ -17,8 +17,8 @@ import {
   randomIds,
   setColorGrade,
   type MediaAsset,
-} from "@openedits/core";
-import { Compositor, type LutTexture, type SceneResources, type TextureInfo } from "@openedits/renderer";
+} from "@jamcut/core";
+import { Compositor, type LutTexture, type SceneResources, type TextureInfo } from "@jamcut/renderer";
 
 /**
  * Preview thumbnails for effects, transitions, filters, adjust presets and LUTs, drawn by the same

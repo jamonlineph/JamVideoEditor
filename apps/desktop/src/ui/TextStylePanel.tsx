@@ -12,7 +12,7 @@ import {
   type CaptionElement,
   type TextElement,
   type TextStyle,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { live } from "./live.js";
 import { ui, type UiState } from "./uiStore.js";
 

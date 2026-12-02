@@ -21,7 +21,7 @@ import {
   splitCaption,
   type CaptionElement,
   type TextStyle,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
 import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, round } from "./common.js";
 

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { EditError } from "@openedits/core";
+import { EditError } from "@jamcut/core";
 
 interface Pending {
   resolve(value: unknown): void;
@@ -32,7 +32,7 @@ interface Transport {
 const IDLE_MS = 120_000;
 
 /** Where the compositor runs: "electron" (spawned hidden window) or "web" (a page that connects to /web/render-host). */
-export const renderHostMode = (): "electron" | "web" => (process.env.OPENEDITS_RENDER_HOST === "web" ? "web" : "electron");
+export const renderHostMode = (): "electron" | "web" => (process.env.JAMCUT_RENDER_HOST === "web" ? "web" : "electron");
 
 // ---- Web mode: the compositor is a page that opens a socket to the engine. On Android the app keeps
 // it open in a WebView of its own; there is no Electron there to start. One page serves the engine at a time.
@@ -97,13 +97,13 @@ export class RenderHostClient {
 
   private locate(): { electron: string; main: string | null } {
     // Inside the packaged app the app's own binary is the render host (entry.cjs switches on a flag).
-    if (process.env.OPENEDITS_ELECTRON) return { electron: process.env.OPENEDITS_ELECTRON, main: null };
+    if (process.env.JAMCUT_ELECTRON) return { electron: process.env.JAMCUT_ELECTRON, main: null };
     const require = createRequire(import.meta.url);
     let electron: string;
     let main: string;
     try {
       electron = require("electron") as unknown as string;
-      main = path.join(path.dirname(require.resolve("@openedits/render-host/package.json")), "dist", "main.cjs");
+      main = path.join(path.dirname(require.resolve("@jamcut/render-host/package.json")), "dist", "main.cjs");
     } catch (e) {
       throw new EditError("INTERNAL", `The render host is not installed: ${(e as Error).message}`);
     }
@@ -115,7 +115,7 @@ export class RenderHostClient {
   /** A message from the page: a progress report or the answer to a request. */
   private handle(msg: HostMessage) {
     if (msg.type === "log") {
-      if (process.env.OPENEDITS_RENDER_DEBUG) process.stderr.write(`[render-host] ${msg.message}\n`);
+      if (process.env.JAMCUT_RENDER_DEBUG) process.stderr.write(`[render-host] ${msg.message}\n`);
       return;
     }
     if (msg.id === undefined) return;
@@ -179,7 +179,7 @@ export class RenderHostClient {
       const timer = setTimeout(() => {
         pageWaiters.delete(use);
         this.starting = null;
-        reject(new EditError("INTERNAL", "The render page did not connect within 60 s (OPENEDITS_RENDER_HOST=web: open /render-host.html from the engine)"));
+        reject(new EditError("INTERNAL", "The render page did not connect within 60 s (JAMCUT_RENDER_HOST=web: open /render-host.html from the engine)"));
       }, 60_000);
       if (renderPageConnected()) use(currentPage!);
       else pageWaiters.add(use);
@@ -192,11 +192,11 @@ export class RenderHostClient {
     delete env.ELECTRON_RUN_AS_NODE;
     return new Promise<void>((resolve, reject) => {
       // Chromium refuses to start as root with its sandbox on (containers, CI).
-      const args = [main ?? "--openedits-render-host", ...(process.platform === "linux" && process.getuid?.() === 0 ? ["--no-sandbox"] : [])];
+      const args = [main ?? "--jamcut-render-host", ...(process.platform === "linux" && process.getuid?.() === 0 ? ["--no-sandbox"] : [])];
       // No desktop session (a Linux VM or container, a Googlebook's Terminal, SSH): the compositor window is
       // never shown anyway, so run Chromium without a display server instead of failing to find one.
       if (process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) args.push("--ozone-platform=headless");
-      const child = spawn(electron, args, { stdio: ["ignore", "ignore", process.env.OPENEDITS_RENDER_DEBUG ? "inherit" : "ignore", "ipc"], env });
+      const child = spawn(electron, args, { stdio: ["ignore", "ignore", process.env.JAMCUT_RENDER_DEBUG ? "inherit" : "ignore", "ipc"], env });
       const transport: Transport = {
         send: (msg, cb) => {
           child.send(msg as object, (err) => cb?.(err ?? null));

@@ -9,18 +9,18 @@ apk="$1"
 shots="${2:-.}"
 mkdir -p "$shots"
 tmp="${RUNNER_TEMP:-/tmp}"
-app=app.openedits.studio
+app=app.jamcut.studio
 
 dump() {
-  adb logcat -d -s OpenEdits:V OpenEdits/engine:V chromium:W AndroidRuntime:E DEBUG:E linker:V libc:E | tail -120 >&2 || true
+  adb logcat -d -s JamCut:V JamCut/engine:V chromium:W AndroidRuntime:E DEBUG:E linker:V libc:E | tail -120 >&2 || true
   adb exec-out screencap -p >"$shots/android-failure.png" || true
 }
 trap 'echo "emulator test failed" >&2; dump' ERR
 
 wait_for_log() { # pattern, seconds
   for _ in $(seq 1 "$2"); do
-    if adb logcat -d -s OpenEdits:I | grep -F -q "$1"; then return 0; fi
-    if adb logcat -d -s OpenEdits:W | grep -F -q "engine failed"; then echo "The engine failed to start" >&2; return 1; fi
+    if adb logcat -d -s JamCut:I | grep -F -q "$1"; then return 0; fi
+    if adb logcat -d -s JamCut:W | grep -F -q "engine failed"; then echo "The engine failed to start" >&2; return 1; fi
     sleep 1
   done
   echo "Timed out waiting for: $1" >&2
@@ -43,11 +43,11 @@ wait_for_log "engine ready on port" 300
 wait_for_log 'connected\":true' 180
 sleep 3
 adb exec-out screencap -p >"$shots/android-2-home.png"
-line="$(adb logcat -d -s OpenEdits:I | grep -o 'engine ready on port [0-9]* token [0-9a-f]*' | tail -1)"
+line="$(adb logcat -d -s JamCut:I | grep -o 'engine ready on port [0-9]* token [0-9a-f]*' | tail -1)"
 port="$(echo "$line" | awk '{print $5}')"
 token="$(echo "$line" | awk '{print $7}')"
 echo "engine on port $port"
-adb logcat -d -s OpenEdits/engine:I | tail -20
+adb logcat -d -s JamCut/engine:I | tail -20
 
 # Edit, render and export through the app's own engine, FFmpeg and WebView compositor.
 adb forward "tcp:$port" "tcp:$port"
@@ -61,5 +61,5 @@ adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 wait_for_log "engine ready on port" 180
 wait_for_log 'connected\":true' 120
-adb logcat -d -s OpenEdits:I | tail -5
+adb logcat -d -s JamCut:I | tail -5
 echo "android app OK"

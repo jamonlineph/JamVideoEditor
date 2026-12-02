@@ -1,7 +1,7 @@
 // Downloads the helper programs bundled inside the packaged app into build/vendor/<arch>:
 //   ffmpeg   FFmpeg 6.1 static build (ffmpeg-static release, GPL; its license is copied alongside)
 //   ffprobe  from the @ffprobe-installer npm package for the platform
-//   openedits-vision (macOS only) the Apple Vision helper, compiled from packages/engine/native
+//   jamcut-vision (macOS only) the Apple Vision helper, compiled from packages/engine/native
 //
 //   node scripts/fetch-tools.mjs --platform darwin --arch arm64 [--only ffprobe]
 //
@@ -66,7 +66,7 @@ function fetchFfprobe() {
 function buildVision() {
   if (platform !== "darwin" || process.platform !== "darwin") return;
   const src = path.join(root, "packages", "engine", "native", "vision.swift");
-  const file = path.join(out, "openedits-vision");
+  const file = path.join(out, "jamcut-vision");
   const target = arch === "arm64" ? "arm64-apple-macos12" : "x86_64-apple-macos12";
   execFileSync("swiftc", ["-O", "-target", target, "-o", file, src], { stdio: "inherit" });
   console.log(`vision  -> ${path.relative(root, file)}`);

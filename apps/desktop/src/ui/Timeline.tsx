@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { compositionDuration, isAudioKind, mainTrack, type Element, type Project, type Track } from "@openedits/core";
+import { compositionDuration, isAudioKind, mainTrack, type Element, type Project, type Track } from "@jamcut/core";
 import { additiveClick, live, useLive } from "./live.js";
 import { droppedPaths } from "./Dock.js";
 import { EditorIcon } from "./EditorIcon.js";
@@ -226,7 +226,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   };
 
   const onDrop = (e: React.DragEvent, track: Track) => {
-    const mediaId = e.dataTransfer.getData("application/x-openedits-media");
+    const mediaId = e.dataTransfer.getData("application/x-jamcut-media");
     setDropX(null);
     if (!mediaId) {
       if (!e.dataTransfer.files.length) return;
@@ -367,7 +367,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                   }
                 }}
                 onDragOver={(e) => {
-                  if (!e.dataTransfer.types.includes("application/x-openedits-media") && !e.dataTransfer.types.includes("Files")) return;
+                  if (!e.dataTransfer.types.includes("application/x-jamcut-media") && !e.dataTransfer.types.includes("Files")) return;
                   e.preventDefault();
                   setDropX(timeAt(e.clientX) * pps);
                 }}

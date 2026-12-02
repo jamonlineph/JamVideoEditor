@@ -1,4 +1,4 @@
-package app.openedits.studio;
+package app.jamcut.studio;
 
 import android.Manifest;
 import android.animation.Animator;
@@ -57,7 +57,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * OpenEdits Studio for Android and Googlebooks. Everything runs on the device: {@link Engine}
+ * JamCut Studio for Android and Googlebooks. Everything runs on the device: {@link Engine}
  * starts the editor's engine (Node.js, FFmpeg) and this activity shows its page in a WebView. A
  * second WebView, kept behind the first, runs the compositor the engine draws previews and exports
  * with (the job a hidden Electron window does on desktops).
@@ -335,7 +335,7 @@ public class MainActivity extends Activity implements Engine.Listener {
         handler.postDelayed(() -> {
             if (web == null) return;
             web.evaluateJavascript(
-                    "(function(){try{var c=document.createElement('canvas');var l=window.openedits&&window.openedits.live;return JSON.stringify({connected:!!(l&&l.state.connected),screen:(l&&l.state.appState||{}).screen||null,webgl2:!!c.getContext('webgl2')})}catch(e){return String(e)}})()",
+                    "(function(){try{var c=document.createElement('canvas');var l=window.jamcut&&window.jamcut.live;return JSON.stringify({connected:!!(l&&l.state.connected),screen:(l&&l.state.appState||{}).screen||null,webgl2:!!c.getContext('webgl2')})}catch(e){return String(e)}})()",
                     value -> {
                         Log.i(TAG, "editor state " + value);
                         boolean connected = value != null && value.contains("connected\\\":true");
@@ -412,7 +412,7 @@ public class MainActivity extends Activity implements Engine.Listener {
             }
             runOnUiThread(() -> {
                 if (web == null || paths.length() == 0) return;
-                web.evaluateJavascript("(function(){var l=window.openedits&&window.openedits.live;if(l&&l.state.project)l.run('importToMediaPanel',{paths:" + paths + "});})()", null);
+                web.evaluateJavascript("(function(){var l=window.jamcut&&window.jamcut.live;if(l&&l.state.project)l.run('importToMediaPanel',{paths:" + paths + "});})()", null);
                 Toast.makeText(this, "Imported " + paths.length() + (paths.length() == 1 ? " file" : " files"), Toast.LENGTH_SHORT).show();
             });
         }).start();
@@ -463,13 +463,13 @@ public class MainActivity extends Activity implements Engine.Listener {
             Uri collection;
             if (type.startsWith("video/")) {
                 collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
-                where = Environment.DIRECTORY_MOVIES + "/OpenEdits Studio";
+                where = Environment.DIRECTORY_MOVIES + "/JamCut Studio";
             } else if (type.startsWith("audio/")) {
                 collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-                where = Environment.DIRECTORY_MUSIC + "/OpenEdits Studio";
+                where = Environment.DIRECTORY_MUSIC + "/JamCut Studio";
             } else if (type.startsWith("image/")) {
                 collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-                where = Environment.DIRECTORY_PICTURES + "/OpenEdits Studio";
+                where = Environment.DIRECTORY_PICTURES + "/JamCut Studio";
             } else {
                 collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
                 where = Environment.DIRECTORY_DOWNLOADS;
@@ -564,7 +564,7 @@ public class MainActivity extends Activity implements Engine.Listener {
         column.addView(icon, new LinearLayout.LayoutParams(dp(96), dp(96)));
 
         TextView title = new TextView(this);
-        title.setText("OpenEdits Studio");
+        title.setText("JamCut Studio");
         title.setTextColor(TEXT);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -625,7 +625,7 @@ public class MainActivity extends Activity implements Engine.Listener {
         Button copyLog = button("Copy details", false);
         copyLog.setOnClickListener(v -> {
             ClipboardManager cm = getSystemService(ClipboardManager.class);
-            cm.setPrimaryClip(ClipData.newPlainText("OpenEdits Studio log", errorText.getText() + "\n\n" + errorLog.getText()));
+            cm.setPrimaryClip(ClipData.newPlainText("JamCut Studio log", errorText.getText() + "\n\n" + errorLog.getText()));
             Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
         });
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
