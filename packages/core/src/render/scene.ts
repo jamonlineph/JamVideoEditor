@@ -17,7 +17,7 @@ import type {
   VideoElement,
 } from "../schema.js";
 import { COLOR_GRADE_KEYS } from "../schema.js";
-import { EPS } from "../units.js";
+import { EPS, exactFps } from "../units.js";
 import { baselineFit, croppedSize } from "../canvas.js";
 import { evaluateProperty } from "../ops/visual.js";
 import { isAudioKind, mainTrack, mainTrackDuration, compositionDuration } from "../timeline/query.js";
@@ -494,7 +494,8 @@ export function renderSizeFor(project: Project, shortSide: number): RenderSize {
 }
 
 /** Frame times for a range at the project frame rate. */
-export function frameTimes(project: Project, range: { startSeconds?: number; endSeconds?: number } = {}, fps: number = project.canvas.fps): number[] {
+export function frameTimes(project: Project, range: { startSeconds?: number; endSeconds?: number } = {}, fpsLabel: number = project.canvas.fps): number[] {
+  const fps = exactFps(fpsLabel);
   const start = Math.max(0, range.startSeconds ?? 0);
   const end = Math.min(range.endSeconds ?? Infinity, compositionDuration(project));
   const count = Math.max(0, Math.round((end - start) * fps));

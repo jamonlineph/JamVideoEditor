@@ -1,5 +1,6 @@
 import type { MediaAsset, Project } from "../schema.js";
 import { isBuiltinLut } from "./luts.js";
+import { exactFps, fpsRational } from "../units.js";
 
 /** What a compositor host needs to read each media file the project draws. */
 export interface MediaRenderInfo {
@@ -32,11 +33,8 @@ export interface RenderContext {
 /** Common broadcast rates as exact rationals so long clips do not drift. */
 export function fpsExpression(fps: number | undefined): { expr: string; value: number } {
   if (!fps || !Number.isFinite(fps)) return { expr: "30", value: 30 };
-  for (const base of [24, 30, 48, 60, 120]) {
-    if (Math.abs(fps - (base * 1000) / 1001) < 0.02) return { expr: `${base * 1000}/1001`, value: (base * 1000) / 1001 };
-  }
-  const rounded = Math.round(fps * 1000) / 1000;
-  return { expr: String(rounded), value: rounded };
+  const value = exactFps(fps);
+  return { expr: fpsRational(fps), value: value === fps ? Math.round(fps * 1000) / 1000 : value };
 }
 
 /** Media, LUTs and warnings for drawing a project (shared by the export host and the desktop preview). */

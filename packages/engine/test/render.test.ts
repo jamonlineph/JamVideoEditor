@@ -9,7 +9,7 @@ let host: EngineHost;
 let clip: string;
 const m = testMedia();
 
-const probe = (file: string) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,color_space,pix_fmt:format=duration", "-of", "json", file], { encoding: "utf8" }));
+const probe = (file: string) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,color_space,pix_fmt,duration:format=duration", "-of", "json", file], { encoding: "utf8" }));
 const capture = async (time: number, format: "png" | "jpeg" = "png") => host.render.captureFrame({ timeSeconds: time, shortSide: 180, format });
 const frameAt = async (time: number) => readCounter((await capture(time)).path);
 const left = async (time: number) => level((await capture(time)).path, "left");
@@ -320,6 +320,24 @@ describe("video rendering", () => {
     expect(probe(still.path).streams[0]).toMatchObject({ codec_name: "png", width: still.width, height: still.height });
     expect(Math.min(still.width, still.height)).toBe(720);
     host.mutate("format", "t", (c) => Object.assign(c.draft.exportSettings, { format: "video" }));
+  });
+
+  it("exports 29.97 fps as an exact 30000/1001 stream with audio in sync", async () => {
+    const before = { ...host.project.exportSettings };
+    host.mutate("fps", "t", (c) => Object.assign(c.draft.exportSettings, { format: "video", fps: 29.97, resolution: "720p", quality: "low" }));
+    const job = await host.jobs.wait(host.render.startRender({ mode: "export", startSeconds: 0, endSeconds: 2 }).id, 120_000);
+    expect(job.status, JSON.stringify(job.error)).toBe("done");
+    const out = job.result as RenderOutput;
+    expect(out.fps).toBe(29.97);
+    const info = probe(out.path);
+    const v = info.streams.find((x: { codec_type: string }) => x.codec_type === "video");
+    const a = info.streams.find((x: { codec_type: string }) => x.codec_type === "audio");
+    expect(v.r_frame_rate).toBe("30000/1001");
+    // 2 s at 30000/1001 is 59.94 frames.
+    expect(out.frames).toBe(60);
+    expect(Number(v.duration)).toBeCloseTo((60 * 1001) / 30000, 2);
+    expect(Math.abs(Number(a.duration) - Number(v.duration))).toBeLessThan(0.05);
+    host.mutate("fps", "t", (c) => Object.assign(c.draft.exportSettings, before));
   });
 
   it("cancels a running render and removes the partial file", async () => {

@@ -50,6 +50,10 @@ const aspects = [
   { id: "16:9", label: "Widescreen" },
   { id: "1:1", label: "Square" },
   { id: "4:5", label: "Portrait" },
+  { id: "4:3", label: "Classic" },
+  { id: "3:4", label: "Tall" },
+  { id: "21:9", label: "Cinema" },
+  { id: "2:3", label: "Pin" },
 ] as const;
 
 type Section = (typeof sections)[number]["id"];

@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { EditError, applyTranscriptOps, cleanTime, isFillerWord, mainTrack, removeMainRanges, type MediaTranscript, type OpResult, type TranscriptIndex, type TranscriptOp, type TranscriptWord } from "@jamcut/core";
+import { EditError, applyTranscriptOps, cleanTime, frameDuration, isFillerWord, mainTrack, removeMainRanges, type MediaTranscript, type OpResult, type TranscriptIndex, type TranscriptOp, type TranscriptWord } from "@jamcut/core";
 import { parseStyleGuide, type AutoEditPlan } from "./style.js";
 import { findRetakesWithAi } from "../ai/features.js";
 import { timelineWords } from "@jamcut/core";
@@ -378,7 +378,7 @@ export class TranscriptService {
         // Keep a little air next to speech, but cut silence at the clip's own edges completely.
         const start = s <= el.start + 0.02 ? el.start : s + pad;
         const end = e >= clipEnd - 0.02 ? clipEnd : e - pad;
-        if (end - start >= 1 / project.canvas.fps) ranges.push({ start, end });
+        if (end - start >= frameDuration(project.canvas.fps)) ranges.push({ start, end });
       }
     }
     const notes = ["Silences were found from the audio (no transcript; install whisper.cpp for word-accurate cuts, fillers and retakes)"];

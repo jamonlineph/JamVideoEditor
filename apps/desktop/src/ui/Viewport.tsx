@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { produce } from "immer";
-import { canvasShortSide, clipBoundaries, compositionDuration, type DrawLayer, type Element, type Project } from "@jamcut/core";
+import { canvasShortSide, clipBoundaries, frameDuration, compositionDuration, type DrawLayer, type Element, type Project } from "@jamcut/core";
 import { useEditingCache } from "./editingCache.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { live, useLive, WEB } from "./live.js";
@@ -331,13 +331,13 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
           <button className="icon ghost jump-edit" aria-label="Previous edit" title="Previous edit" onClick={() => jumpToEdit(-1)}>
             <span className="transport-glyph previous-edit" aria-hidden="true" />
           </button>
-          <button className="icon ghost" aria-label="Back one frame" title="Back one frame" onClick={() => engine?.player.seek(ui.get().playhead - 1 / project.canvas.fps)}>
+          <button className="icon ghost" aria-label="Back one frame" title="Back one frame" onClick={() => engine?.player.seek(ui.get().playhead - frameDuration(project.canvas.fps))}>
             <span className="transport-glyph back-frame" aria-hidden="true" />
           </button>
           <button className="icon play" disabled={!duration} onClick={() => engine?.player.toggle()} aria-label={playing ? "Pause" : "Play"} title="Play / pause (Space)">
             <span className={`transport-glyph ${playing ? "pause-glyph" : "play-glyph"}`} aria-hidden="true" />
           </button>
-          <button className="icon ghost" aria-label="Forward one frame" title="Forward one frame" onClick={() => engine?.player.seek(ui.get().playhead + 1 / project.canvas.fps)}>
+          <button className="icon ghost" aria-label="Forward one frame" title="Forward one frame" onClick={() => engine?.player.seek(ui.get().playhead + frameDuration(project.canvas.fps))}>
             <span className="transport-glyph forward-frame" aria-hidden="true" />
           </button>
           <button className="icon ghost jump-edit" aria-label="Next edit" title="Next edit" onClick={() => jumpToEdit(1)}>

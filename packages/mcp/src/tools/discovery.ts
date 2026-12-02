@@ -124,7 +124,7 @@ export const discoveryTools = [
     name: "setCanvas",
     title: "Set canvas",
     category: "discovery",
-    description: "Change aspect ratio (9:16, 16:9, 1:1, 4:5), resolution (720p/1080p/4K), fps or background. Normalized element positions are preserved.",
+    description: "Change aspect ratio (9:16, 16:9, 1:1, 4:5, 4:3, 3:4, 21:9, 2:3), resolution (720p/1080p/4K), fps (23.976, 24, 25, 29.97, 30, 50, 59.94, 60; the NTSC rates are exact 1001 rationals) or background. Normalized element positions are preserved.",
     input: z.object({
       aspectRatio: AspectRatioSchema.optional(),
       resolution: ResolutionSchema.optional(),

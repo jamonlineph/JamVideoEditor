@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { EditError, compositionDuration, fpsExpression, frameTimes, renderContextFor, renderSizeFor, type Project } from "@jamcut/core";
+import { EditError, compositionDuration, exactFps, fpsExpression, fpsRational, frameTimes, renderContextFor, renderSizeFor, type Project } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobInfo } from "../jobs.js";
 import { expandHome, ffmpegEncoders, ffmpegPath, runFfmpeg, videoEncoderArgs, writeWav } from "../ffmpeg.js";
@@ -44,7 +44,7 @@ async function androidFastEncoder(width: number, height: number, fps: number, bi
     if (probeSignal.aborted) break;
     const args = ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=nv12", "-c:v", encoder, "-ndk_codec", "1", "-codec_name", name, "-b:v", String(bitrate)];
     try {
-      const probe = await runFfmpeg(["-v", "error", "-f", "lavfi", "-i", `color=s=${width}x${height}:r=${fps}`, "-frames:v", "2", ...args, "-f", "h264", "-"], { signal: probeSignal, collectStdout: true });
+      const probe = await runFfmpeg(["-v", "error", "-f", "lavfi", "-i", `color=s=${width}x${height}:r=${fpsRational(fps)}`, "-frames:v", "2", ...args, "-f", "h264", "-"], { signal: probeSignal, collectStdout: true });
       if (probe.stdout.length) return { encoder, args };
     } catch {
       signal.throwIfAborted();
@@ -141,7 +141,7 @@ export class RenderService {
 
   private clampTime(project: Project, t: number): number {
     const duration = compositionDuration(project);
-    return Math.max(0, Math.min(t, Math.max(0, duration - 0.5 / project.canvas.fps)));
+    return Math.max(0, Math.min(t, Math.max(0, duration - 0.5 / exactFps(project.canvas.fps))));
   }
 
   /** Render one composited frame of the timeline to an image file. */
@@ -248,7 +248,9 @@ export class RenderService {
     if (format === "still") return this.startStillExport(project, opts);
     const gif = format === "gif";
     const webm = format === "webm";
-    const fps = preset ? 30 : opts.fps ?? (preview ? Math.min(project.canvas.fps, 30) : gif ? Math.min(settings.fps, GIF_MAX_FPS) : settings.fps);
+    // A frame rate label (29.97) and its exact value (30000/1001), which all frame math uses.
+    const fpsLabel = preset ? 30 : opts.fps ?? (preview ? Math.min(project.canvas.fps, 30) : gif ? Math.min(settings.fps, GIF_MAX_FPS) : settings.fps);
+    const fps = exactFps(fpsLabel);
     const times = frameTimes(project, { startSeconds: opts.startSeconds, endSeconds: opts.endSeconds }, fps);
     if (!times.length) throw new EditError("INVALID_RANGE", "Nothing to render: the timeline (or the requested range) is empty");
     const shortSide = preset ? FAST_PRESET_HEIGHT[preset] : opts.shortSide ?? (preview ? 540 : gif ? gifShortSide(project, SHORT_SIDE[settings.resolution]) : SHORT_SIDE[settings.resolution]);
@@ -283,7 +285,7 @@ export class RenderService {
         const render = (video: { encoder: string; args: string[] }) => {
           const ffmpegArgs = [
             "-v", "error", "-y", "-nostdin",
-            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${size.width}x${size.height}`, "-r", String(fps), "-i", "-",
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${size.width}x${size.height}`, "-r", fpsRational(fps), "-i", "-",
             // The GIF filter graph is mapped by its own output label.
             ...(gif ? [] : ["-i", wav, "-map", "0:v", "-map", "1:a"]),
             ...video.args,
@@ -320,7 +322,7 @@ export class RenderService {
         const result: RenderOutput = {
           path: destination,
           ...size,
-          fps,
+          fps: fpsLabel,
           frames: r.frames,
           durationSeconds,
           sizeBytes,

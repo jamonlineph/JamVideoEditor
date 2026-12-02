@@ -3,7 +3,7 @@ import { compositionDuration, isAudioKind, mainTrack, MARKER_COLORS, type Elemen
 import { additiveClick, live, useLive } from "./live.js";
 import { droppedPaths } from "./Dock.js";
 import { EditorIcon } from "./EditorIcon.js";
-import { formatTime, ui, useUi, capturePointer, seek } from "./uiStore.js";
+import { formatClock, formatTime, ui, useUi, capturePointer, seek } from "./uiStore.js";
 import { TimelineFilmstrip } from "./TimelineFilmstrip.js";
 
 const LANE_H: Record<string, number> = { main: 80, audio: 44, default: 38 };
@@ -349,7 +349,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
             >
               {ticks.map((t) => (
                 <div key={t} className="tick" style={{ left: t * pps }}>
-                  {formatTime(t, project.canvas.fps).replace(/:00$/, "")}
+                  {Math.abs(t - Math.round(t)) < 1e-6 ? formatClock(t) : formatTime(t, project.canvas.fps)}
                 </div>
               ))}
               {project.markers.filter((m) => inRange(m.timeSeconds)).map((m) => (
@@ -476,7 +476,7 @@ function Clip({ el, project, pps, selected, drag, onPointerDown }: { el: Element
       {(el.type === "video" || el.type === "image") && <TimelineFilmstrip el={el} project={project} pps={pps} />}
       {hasWaveform && (el.type === "video" || el.type === "audio") && <Waveform el={el} project={project} pps={pps} />}
       <div className="name">
-        {el.type === "video" && width >= 92 && <span className="clip-duration">{formatTime(el.duration, project.canvas.fps).slice(0, 5)}</span>}
+        {el.type === "video" && width >= 92 && <span className="clip-duration">{formatClock(el.duration)}</span>}
         {label}
         {speed}
       </div>

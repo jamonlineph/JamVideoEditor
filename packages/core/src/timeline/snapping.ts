@@ -1,5 +1,6 @@
 import type { Project } from "../schema.js";
 import { clipBoundaries } from "./query.js";
+import { frameDuration } from "../units.js";
 
 export interface SnapOptions {
   /** Tolerance in project frames (default 3). */
@@ -26,7 +27,7 @@ export function snapTargets(project: Project, opts: SnapOptions = {}): number[] 
 
 /** Snap `time` to the nearest target within tolerance. Returns the input when nothing is close. */
 export function snapTime(project: Project, time: number, opts: SnapOptions = {}): { time: number; snapped: boolean } {
-  const tol = (opts.toleranceFrames ?? 3) / project.canvas.fps;
+  const tol = (opts.toleranceFrames ?? 3) * frameDuration(project.canvas.fps);
   let best = time;
   let bestDist = Infinity;
   for (const t of snapTargets(project, opts)) {

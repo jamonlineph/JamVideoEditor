@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { compositionDuration, mainTrack, clipBoundaries } from "@jamcut/core";
+import { compositionDuration, exactFps, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
 import { ui, useUi, type UiState } from "./uiStore.js";
 import { Dock, DOCK_LABEL, DOCK_RAIL, importFiles } from "./Dock.js";
@@ -125,7 +125,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       const st = live.state;
       const p = st.project;
       if (!p) return;
-      const fps = p.canvas.fps;
+      const fps = exactFps(p.canvas.fps);
       const sel = st.appState?.selection.elementIds ?? [];
       const ph = ui.get().playhead;
       const player = viewport.current?.player;
@@ -281,7 +281,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
               <div className="editor-menu">
                 <label className="editor-format">Canvas aspect ratio
                   <select value={project.canvas.aspectRatio} onChange={(e) => void live.run("setCanvas", { aspectRatio: e.target.value })}>
-                    {[...new Set([project.canvas.aspectRatio, "9:16", "16:9", "1:1", "4:5"])].map((a) => <option key={a}>{a}</option>)}
+                    {ASPECT_RATIOS.map((a) => <option key={a}>{a}</option>)}
                   </select>
                 </label>
                 <button aria-pressed={showGuides} onClick={() => ui.set({ showGuides: !showGuides })}>Grid guides</button>
@@ -465,7 +465,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         <label className="field wide">
           <span>Frame rate</span>
           <select value={format === "gif" ? Math.min(settings.fps, 15) : settings.fps} onChange={(e) => set({ fps: Number(e.target.value) })}>
-            {(format === "gif" ? [10, 12, 15] : [24, 25, 30, 50, 60]).map((r) => (
+            {(format === "gif" ? [10, 12, 15] : FRAME_RATES).map((r) => (
               <option key={r}>{r}</option>
             ))}
           </select>

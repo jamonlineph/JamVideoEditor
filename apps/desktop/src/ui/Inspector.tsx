@@ -2,6 +2,8 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { ipcRenderer } from "electron";
 import {
   ADJUST_PRESETS,
+  ASPECT_RATIOS,
+  FRAME_RATES,
   COLOR_GRADE_KEYS,
   EFFECTS_CATALOG,
   FILTERS_CATALOG,
@@ -300,9 +302,9 @@ function ProjectPanel({ project }: { project: Project }) {
       <div className="pane">
         <button className="ghost inspector-back" onClick={() => setSettingsOpen(false)}><EditorIcon name="back" /> Project settings</button>
         <Title>Canvas</Title>
-        <Select label="Aspect" value={project.canvas.aspectRatio} options={["9:16", "16:9", "1:1", "4:5"]} onChange={(v) => run("setCanvas", { aspectRatio: v })} />
+        <Select label="Aspect" value={project.canvas.aspectRatio} options={[...ASPECT_RATIOS]} onChange={(v) => run("setCanvas", { aspectRatio: v })} />
         <Select label="Resolution" value={project.canvas.resolution} options={["720p", "1080p", "4K"]} onChange={(v) => run("setCanvas", { resolution: v })} />
-        <Select label="Frame rate" value={String(project.canvas.fps)} options={["24", "25", "30", "50", "60"]} onChange={(v) => run("setCanvas", { fps: Number(v) })} />
+        <Select label="Frame rate" value={String(project.canvas.fps)} options={FRAME_RATES.map(String)} onChange={(v) => run("setCanvas", { fps: Number(v) })} />
         <ColorField label="Background" value={project.canvas.backgroundColor} onChange={(v) => run("setCanvas", { backgroundColor: v })} />
         <Title>Timeline</Title>
         <Toggle label="Magnetic main" value={project.rippleSettings.magnetEnabled} onChange={(v) => run("setRippleTiers", { magnetEnabled: v })} />

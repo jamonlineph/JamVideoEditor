@@ -12,9 +12,15 @@ export const Id = z.string().min(1);
 
 // ---------------------------------------------------------------- canvas
 
-export const AspectRatioSchema = z.enum(["9:16", "16:9", "1:1", "4:5"]);
+export const AspectRatioSchema = z.enum(["9:16", "16:9", "1:1", "4:5", "4:3", "3:4", "21:9", "2:3"]);
 export const ResolutionSchema = z.enum(["720p", "1080p", "4K"]);
-export const FpsSchema = z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]);
+/**
+ * Project frame rates. 23.976, 29.97 and 59.94 are labels for the exact NTSC rates
+ * (24000/1001, 30000/1001, 60000/1001); frame math goes through `exactFps` so long timelines don't drift.
+ */
+export const FpsSchema = z.union([z.literal(23.976), z.literal(24), z.literal(25), z.literal(29.97), z.literal(30), z.literal(50), z.literal(59.94), z.literal(60)]);
+/** Export frame rates: the project rates plus the low rates GIFs use. */
+export const ExportFpsSchema = z.union([FpsSchema, z.literal(10), z.literal(12), z.literal(15)]);
 
 export const CanvasSchema = z.object({
   aspectRatio: AspectRatioSchema,
@@ -612,7 +618,7 @@ export const ExportSettingsSchema = z.object({
   /** Audio-only exports. Added in schema v3. */
   audioFormat: z.enum(["mp3", "wav"]),
   resolution: ResolutionSchema,
-  fps: FpsSchema,
+  fps: ExportFpsSchema,
   codec: z.enum(["h264", "hevc", "prores"]),
   quality: z.enum(["low", "medium", "high", "max"]),
   container: z.enum(["mp4", "mov"]),
