@@ -46,6 +46,7 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   const loop = useUi("loop");
   const showGuides = useUi("showGuides");
   const showRecorder = useUi("recorder");
+  const eyedropper = useUi("eyedropper");
   const quality = useUi("previewQuality");
   const project = s.project!;
   const textStyleDraft = useUi("textStyleDraft");
@@ -210,8 +211,49 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
     void live.run("setSelection", { elementIds: hit ? [hit.elementId] : [] });
   };
 
+  /** Eyedropper: sample the clip's own (unkeyed) pixels under the pointer and store them in the effect. */
+  const sampleColor = (e: React.MouseEvent) => {
+    const target = ui.get().eyedropper;
+    if (!scene || !target) return;
+    const r = canvasRef.current!.getBoundingClientRect();
+    const px = (e.clientX - r.left) / scale;
+    const py = (e.clientY - r.top) / scale;
+    const l = scene.layers.find((x): x is Extract<DrawLayer, { kind: "media" }> => "kind" in x && x.kind === "media" && x.elementId === target.elementId);
+    if (!l) {
+      live.toast("error", "The clip is not on screen at the playhead. Move the playhead over it and try again.");
+      return;
+    }
+    const a = (-l.rotationDegrees * Math.PI) / 180;
+    const dx = px - l.cx;
+    const dy = py - l.cy;
+    let u = (dx * Math.cos(a) - dy * Math.sin(a)) / l.width + 0.5;
+    let v = (dx * Math.sin(a) + dy * Math.cos(a)) / l.height + 0.5;
+    if (u < 0 || u > 1 || v < 0 || v > 1) {
+      live.toast("error", "Click inside the clip to pick its color.");
+      return;
+    }
+    if (l.flip.horizontal) u = 1 - u;
+    if (l.flip.vertical) v = 1 - v;
+    u = l.crop.left + u * (1 - l.crop.left - l.crop.right);
+    v = l.crop.top + v * (1 - l.crop.top - l.crop.bottom);
+    ui.set({ eyedropper: null });
+    void live.call<{ color: string }>("sampleSourceColor", { mediaId: l.mediaId, u, v, sourceSeconds: l.sourceSeconds })
+      .then((res) => live.run("applyEffect", { elementId: target.elementId, effectId: target.effectId, instanceId: target.instanceId, params: { [target.param]: res.color } }))
+      .catch((error: Error) => live.toast("error", error.message));
+  };
+  useEffect(() => {
+    if (!eyedropper) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      ui.set({ eyedropper: null });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [eyedropper]);
+
   const duration = compositionDuration(project);
-  const b = layer ? layerBox(layer) : null;
+  const b = layer && !eyedropper ? layerBox(layer) : null;
   const reducedQuality = quality === "auto" && drawnShortSide > 0 && drawnShortSide < shortSide;
   function jumpToEdit(direction: -1 | 1) {
     const time = ui.get().playhead;
@@ -251,6 +293,11 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
           <div className="preview-empty">
             <span>Your timeline is empty</span>
             <button className="ghost" disabled={!s.connected} onClick={onImportMedia}>Import media</button>
+          </div>
+        )}
+        {eyedropper && (
+          <div className="eyedropper-overlay" style={{ width: box.w, height: box.h }} onMouseDown={sampleColor}>
+            <span className="eyedropper-hint" role="status">Click the background color to key it out · Esc to cancel</span>
           </div>
         )}
         {showGuides && <div className="guides" style={{ width: box.w, height: box.h, backgroundSize: `${box.w / 10}px ${box.h / 10}px` }} />}

@@ -50,6 +50,8 @@ const PREVIEW_PARAMS: Record<string, Record<string, number>> = {
   light_leak: { speed: 1 },
   shake: { amount: 90 },
   zoom_pulse: { amount: 70 },
+  // Wide enough to key the grass in the sample picture.
+  chroma_key: { similarity: 80 },
 };
 
 /** Effects that move over time: their still is taken at the moment they show most. */

@@ -2368,6 +2368,33 @@ kbd {
 .editor-menu button:has(kbd) { display: flex; align-items: center; gap: 8px; }
 .editor-menu button kbd { margin-left: auto; padding: 0 5px; }
 
+.effect-color { gap: 8px; align-items: center; margin: 4px 0; font-size: 12px; color: var(--muted); }
+.effect-color input[type="color"] { width: 38px; height: 26px; padding: 2px; border-radius: 6px; }
+.effect-color button.on { color: var(--select); background: var(--select-bg); }
+.eyedropper-overlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  cursor: crosshair;
+  outline: 2px dashed var(--select);
+  outline-offset: -2px;
+}
+.eyedropper-hint {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgb(15 13 16 / .85);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* ---------------------------------------------------------------- wide windows: a vertical tool rail
    The media and effects tools sit in a column on the left instead of a second header row, which
    gives the preview and timeline about 45 px more height. Compact windows keep the row. */

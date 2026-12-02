@@ -222,6 +222,11 @@ describe("MCP tool surface", () => {
     await call("convertToMain", { elementId: clipB, index: 0 });
     const dup = (await call("duplicate", { elementId: overlay })).elementId;
     {
+      const mediaId = Object.values(host.project.media).find((x) => x.kind === "video")!.id;
+      const sample = await call("sampleSourceColor", { mediaId, u: 0.5, v: 0.5, sourceSeconds: 0.5 });
+      expect(sample.color).toMatch(/^#[0-9A-F]{6}$/);
+    }
+    {
       const ws = await call("workspaceSummary", { recentExports: 2 });
       expect(ws.bytes.projects).toBeGreaterThan(0);
       expect(Array.isArray(ws.recentExports)).toBe(true);

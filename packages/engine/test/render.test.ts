@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { EFFECTS_CATALOG, TRANSITIONS_CATALOG, addMediaToTimeline, addShape, addText, addTransition, applyEffect, applyLut, setColorGrade, setOpacity, setReversed, setSpeed, setTextStyle, setTransform, trimElement, type VideoElement } from "@jamcut/core";
 import { EngineHost, fpsExpression, type RenderOutput } from "../src/index.js";
-import { counterLeftLevel, frameTime, level, readCounter, tempWorkspace, testMedia } from "./media.js";
+import { counterLeftLevel, frameTime, level, readCounter, rgbAt, tempWorkspace, testMedia } from "./media.js";
 
 let host: EngineHost;
 let clip: string;
@@ -148,6 +148,32 @@ describe("frame server", () => {
       host.undo("t");
     }
     host.undo("t");
+  });
+
+  it("keys out a green screen, including its darker parts, and keeps the subject", async () => {
+    const imp = await host.importMedia([m.greenscreen]);
+    // Over a white background so keyed pixels are easy to tell from the black canvas.
+    const id = host.mutate("gs", "t", (c) => {
+      c.draft.canvas.backgroundColor = "#FFFFFF";
+      return addMediaToTimeline(c, c.draft.media[imp.assets[0].id], { index: 0, transform: { fit: "cover" } }).id;
+    }).result;
+    const before = (await capture(0.5)).path;
+    expect(rgbAt(before, 0.1, 0.6)[1]).toBeGreaterThan(140); // green
+    host.mutate("key", "t", (c) => applyEffect(c, c.draft.elements[id], { effectId: "chroma_key", intensity: 100, params: {} }));
+    const keyed = await capture(0.5);
+    expect(keyed.warnings).toEqual([]);
+    const lit = rgbAt(keyed.path, 0.1, 0.6);
+    const shadow = rgbAt(keyed.path, 0.1, 0.05);
+    const subject = rgbAt(keyed.path, 0.5, 0.5);
+    for (const [name, px] of [["lit screen", lit], ["shadowed screen", shadow]] as const) expect(Math.min(...px), name).toBeGreaterThan(200); // the white background shows
+    expect(subject[0]).toBeGreaterThan(170); // red subject stays
+    expect(subject[1]).toBeLessThan(80);
+    // Similarity 0 keys nothing: the white background stays hidden (spill removal still greys the green).
+    host.undo("t");
+    host.mutate("key0", "t", (c) => applyEffect(c, c.draft.elements[id], { effectId: "chroma_key", intensity: 100, params: { similarity: 0, smoothness: 0, spill: 0 } }));
+    const unkeyed = rgbAt((await capture(0.5)).path, 0.1, 0.6);
+    expect(unkeyed[0]).toBeLessThan(40);
+    expect(unkeyed[1]).toBeGreaterThan(140);
   });
 
   it("every effect parameter changes the picture (no dead sliders)", { timeout: 240_000 }, async () => {

@@ -117,6 +117,7 @@ const EFFECTS: [string, string, string, EffectParamDef[]][] = [
   ["zoom_pulse", "Zoom Pulse", "motion", [P("amount", 0, 100, 15), P("frequency", 0, 10, 2)]],
   ["sharpen", "Sharpen", "detail", [P("amount", 0, 100, 40)]],
   ["denoise", "Denoise", "detail", [P("amount", 0, 100, 40)]],
+  ["chroma_key", "Green Screen", "key", [{ name: "keyColor", type: "color", default: "#00B140" }, P("similarity", 0, 100, 40), P("smoothness", 0, 100, 10), P("spill", 0, 100, 50)]],
   ["outline", "Subject Outline", "subject", [{ name: "color", type: "color", default: "#FFFFFF" }, P("width", 0, 50, 8)]],
   ["subject_glow", "Subject Glow", "subject", [{ name: "color", type: "color", default: "#FFFFFF" }, P("radius", 0, 100, 30)]],
   ["background_blur", "Background Blur", "subject", [P("radius", 0, 100, 40)]],

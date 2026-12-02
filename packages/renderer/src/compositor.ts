@@ -446,7 +446,7 @@ export class Compositor {
   }
 
   /** One effect pass over `src`. */
-  private runEffect(src: TextureInfo, type: number, params: [number, number, number, number], amount: number, time: number, aux?: TextureInfo): Target {
+  private runEffect(src: TextureInfo, type: number, params: [number, number, number, number], amount: number, time: number, aux?: TextureInfo, params2: [number, number, number, number] = [0, 0, 0, 0]): Target {
     const gl = this.gl;
     const program = this.variantProgram(this.effectPrograms, effectShader, type, "effect");
     const out = this.acquire(src.width, src.height);
@@ -457,6 +457,7 @@ export class Compositor {
       gl.uniform1i(p.loc("uAux"), 1);
       gl.uniform1f(p.loc("uAmount"), amount);
       gl.uniform4f(p.loc("uParams"), ...params);
+      gl.uniform4f(p.loc("uParams2"), ...params2);
       gl.uniform2f(p.loc("uTexel"), 1 / src.width, 1 / src.height);
       gl.uniform1f(p.loc("uTime"), Math.floor(time * 30) % 997);
       gl.uniform1f(p.loc("uSeconds"), time);
@@ -487,6 +488,10 @@ export class Compositor {
     }
     const scale = short / 1080;
     const pct = (name: string, fallback: number) => num(name, fallback) / 100;
+    if (fx.effectId === "chroma_key") {
+      const [r, g, b] = hexToRgba(typeof fx.params.keyColor === "string" ? fx.params.keyColor : "#00B140");
+      return this.runEffect(src, type, [r, g, b, pct("similarity", 40)], amount, time, undefined, [pct("smoothness", 10), pct("spill", 50), 0, 0]);
+    }
     const rad = (name: string, fallback: number) => (num(name, fallback) * Math.PI) / 180;
     const params: Record<string, [number, number, number, number]> = {
       vignette: [pct("softness", 60), 0, 0, 0],

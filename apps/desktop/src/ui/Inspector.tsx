@@ -879,6 +879,7 @@ function CurvesPanel({ points, onCommit }: { points: Record<"luma" | "red" | "gr
 }
 
 function EffectsPanel({ el, call }: { el: Extract<Element, { effects: unknown }>; call: (tool: string, args: Args) => void }) {
+  const eyedropper = useUi("eyedropper");
   return (
     <>
       {el.effects.map((fx) => {
@@ -894,6 +895,30 @@ function EffectsPanel({ el, call }: { el: Extract<Element, { effects: unknown }>
               </button>
             </div>
             <Slider reset={100} label="Intensity" value={fx.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, intensity: v })} />
+            {def?.data.params
+              .filter((p) => p.type === "color")
+              .map((p) => {
+                const value = String(fx.params[p.name] ?? p.default);
+                const picking = eyedropper?.instanceId === fx.instanceId && eyedropper.param === p.name;
+                return (
+                  <div className="row effect-color" key={p.name}>
+                    <span className="grow">{p.name === "keyColor" ? "Key color" : p.name}</span>
+                    <input type="color" aria-label={p.name === "keyColor" ? "Key color" : p.name} value={value.slice(0, 7).toLowerCase()} onChange={(e) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, params: { [p.name]: e.target.value.toUpperCase() } })} />
+                    {(el.type === "video" || el.type === "image") && (
+                      <button
+                        type="button"
+                        className={`icon ghost${picking ? " on" : ""}`}
+                        aria-pressed={picking}
+                        title="Pick the color from the preview"
+                        aria-label="Pick the color from the preview"
+                        onClick={() => ui.set({ eyedropper: picking ? null : { elementId: el.id, effectId: fx.effectId, instanceId: fx.instanceId, param: p.name } })}
+                      >
+                        <EditorIcon name="eyedropper" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             {def?.data.params
               .filter((p) => p.type === "number")
               .map((p) => (
