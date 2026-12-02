@@ -15,7 +15,7 @@
     "dist"
   ],
   "dependencies": {
-    "immer": "^11.2.10",
+    "immer": "^11.2.14",
     "nanoid": "^6.0.2",
     "zod": "^4.6.7"
   }

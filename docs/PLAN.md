@@ -2,7 +2,28 @@
 
 Written 2 December 2026. A working plan for the next round of features, a crimson (#BC243C) look and a new product name.
 
-## Where things stand
+## Progress (branch `claude/sleepy-bell-fragi8`)
+
+| Item | Status |
+|---|---|
+| 0.1 Dependencies | Done: Electron 45.6.0, `@anthropic-ai/sdk` 1.16.0, immer, ws, vitest, fast-check, `@types/*` |
+| 0.2 `npm audit` | Tracked below. Nothing new from the updates |
+| 0.3 Name and theme | Done: **JamCut Studio**, crimson `#BC243C` |
+| 1.1 Subtitles | Done: `exportSubtitles` / `importSubtitles`, Save .srt / .vtt in Export |
+| 1.2 Copy and paste | Done: engine clipboard shared by the app and agents (not per window, so agents can paste what you copied) |
+| 1.3 Shortcuts | Done: copy/cut/paste, select all, Q/W, J/K/L, M, and a `?` sheet in all five layouts |
+| 1.4 Freeze frame | Done: Inspector button, `freezeFrame` tool (main-track clips) |
+| 1.5 Export formats | Done: GIF, WebM, audio only (MP3/WAV), still PNG (schema v3) |
+| 1.6 Markers and chapters | Done: ruler flags, chapters, Copy for YouTube (schema v2). Markers keep their time when clips move; they do not ripple yet |
+| 2.1 Crimson theme | Done, with a contrast test. The optional "Classic" theme switch is not built |
+| 2.2 Inspector tabs | Done |
+| 2.3 Tool rail | Done on wide windows; compact and Android layouts are unchanged |
+| 2.4 Home thumbnails | Done |
+| 2.5 Polish | Not started |
+| R Rename | Done. Instead of moving the old workspace folder, the app keeps using `~/Movies/OpenEdits` (or `~/Videos/OpenEdits`) when it exists and no JamCut folder does. `OPENEDITS_*` env vars, the `openedits` CLI, the old token header and cookie still work |
+| Phase 3, 4 | Not started |
+
+## Where things stand (when this plan was written)
 
 - `npm run build` passes. Core and engine tests pass: 116 passed, 8 skipped. The skipped tests need whisper.cpp or macOS Apple Vision.
 - No TODOs and no "planned" MCP tools are left in the code, so everything below is new work.
@@ -25,13 +46,14 @@ Effort sizes are rough: **S** is about 1 day, **M** is 2 to 5 days, **L** is 1 t
 
 ## Phase 0: Housekeeping (week 1)
 
-- [ ] **0.1 Update dependencies (S).**
+- [x] **0.1 Update dependencies (S).**
   - Update Electron 45.2.3 → 45.6.x (patch releases), `@anthropic-ai/sdk` 1.7 → 1.16, and the minor updates to `immer`, `ws`, `vitest` and `@types/*`.
   - Run the full suite in CI, including the Electron UI tests under `xvfb`.
-- [ ] **0.2 Track the `npm audit` warning (S).**
+- [x] **0.2 Track the `npm audit` warning (S).**
   - `cross-spawn` 7.0.6 is flagged as critical. It comes in through `@modelcontextprotocol/sdk` and `electron-builder`, and 7.0.6 is already the newest version.
   - The issue only affects starting Windows `.bat` files. Write this down and recheck at each dependency update.
-- [ ] **0.3 Pick the name and the theme tokens before UI work starts.** The rename (Phase R) and the theme (Phase 2) touch the same files, so deciding first avoids doing them twice.
+  - Rechecked with the 0.1 updates: `npm audit` lists `cross-spawn` 7.0.6 (critical), `minimatch` 5–10 (moderate) and `tar` 7.5 (high). All three come through `electron-builder` 26.18.0 (already the newest) or `@modelcontextprotocol/sdk`, and run only at build or install time, not inside the app. `tar` 8.1 has the fix, but forcing a major version under `electron-builder` is riskier than waiting for its next release.
+- [x] **0.3 Pick the name and the theme tokens before UI work starts.** The rename (Phase R) and the theme (Phase 2) touch the same files, so deciding first avoids doing them twice.
 
 ---
 
@@ -100,16 +122,16 @@ The current look and the proposed one were compared in real screenshots of the a
 | Danger and "offline" | #ff7189 (pink-red) | **#ff8a65 coral** |
 | Pressed or "on" chip | #253e3e / #47716b | #3a1c24 / #7a2e3c |
 
-- [ ] Change "danger" from pink-red to coral, and keep destructive buttons outlined. If danger stayed pink-red, a delete button would look like a primary (crimson) button.
-- [ ] Move the remaining hard-coded colors into tokens:
+- [x] Change "danger" from pink-red to coral, and keep destructive buttons outlined. If danger stayed pink-red, a delete button would look like a primary (crimson) button.
+- [x] Move the remaining hard-coded colors into tokens:
   - In `styles.css`: `.titlebar`, `.home-content`, `.resume-project`, `.project-*` overlays, `.tool-rail .selected-tool`, `.stage`, `.transport .play`, `.panel-list button.on`, `.timeline .bar .on`, `.text-style-panel [aria-pressed]`, `.timeline`, `.track-head`, `.lane*`, `.mcp-symbol` and `.setup-error`.
   - The logo colors in `Home.tsx` (`Logo`).
-- [ ] Update the platform shells:
+- [x] Update the platform shells:
   - `apps/android/res/values/styles.xml`: the accent is `#ff4d6a`.
   - `apps/android/res/drawable/splash_background.xml`.
   - `apps/desktop/src/web/manifest.webmanifest` and `index.html` `theme-color`.
-- [ ] Redraw the app icons in crimson: `build/icon.png`, the Android `ic_launcher.png`, and the web `icon-192.png` and `icon-512.png`.
-- [ ] Add an automated contrast test that fails the build if any text/background token pair drops below 4.5:1.
+- [x] Redraw the app icons in crimson: `build/icon.png`, the Android `ic_launcher.png`, and the web `icon-192.png` and `icon-512.png`.
+- [x] Add an automated contrast test that fails the build if any text/background token pair drops below 4.5:1.
 - [ ] **Optional:** offer "Crimson" and "Classic (mint)" in Settings so existing users can switch back.
 
 ### 2.2 Group the Inspector into tabs (M)
@@ -190,7 +212,7 @@ What a rename touches: 473 occurrences of "OpenEdits" or "openedits" in 119 file
 | Android package | `app.openedits.studio` | Changing it makes Android treat the app as a **separate app**, and users must reinstall. Do it now, before wide release, or keep the old id |
 | MCP server name | already `jamvideoeditor` | Rename to match the new name; document the change in `McpConnectionDialog` |
 
-- [ ] Do the rename **before** setting up release signing (Apple Developer ID, Android keystore; week 9 below), because both are tied to the app id.
+- [x] Do the rename **before** setting up release signing (Apple Developer ID, Android keystore; week 9 below), because both are tied to the app id.
 - [ ] Check trademarks and app stores (Google Play, Microsoft Store, Mac App Store, domain, GitHub org) for the chosen name before committing.
 
 ---

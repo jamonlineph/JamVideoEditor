@@ -20,7 +20,7 @@
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "ws": "^8.23.0",
+    "ws": "^8.23.1",
     "@jamcut/core": "0.1.0",
     "@jamcut/engine": "0.1.0"
   }

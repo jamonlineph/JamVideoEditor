@@ -2,7 +2,7 @@
 appId: app.jamcut.studio
 productName: JamCut Studio
 copyright: Copyright © 2026 JamCut
-electronVersion: 45.2.3
+electronVersion: 45.6.0
 directories:
   app: release/app
   output: release/dist
