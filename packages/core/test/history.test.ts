@@ -185,11 +185,17 @@ describe("catalog and migrations", () => {
     void teleprompter;
     void markers;
     const migrated = migrateProject(JSON.parse(JSON.stringify(v0)));
-    expect(migrated.schemaVersion).toBe(2);
+    expect(migrated.schemaVersion).toBe(3);
+    expect(migrated.exportSettings.format).toBe("video");
     expect(migrated.brief).toBe("");
     expect(migrated.markers).toEqual([]);
     const v1 = migrateProject({ ...JSON.parse(JSON.stringify(v0)), schemaVersion: 1, brief: "", teleprompter: s.state.teleprompter });
     expect(v1.markers).toEqual([]);
+    const { format, audioFormat, ...oldExport } = s.state.exportSettings;
+    void format;
+    void audioFormat;
+    const v2 = migrateProject({ ...JSON.parse(JSON.stringify(s.state)), schemaVersion: 2, exportSettings: oldExport });
+    expect(v2.exportSettings).toEqual(s.state.exportSettings);
     expect(() => migrateProject({ ...s.state, schemaVersion: 99 })).toThrow(/newer/);
     expect(migrateProject(JSON.parse(JSON.stringify(s.state)))).toEqual(s.state);
   });

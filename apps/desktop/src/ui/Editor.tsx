@@ -380,6 +380,14 @@ function ToolSearch({ onOpen }: { onOpen: (tab: UiState["dockTab"]) => void }) {
 
 type ExportJob = { jobId: string; status: string; progress: number; message?: string; output?: { path: string }; error?: { message: string } };
 
+const EXPORT_FORMATS = [
+  { id: "video", label: "Video", hint: "MP4 or MOV", ready: "Video", note: "MP4 (H.264 or HEVC) or MOV (ProRes) with audio." },
+  { id: "gif", label: "GIF", hint: "Looping animation, no sound", ready: "GIF", note: "Loops, no sound. Capped at 15 fps and 720 px on the long side to keep the file small." },
+  { id: "webm", label: "WebM", hint: "VP9 video with Opus audio", ready: "WebM", note: "VP9 video with Opus audio, for the web." },
+  { id: "audio", label: "Audio", hint: "The sound mix only", ready: "Audio", note: "The full sound mix, without picture." },
+  { id: "still", label: "Still", hint: "The frame under the playhead", ready: "Image", note: "A PNG of the frame under the playhead." },
+] as const;
+
 function ExportDialog({ job, pending, runJob, onClose }: {
   job: ExportJob | null;
   pending: boolean;
@@ -388,6 +396,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
 }) {
   const s = useLive();
   const settings = s.project!.exportSettings;
+  const format = settings.format;
   const [preset, setPreset] = useState<"custom" | "fast-720p" | "fast-1080p">("custom");
   const dialog = useRef<HTMLDialogElement>(null);
   const working = job?.status === "queued" || job?.status === "running";
@@ -421,17 +430,28 @@ function ExportDialog({ job, pending, runJob, onClose }: {
   const reveal = (file: string) => void import("electron").then(({ ipcRenderer }) => ipcRenderer.invoke("reveal", file)).catch((error: Error) => live.toast("error", error.message));
   return (
     <dialog className="dialog export-dialog" ref={dialog} onClose={onClose} aria-labelledby="export-title">
-      <h3 id="export-title">Export video</h3>
+      <h3 id="export-title">Export</h3>
       <fieldset disabled={working || pending}>
-        <label className="field wide">
-          <span>Preset</span>
-          <select value={preset} onChange={(e) => setPreset(e.target.value as typeof preset)}>
-            <option value="custom">Project settings</option>
-            <option value="fast-720p">Fast Export · 720p</option>
-            <option value="fast-1080p">Fast Export · 1080p</option>
-          </select>
-        </label>
-        {preset === "custom" ? <>
+        <div className="field wide">
+          <span>Format</span>
+          <div className="segmented export-formats" role="radiogroup" aria-label="Export format">
+            {EXPORT_FORMATS.map((f) => (
+              <button key={f.id} type="button" role="radio" aria-checked={format === f.id} title={f.hint} onClick={() => set({ format: f.id })}>{f.label}</button>
+            ))}
+          </div>
+        </div>
+        {format === "video" && (
+          <label className="field wide">
+            <span>Preset</span>
+            <select value={preset} onChange={(e) => setPreset(e.target.value as typeof preset)}>
+              <option value="custom">Project settings</option>
+              <option value="fast-720p">Fast Export · 720p</option>
+              <option value="fast-1080p">Fast Export · 1080p</option>
+            </select>
+          </label>
+        )}
+        {format === "video" && preset !== "custom" ? <p className="muted small">H.264 MP4 at 30 fps with faster encoding.</p> : <>
+        {format !== "audio" && (
         <label className="field wide">
           <span>Resolution</span>
           <select value={settings.resolution} onChange={(e) => set({ resolution: e.target.value })}>
@@ -440,14 +460,18 @@ function ExportDialog({ job, pending, runJob, onClose }: {
             ))}
           </select>
         </label>
+        )}
+        {(format === "video" || format === "webm" || format === "gif") && (
         <label className="field wide">
           <span>Frame rate</span>
-          <select value={settings.fps} onChange={(e) => set({ fps: Number(e.target.value) })}>
-            {[24, 25, 30, 50, 60].map((r) => (
+          <select value={format === "gif" ? Math.min(settings.fps, 15) : settings.fps} onChange={(e) => set({ fps: Number(e.target.value) })}>
+            {(format === "gif" ? [10, 12, 15] : [24, 25, 30, 50, 60]).map((r) => (
               <option key={r}>{r}</option>
             ))}
           </select>
         </label>
+        )}
+        {format === "video" && (
         <label className="field wide">
           <span>Codec</span>
           <select value={settings.codec} onChange={(e) => set({ codec: e.target.value })}>
@@ -456,6 +480,8 @@ function ExportDialog({ job, pending, runJob, onClose }: {
             <option value="prores">ProRes</option>
           </select>
         </label>
+        )}
+        {(format === "video" || format === "webm") && (
         <label className="field wide">
           <span>Quality</span>
           <select value={settings.quality} onChange={(e) => set({ quality: e.target.value })}>
@@ -464,13 +490,26 @@ function ExportDialog({ job, pending, runJob, onClose }: {
             ))}
           </select>
         </label>
-        </> : <p className="muted small">H.264 MP4 at 30 fps with faster encoding.</p>}
+        )}
+        {format === "audio" && (
+          <label className="field wide">
+            <span>File type</span>
+            <select value={settings.audioFormat} onChange={(e) => set({ audioFormat: e.target.value })}>
+              <option value="mp3">MP3</option>
+              <option value="wav">WAV (uncompressed)</option>
+            </select>
+          </label>
+        )}
+        <p className="muted small export-format-note">{EXPORT_FORMATS.find((f) => f.id === format)!.note}</p>
+        </>}
         <div className="field wide">
           <span>Captions</span>
           <div className="row export-captions">
-            <label className="row">
-              <input type="checkbox" checked={settings.burnInCaptions} onChange={(e) => set({ burnInCaptions: e.target.checked })} /> Burn in
-            </label>
+            {format !== "audio" && (
+              <label className="row">
+                <input type="checkbox" checked={settings.burnInCaptions} onChange={(e) => set({ burnInCaptions: e.target.checked })} /> Burn in
+              </label>
+            )}
             <span className="spacer" />
             <button type="button" disabled={!captionCount} title={captionCount ? "Save the captions as a SubRip file (YouTube, Facebook, most players)" : "Add captions first"} onClick={() => saveSubtitles("srt")}>Save .srt</button>
             <button type="button" disabled={!captionCount} title={captionCount ? "Save the captions as a WebVTT file (web players)" : "Add captions first"} onClick={() => saveSubtitles("vtt")}>Save .vtt</button>
@@ -505,14 +544,14 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         <div className="export-status">
           {working && <progress aria-label="Export progress" max={1} value={job.progress} />}
           <span role="status">
-            {job.status === "done" ? "Video ready" : job.status === "failed" ? job.error?.message ?? "Export failed" : job.status === "cancelled" ? "Export cancelled" : job.message ?? "Preparing export…"}
+            {job.status === "done" ? `${EXPORT_FORMATS.find((f) => f.id === format)?.ready ?? "Export"} ready` : job.status === "failed" ? job.error?.message ?? "Export failed" : job.status === "cancelled" ? "Export cancelled" : job.message ?? "Preparing export…"}
           </span>
         </div>
       )}
       <div className="row export-actions">
         <button onClick={() => dialog.current?.close()}>{working ? "Hide" : "Close"}</button>
         {working && <button className="danger" disabled={pending} onClick={() => void runJob("cancelRender", { jobId: job.jobId })}>Cancel export</button>}
-        {!working && <button className={job?.status === "done" ? "" : "primary"} disabled={pending} onClick={() => void runJob("export", preset === "custom" ? {} : { preset })}>Export</button>}
+        {!working && <button className={job?.status === "done" ? "" : "primary"} disabled={pending} onClick={() => void runJob("export", preset === "custom" || format !== "video" ? {} : { preset })}>Export</button>}
         {job?.status === "done" && job.output && <button className="primary" onClick={() => reveal(job.output!.path)}>{WEB ? "Download" : `Show in ${FILE_MANAGER}`}</button>}
       </div>
     </dialog>

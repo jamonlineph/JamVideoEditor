@@ -232,7 +232,8 @@ kbd {
   color: var(--text);
   background: var(--panel-3);
 }
-.segmented button.on {
+.segmented button.on,
+.segmented button[aria-checked="true"] {
   background: var(--panel-4);
   color: var(--text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
@@ -2268,6 +2269,10 @@ kbd {
   .transport { min-height: 40px; }
 }
 
+.export-formats { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); }
+.export-formats button { justify-content: center; padding-inline: 4px; font-size: 12px; }
+.export-formats button[aria-checked="true"] { background: var(--select-bg); color: var(--select); box-shadow: inset 0 0 0 1px var(--select-line); }
+.export-format-note { margin: -2px 0 0; }
 .export-captions { flex: 1; gap: 6px; align-items: center; }
 .export-captions .spacer { flex: 1; }
 .export-captions button { padding-inline: 9px; font-size: 12px; }

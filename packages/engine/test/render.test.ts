@@ -258,6 +258,44 @@ describe("video rendering", () => {
     host.undo("t");
   });
 
+  it("exports GIF, WebM, audio only and a still", async () => {
+    const run = async (format: "gif" | "webm" | "audio" | "still", extra: Record<string, unknown> = {}) => {
+      host.mutate("format", "t", (c) => Object.assign(c.draft.exportSettings, { format, resolution: "720p", quality: "low", ...extra }));
+      const job = await host.jobs.wait(host.render.startRender({ mode: "export", startSeconds: 0, endSeconds: 1 }).id, 120_000);
+      expect(job.status, JSON.stringify(job.error)).toBe("done");
+      return job.result as RenderOutput;
+    };
+    const gif = await run("gif");
+    expect(gif.path.endsWith(".gif")).toBe(true);
+    expect(gif.fps).toBeLessThanOrEqual(15);
+    expect(Math.max(gif.width, gif.height)).toBeLessThanOrEqual(720);
+    const gifInfo = probe(gif.path);
+    expect(gifInfo.streams[0].codec_name).toBe("gif");
+    expect(gifInfo.streams).toHaveLength(1);
+
+    const webm = await run("webm");
+    const webmInfo = probe(webm.path);
+    expect(webm.path.endsWith(".webm")).toBe(true);
+    expect(webmInfo.streams.find((x: { codec_type: string }) => x.codec_type === "video").codec_name).toMatch(/^vp[89]$/);
+    expect(webmInfo.streams.find((x: { codec_type: string }) => x.codec_type === "audio").codec_name).toMatch(/opus|vorbis/);
+
+    const mp3 = await run("audio", { audioFormat: "mp3" });
+    expect(mp3.path).toMatch(/\.(mp3|wav)$/);
+    const mp3Info = probe(mp3.path);
+    expect(mp3Info.streams).toHaveLength(1);
+    expect(mp3Info.streams[0].codec_type).toBe("audio");
+    expect(Number(mp3Info.format.duration)).toBeCloseTo(1, 0);
+    const wav = await run("audio", { audioFormat: "wav" });
+    expect(wav.path.endsWith(".wav")).toBe(true);
+
+    host.setAppState({ playheadSeconds: 0.5 });
+    const still = await run("still");
+    expect(still.path.endsWith(".png")).toBe(true);
+    expect(probe(still.path).streams[0]).toMatchObject({ codec_name: "png", width: still.width, height: still.height });
+    expect(Math.min(still.width, still.height)).toBe(720);
+    host.mutate("format", "t", (c) => Object.assign(c.draft.exportSettings, { format: "video" }));
+  });
+
   it("cancels a running render and removes the partial file", async () => {
     const job = host.render.startRender({ mode: "preview", shortSide: 1080 });
     host.jobs.cancel(job.id);

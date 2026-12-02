@@ -195,7 +195,7 @@ export const renderTools = [
     name: "export",
     title: "Export",
     category: "export",
-    description: "Start the final render using the project's export settings (setExportSettings). Fast presets export H.264 MP4 at 30 fps without changing project settings. Writes to the outbox folder unless outputDir is set; never overwrites an existing file. Returns a jobId; poll exportStatus.",
+    description: "Start the final render using the project's export settings (setExportSettings). exportSettings.format picks the output: video (MP4/MOV), gif (looping, no sound, at most 15 fps and 720 px), webm (VP9 + Opus), audio (the mix as MP3 or WAV, see audioFormat) or still (PNG of the playhead frame). Fast presets export H.264 MP4 at 30 fps without changing project settings. Writes to the outbox folder unless outputDir is set; never overwrites an existing file. Returns a jobId; poll exportStatus.",
     input: z.object({
       from: z.number().min(0).optional(),
       to: z.number().min(0).optional(),

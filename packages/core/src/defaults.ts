@@ -28,6 +28,8 @@ export const DEFAULT_RIPPLE: RippleSettings = {
 };
 
 export const DEFAULT_EXPORT: ExportSettings = {
+  format: "video",
+  audioFormat: "mp3",
   resolution: "1080p",
   fps: 30,
   codec: "h264",

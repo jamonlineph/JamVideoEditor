@@ -6,7 +6,7 @@ import { HexColor } from "./color.js";
  * Canvas positions are normalized (0..1, origin top-left, +y down) and refer to element centers.
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const Id = z.string().min(1);
 
@@ -602,7 +602,15 @@ export const TeleprompterSchema = z.object({
   scrollSpeed: z.number().min(20).max(400),
 });
 
+/** What an export produces: a video file (codec/container below), a GIF, a WebM, the audio mix, or a still of the playhead frame. */
+export const ExportFormatSchema = z.enum(["video", "gif", "webm", "audio", "still"]);
+export type ExportFormat = z.infer<typeof ExportFormatSchema>;
+
 export const ExportSettingsSchema = z.object({
+  /** Added in schema v3. */
+  format: ExportFormatSchema,
+  /** Audio-only exports. Added in schema v3. */
+  audioFormat: z.enum(["mp3", "wav"]),
   resolution: ResolutionSchema,
   fps: FpsSchema,
   codec: z.enum(["h264", "hevc", "prores"]),
