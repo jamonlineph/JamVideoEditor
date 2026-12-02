@@ -751,7 +751,7 @@ function CurvesPanel({ points, onCommit }: { points: Record<"luma" | "red" | "gr
       </div>
       <svg
         viewBox={`0 0 ${S} ${S}`}
-        style={{ width: "100%", aspectRatio: "1", background: "#16171b", borderRadius: 8, touchAction: "none" }}
+        style={{ width: "100%", aspectRatio: "1", background: "#19161a", borderRadius: 8, touchAction: "none" }}
         onPointerDown={(e) => {
           const p = pos(e);
           let i = pts.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.05);
@@ -785,15 +785,15 @@ function CurvesPanel({ points, onCommit }: { points: Record<"luma" | "red" | "gr
         }}
       >
         {[0.25, 0.5, 0.75].map((g) => (
-          <g key={g} stroke="#2a2c33">
+          <g key={g} stroke="#2f292d">
             <line x1={g * S} y1={0} x2={g * S} y2={S} />
             <line x1={0} y1={g * S} x2={S} y2={g * S} />
           </g>
         ))}
-        <line x1={0} y1={S} x2={S} y2={0} stroke="#33353d" strokeDasharray="4 4" />
+        <line x1={0} y1={S} x2={S} y2={0} stroke="#3a3237" strokeDasharray="4 4" />
         <polyline fill="none" stroke={color} strokeWidth={2} points={pts.map((p) => `${p.x * S},${(1 - p.y) * S}`).join(" ")} />
         {pts.map((p, i) => (
-          <circle key={i} cx={p.x * S} cy={(1 - p.y) * S} r={5} fill={i === idx ? color : "#0d0e11"} stroke={color} strokeWidth={2} />
+          <circle key={i} cx={p.x * S} cy={(1 - p.y) * S} r={5} fill={i === idx ? color : "#0f0c0e"} stroke={color} strokeWidth={2} />
         ))}
       </svg>
       <button style={{ marginTop: 8 }} onClick={() => onCommit(channel, [{ x: 0, y: 0 }, { x: 1, y: 1 }])}>

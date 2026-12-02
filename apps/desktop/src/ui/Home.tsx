@@ -73,8 +73,8 @@ function duration(seconds: number) {
 export function Logo({ size = 26 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="1" y="1" width="22" height="22" rx="6" fill="#a3e7d5" />
-      <path d="M8 5.5v13l10.5-6.5z" fill="#102923" />
+      <rect x="1" y="1" width="22" height="22" rx="6" fill="#bc243c" />
+      <path d="M8 5.5v13l10.5-6.5z" fill="#ffffff" />
     </svg>
   );
 }

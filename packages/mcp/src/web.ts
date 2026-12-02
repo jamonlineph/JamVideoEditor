@@ -59,7 +59,7 @@ const TYPES: Record<string, string> = {
 };
 
 const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>JamCut Studio</title>
-<body style="font:16px system-ui;background:#0d0e11;color:#e9ebef;display:grid;place-items:center;height:100vh;margin:0">
+<body style="font:16px system-ui;background:#0f0d10;color:#f1ebed;display:grid;place-items:center;height:100vh;margin:0">
 <div style="max-width:520px;padding:24px;line-height:1.5"><h2>JamCut Studio</h2>
 <p>This browser is not signed in to the editor yet. Open the full link that the Terminal printed when you started
 <code>jamcut-web</code> (it ends in <code>?token=…</code>). You only need to do that once per browser.</p></div>`;

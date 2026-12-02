@@ -158,13 +158,13 @@ async function createWindow(info: EngineInfo) {
     minWidth: 640,
     minHeight: 460,
     show: !TEST,
-    backgroundColor: "#0d0e11",
+    backgroundColor: "#0f0d10",
     // The app draws its own title bar. macOS keeps its traffic lights inset; Windows gets native
     // minimize/maximize/close drawn over it; Linux window managers vary, so it keeps a normal frame.
     ...(process.platform === "darwin"
       ? { titleBarStyle: "hiddenInset" as const }
       : process.platform === "win32"
-        ? { titleBarStyle: "hidden" as const, titleBarOverlay: { color: "#15171c", symbolColor: "#e9ebef", height: 44 } }
+        ? { titleBarStyle: "hidden" as const, titleBarOverlay: { color: "#171317", symbolColor: "#f1ebed", height: 44 } }
         : {}),
     title: "JamCut Studio",
     webPreferences: {

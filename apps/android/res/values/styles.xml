@@ -7,6 +7,6 @@
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowSplashScreenBackground">@color/background</item>
     </style>
-    <color name="background">#0b0c10</color>
-    <color name="accent">#ff4d6a</color>
+    <color name="background">#0f0d10</color>
+    <color name="accent">#bc243c</color>
 </resources>

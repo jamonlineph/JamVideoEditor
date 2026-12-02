@@ -66,10 +66,10 @@ public class MainActivity extends Activity implements Engine.Listener {
     private static final String TAG = Engine.TAG;
     private static final int PICK_FILES = 1;
     private static final int ASK_MICROPHONE = 2;
-    private static final int BG = Color.parseColor("#0b0c10");
-    private static final int TEXT = Color.parseColor("#eef0f4");
-    private static final int MUTED = Color.parseColor("#9aa0ad");
-    private static final int ACCENT = Color.parseColor("#ff4d6a");
+    private static final int BG = Color.parseColor("#0f0d10");
+    private static final int TEXT = Color.parseColor("#f4eef0");
+    private static final int MUTED = Color.parseColor("#b8acb1");
+    private static final int ACCENT = Color.parseColor("#bc243c");
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FrameLayout root;
@@ -599,9 +599,9 @@ public class MainActivity extends Activity implements Engine.Listener {
         error.setOrientation(LinearLayout.VERTICAL);
         error.setPadding(dp(18), dp(16), dp(18), dp(16));
         GradientDrawable card = new GradientDrawable();
-        card.setColor(Color.parseColor("#15171e"));
+        card.setColor(Color.parseColor("#1e1a1d"));
         card.setCornerRadius(dp(14));
-        card.setStroke(dp(1), Color.parseColor("#262a35"));
+        card.setStroke(dp(1), Color.parseColor("#302a2f"));
         error.setBackground(card);
         errorText = new TextView(this);
         errorText.setTextColor(TEXT);
@@ -654,7 +654,7 @@ public class MainActivity extends Activity implements Engine.Listener {
         b.setAllCaps(false);
         b.setTextColor(primary ? Color.WHITE : TEXT);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(primary ? ACCENT : Color.parseColor("#232733"));
+        bg.setColor(primary ? ACCENT : Color.parseColor("#2f282d"));
         bg.setCornerRadius(dp(10));
         b.setBackground(bg);
         b.setPadding(dp(16), 0, dp(16), 0);
