@@ -179,13 +179,17 @@ describe("catalog and migrations", () => {
 
   it("migrates v0 documents and rejects future versions", () => {
     const s = makeSession();
-    const { schemaVersion, brief, teleprompter, ...v0 } = s.state;
+    const { schemaVersion, brief, teleprompter, markers, ...v0 } = s.state;
     void schemaVersion;
     void brief;
     void teleprompter;
+    void markers;
     const migrated = migrateProject(JSON.parse(JSON.stringify(v0)));
-    expect(migrated.schemaVersion).toBe(1);
+    expect(migrated.schemaVersion).toBe(2);
     expect(migrated.brief).toBe("");
+    expect(migrated.markers).toEqual([]);
+    const v1 = migrateProject({ ...JSON.parse(JSON.stringify(v0)), schemaVersion: 1, brief: "", teleprompter: s.state.teleprompter });
+    expect(v1.markers).toEqual([]);
     expect(() => migrateProject({ ...s.state, schemaVersion: 99 })).toThrow(/newer/);
     expect(migrateProject(JSON.parse(JSON.stringify(s.state)))).toEqual(s.state);
   });

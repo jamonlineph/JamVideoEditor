@@ -20,6 +20,8 @@ const MIGRATIONS: Record<number, (doc: Raw) => Raw> = {
     exportSettings: { ...DEFAULT_EXPORT, ...((doc.exportSettings as object) ?? {}) },
     brief: doc.brief ?? "",
   }),
+  // v2: named markers and chapters.
+  1: (doc) => ({ ...doc, schemaVersion: 2, markers: doc.markers ?? [] }),
 };
 
 /** Upgrade any stored document to the current schema and validate it. */

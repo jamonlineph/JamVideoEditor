@@ -217,6 +217,9 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           if (target) void live.run(action === "trimStartToPlayhead" ? "trimStart" : "trimEnd", { elementId: target, time: ph });
           break;
         }
+        case "addMarker":
+          void live.run("addMarker", { timeSeconds: ph });
+          break;
         case "showShortcuts":
           setShortcutsOpen(true);
           break;
@@ -394,6 +397,23 @@ function ExportDialog({ job, pending, runJob, onClose }: {
   const set = (patch: Record<string, unknown>) => void live.run("setExportSettings", patch);
   const captionCount = Object.values(s.project!.elements).filter((e) => e.type === "caption").length;
   const [subtitles, setSubtitles] = useState<{ path: string; cues: number } | null>(null);
+  const chapterCount = s.project!.markers.filter((m) => m.kind === "chapter").length;
+  const [chapterWarnings, setChapterWarnings] = useState<string[]>([]);
+  const [chaptersText, setChaptersText] = useState<string | null>(null);
+  const copyChapters = () =>
+    void live.call<{ text: string; warnings: string[] }>("exportChapters")
+      .then(async (r) => {
+        setChapterWarnings(r.warnings);
+        try {
+          await navigator.clipboard.writeText(r.text);
+          setChaptersText(null);
+          live.toast("info", "Chapters copied. Paste them into your YouTube description.");
+        } catch {
+          // Clipboard access can be blocked (browser permissions); show the text to copy by hand.
+          setChaptersText(r.text);
+        }
+      })
+      .catch((error: Error) => live.toast("error", error.message));
   const saveSubtitles = (format: "srt" | "vtt") =>
     void live.call<{ path: string; cues: number }>("exportSubtitles", { format })
       .then((r) => setSubtitles(r))
@@ -456,6 +476,24 @@ function ExportDialog({ job, pending, runJob, onClose }: {
             <button type="button" disabled={!captionCount} title={captionCount ? "Save the captions as a WebVTT file (web players)" : "Add captions first"} onClick={() => saveSubtitles("vtt")}>Save .vtt</button>
           </div>
         </div>
+        {chapterCount > 0 && (
+          <div className="field wide">
+            <span>Chapters</span>
+            <div className="row export-captions">
+              <span className="muted small">{chapterCount} chapter marker{chapterCount === 1 ? "" : "s"}</span>
+              <span className="spacer" />
+              <button type="button" title="Copy chapter timestamps to paste into a YouTube description" onClick={copyChapters}>Copy for YouTube</button>
+            </div>
+          </div>
+        )}
+        {chaptersText !== null && (
+          <textarea className="export-chapters-text" aria-label="Chapter text" readOnly value={chaptersText} onFocus={(e) => e.currentTarget.select()} />
+        )}
+        {chapterWarnings.length > 0 && (
+          <ul className="export-warnings small" role="status">
+            {chapterWarnings.map((w) => <li key={w}>{w}</li>)}
+          </ul>
+        )}
         {subtitles && (
           <div className="export-subtitles muted small" role="status">
             Saved {subtitles.cues} subtitle{subtitles.cues === 1 ? "" : "s"} to {subtitles.path.split(/[\\/]/).pop()}

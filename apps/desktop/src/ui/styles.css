@@ -1598,6 +1598,69 @@ kbd {
   background: var(--warn);
   margin-left: -1px;
 }
+.ruler .marker-flag {
+  --marker: var(--accent-2);
+  position: absolute;
+  top: 15px;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  max-width: 140px;
+  height: auto;
+  min-height: 0;
+  padding: 0 6px 0 7px;
+  border: 0;
+  border-left: 2px solid var(--marker);
+  border-radius: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--marker) 30%, var(--panel)) 0, transparent 100%);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  cursor: pointer;
+  margin-left: -1px;
+}
+.ruler .marker-flag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ruler .marker-flag.chapter { border-left-width: 3px; }
+.ruler .marker-flag.chapter::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  bottom: 0;
+  border: 5px solid transparent;
+  border-bottom-color: var(--marker);
+}
+.ruler .marker-flag:hover,
+.ruler .marker-flag:focus-visible { background: color-mix(in srgb, var(--marker) 45%, var(--panel)); }
+.marker-editor {
+  position: absolute;
+  top: 28px;
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  width: 220px;
+  padding: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--panel-2);
+  box-shadow: 0 12px 30px rgb(0 0 0 / .45);
+  cursor: default;
+  font-size: 12px;
+}
+.marker-editor input:not([type]) { width: 100%; }
+.export-chapters-text { width: 100%; min-height: 70px; font: 12px ui-monospace, Menlo, monospace; resize: vertical; }
+.marker-colors { gap: 6px; align-items: center; }
+.marker-colors button:not(.icon) {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+.marker-colors button[aria-pressed="true"] { border-color: var(--text); }
+.marker-colors .spacer { flex: 1; }
 .lane {
   position: relative;
   border-bottom: 1px solid var(--line);
@@ -2208,6 +2271,8 @@ kbd {
 .export-captions { flex: 1; gap: 6px; align-items: center; }
 .export-captions .spacer { flex: 1; }
 .export-captions button { padding-inline: 9px; font-size: 12px; }
+.export-warnings { margin: -4px 0 0; padding-left: 18px; color: var(--warn); }
+.export-warnings li + li { margin-top: 2px; }
 .export-subtitles { display: flex; align-items: center; gap: 6px; margin-top: -2px; overflow: hidden; }
 .export-subtitles button { color: var(--select); padding-inline: 6px; }
 

@@ -222,6 +222,19 @@ describe("MCP tool surface", () => {
     await call("convertToMain", { elementId: clipB, index: 0 });
     const dup = (await call("duplicate", { elementId: overlay })).elementId;
     {
+      const intro = (await call("addMarker", { timeSeconds: 0, name: "Intro", kind: "chapter" })).marker;
+      const note = (await call("addMarker", { timeSeconds: 1, name: "check audio" })).marker;
+      await call("updateMarker", { markerId: note.id, kind: "chapter", name: "Main part", color: "#5fd39a" });
+      expect((await call("listMarkers", { kind: "chapter" })).markers).toHaveLength(2);
+      const chapters = await call("exportChapters", { save: true });
+      expect(chapters.text).toBe("0:00 Intro\n0:01 Main part");
+      expect(chapters.warnings.length).toBeGreaterThan(0);
+      expect(fs.readFileSync(chapters.path, "utf8")).toContain("0:00 Intro");
+      await call("removeMarker", { markerId: intro.id });
+      await call("removeMarker", { markerId: note.id });
+      expect(host.project.markers).toEqual([]);
+    }
+    {
       const target = host.project.tracks[0].elementIds.map((id) => host.project.elements[id]).find((e) => e.type === "video")!;
       const before = host.project.tracks[0].elementIds.length;
       const frozen = await call("freezeFrame", { elementId: target.id, atSeconds: target.start + Math.min(0.5, target.duration / 2), durationSeconds: 1.5 });

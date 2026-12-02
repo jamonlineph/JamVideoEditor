@@ -25,7 +25,8 @@ export type Action =
   | "pause"
   | "jumpBack"
   | "jumpForward"
-  | "showShortcuts";
+  | "showShortcuts"
+  | "addMarker";
 
 export type ShortcutMapId = "edits" | "capcut" | "premiere" | "finalcut" | "resolve";
 
@@ -43,6 +44,7 @@ const COMMON_KEYS = {
   pause: "k",
   play: "l",
   showShortcuts: "?",
+  addMarker: "m",
 } as const;
 
 const withCommon = (keys: Record<BaseAction, string>): Record<Action, string> => ({ ...keys, ...COMMON_KEYS });
@@ -51,7 +53,7 @@ const withCommon = (keys: Record<BaseAction, string>): Record<Action, string> =>
 export const SHORTCUT_MAPS: Record<ShortcutMapId, { name: string; keys: Record<Action, string> }> = {
   edits: {
     name: "Edits (default)",
-    keys: withCommon({ playPause: "Space", split: "s", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "m", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight" }),
+    keys: withCommon({ playPause: "Space", split: "s", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "p", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight" }),
   },
   capcut: {
     name: "CapCut",
@@ -134,6 +136,7 @@ export const ACTION_GROUPS: { title: string; actions: [Action, string][] }[] = [
       ["zoomOut", "Zoom out"],
       ["toggleSnapping", "Snapping on/off"],
       ["toggleMagnet", "Magnet on/off"],
+      ["addMarker", "Add marker"],
       ["showShortcuts", "Show shortcuts"],
     ],
   },

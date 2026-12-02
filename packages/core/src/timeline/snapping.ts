@@ -9,7 +9,7 @@ export interface SnapOptions {
   excludeElementIds?: string[];
 }
 
-/** Candidate snap targets: element edges, beat markers, the playhead and 0. */
+/** Candidate snap targets: element edges, beat and named markers, the playhead and 0. */
 export function snapTargets(project: Project, opts: SnapOptions = {}): number[] {
   const exclude = new Set(opts.excludeElementIds ?? []);
   const set = new Set<number>([0]);
@@ -19,6 +19,7 @@ export function snapTargets(project: Project, opts: SnapOptions = {}): number[] 
     set.add(el.start + el.duration);
   }
   for (const m of project.beatMarkers) set.add(m.timeSeconds);
+  for (const m of project.markers) set.add(m.timeSeconds);
   if (opts.playheadSeconds !== undefined) set.add(opts.playheadSeconds);
   return [...set].sort((a, b) => a - b);
 }

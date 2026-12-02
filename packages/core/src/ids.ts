@@ -3,7 +3,7 @@ import { customAlphabet } from "nanoid";
 const alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
 const nano = customAlphabet(alphabet, 10);
 
-export type IdPrefix = "prj" | "el" | "trk" | "med" | "fld" | "tr" | "bm" | "fx" | "rev";
+export type IdPrefix = "prj" | "el" | "trk" | "med" | "fld" | "tr" | "bm" | "fx" | "rev" | "mk";
 
 export type IdGenerator = (prefix: IdPrefix) => string;
 

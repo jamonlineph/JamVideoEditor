@@ -6,7 +6,7 @@ import { HexColor } from "./color.js";
  * Canvas positions are normalized (0..1, origin top-left, +y down) and refer to element centers.
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const Id = z.string().min(1);
 
@@ -577,6 +577,16 @@ export const BeatMarkerSchema = z.object({
 });
 export type BeatMarker = z.infer<typeof BeatMarkerSchema>;
 
+/** A named point on the timeline: a note to yourself, or a chapter for YouTube descriptions. */
+export const MarkerSchema = z.object({
+  id: Id,
+  timeSeconds: z.number().min(0),
+  name: z.string().max(100),
+  kind: z.enum(["note", "chapter"]),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+});
+export type Marker = z.infer<typeof MarkerSchema>;
+
 export const RippleSettingsSchema = z.object({
   magnetEnabled: z.boolean(),
   snappingEnabled: z.boolean(),
@@ -618,6 +628,8 @@ export const ProjectSchema = z.object({
   mediaFolders: z.array(MediaFolderSchema),
   transitions: z.array(TransitionSchema),
   beatMarkers: z.array(BeatMarkerSchema),
+  /** Named markers and chapters, sorted by time (added in schema v2). */
+  markers: z.array(MarkerSchema),
   beatDensity: BeatDensitySchema,
   rippleSettings: RippleSettingsSchema,
   teleprompter: TeleprompterSchema,

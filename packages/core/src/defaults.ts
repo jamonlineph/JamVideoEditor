@@ -189,6 +189,7 @@ export function createProject(opts: CreateProjectOptions): Project {
     mediaFolders: [],
     transitions: [],
     beatMarkers: [],
+    markers: [],
     beatDensity: "off",
     rippleSettings: { ...DEFAULT_RIPPLE },
     teleprompter: { text: "", fontSize: 48, scrollSpeed: 140 },
