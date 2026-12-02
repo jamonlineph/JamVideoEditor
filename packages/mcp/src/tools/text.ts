@@ -1,6 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
 import { z } from "zod";
 import {
   EditError,
+  formatSubtitles,
+  parseSubtitles,
+  subtitleCues,
   TEXT_POSITIONS,
   TextStyleSchema,
   addCaptions,
@@ -22,6 +27,7 @@ import {
   type CaptionElement,
   type TextStyle,
 } from "@jamcut/core";
+import { expandHome, uniquePath } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
 import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, round } from "./common.js";
 
@@ -157,6 +163,53 @@ export const textTools = [
       const style = getCatalogItem("captionStyles", a.styleId ?? ctx.host.settings.defaultCaptionStyle);
       const hl = a.highlightColor ?? (style.data as { highlightColor: string }).highlightColor;
       return mutate(ctx, `Add ${a.segments.length} caption${a.segments.length > 1 ? "s" : ""}`, (c) => addCaptions(c, a.segments, { styleId: style.id, highlightColor: hl }).map((e) => e.id), { expectedVersion: a.expectedVersion }, (ids) => ({ elementIds: ids }));
+    },
+  }),
+  defineTool({
+    name: "exportSubtitles",
+    title: "Export subtitles",
+    category: "text",
+    description: "Write the captions as a subtitle file: SubRip (.srt, default) or WebVTT (.vtt), for YouTube, social uploads and players. Each caption is one cue; captions on hidden tracks are left out. from/to match an export of that range (cue times start at 0). Writes to the export folder (outbox, or exportSettings.outputDir) and never overwrites a file.",
+    input: z.object({
+      format: z.enum(["srt", "vtt"]).optional(),
+      from: z.number().min(0).optional(),
+      to: z.number().min(0).optional(),
+      outputDir: z.string().optional(),
+      fileName: z.string().optional().describe("Without extension; defaults to the export file name or project name"),
+    }),
+    handler: (a, ctx) => {
+      const project = ctx.host.project;
+      const format = a.format ?? "srt";
+      const cues = subtitleCues(project, { from: a.from, to: a.to });
+      if (!cues.length) throw new EditError("INVALID_RANGE", "There are no captions to export. Generate or add captions first.");
+      const dir = expandHome(a.outputDir ?? project.exportSettings.outputDir ?? ctx.host.paths.outbox);
+      fs.mkdirSync(dir, { recursive: true });
+      const base = (a.fileName ?? project.exportSettings.fileName ?? project.name).replace(/[\\/:*?"<>|]+/g, " ").trim() || "subtitles";
+      const file = uniquePath(dir, base, format);
+      fs.writeFileSync(file, formatSubtitles(cues, format));
+      return { ok: true, path: file, format, cues: cues.length, durationSeconds: round(cues[cues.length - 1].end, 3) };
+    },
+  }),
+  defineTool({
+    name: "importSubtitles",
+    title: "Import subtitles",
+    category: "text",
+    description: "Add captions from a SubRip (.srt) or WebVTT (.vtt) file. Words are spread evenly within each cue (subtitle files have no word timing). offsetSeconds shifts every cue on the timeline. One undo step.",
+    input: z.object({
+      path: z.string(),
+      offsetSeconds: z.number().optional(),
+      styleId: z.string().optional(),
+      highlightColor: hexColor.optional(),
+      expectedVersion,
+    }),
+    handler: (a, ctx) => {
+      const file = expandHome(a.path);
+      if (!fs.existsSync(file)) throw new EditError("FILE_NOT_FOUND", `No subtitle file at ${file}`);
+      const segments = parseSubtitles(fs.readFileSync(file, "utf8"), a.offsetSeconds ?? 0).filter((s) => s.end > 0).map((s) => ({ ...s, start: Math.max(0, s.start), words: s.words.map((w) => ({ ...w, start: Math.max(0, w.start), end: Math.max(0, w.end) })) }));
+      if (!segments.length) throw new EditError("INVALID_ARGUMENT", `${path.basename(file)} has no subtitle cues (expected .srt or .vtt)`);
+      const style = getCatalogItem("captionStyles", a.styleId ?? ctx.host.settings.defaultCaptionStyle);
+      const hl = a.highlightColor ?? (style.data as { highlightColor: string }).highlightColor;
+      return mutate(ctx, `Import ${segments.length} subtitle${segments.length > 1 ? "s" : ""}`, (c) => addCaptions(c, segments, { styleId: style.id, highlightColor: hl }).map((e) => e.id), { expectedVersion: a.expectedVersion }, (ids) => ({ elementIds: ids }));
     },
   }),
   defineTool({

@@ -479,6 +479,35 @@ describe("MCP tool surface", () => {
     expect(JSON.stringify(await callError("stopVoiceoverRecording"))).toContain("desktop app");
   });
 
+  it("exports captions as SRT and VTT and imports them back", async () => {
+    await call("newProject", { name: "Subtitles" });
+    await call("addCaptions", {
+      segments: [
+        { start: 0.5, end: 1.5, words: [{ text: "Hello", start: 0.5, end: 1 }, { text: "there", start: 1, end: 1.5 }] },
+        { start: 2, end: 3.25, words: [{ text: "General", start: 2, end: 3.25 }] },
+      ],
+    });
+    const outDir = path.join(host.paths.root, "subs-out");
+    const srt = await call("exportSubtitles", { outputDir: outDir });
+    expect(srt.cues).toBe(2);
+    expect(fs.readFileSync(srt.path, "utf8")).toBe("1\n00:00:00,500 --> 00:00:01,500\nHello there\n\n2\n00:00:02,000 --> 00:00:03,250\nGeneral\n");
+    const again = await call("exportSubtitles", { outputDir: outDir });
+    expect(again.path).not.toBe(srt.path);
+    const vtt = await call("exportSubtitles", { outputDir: outDir, format: "vtt", from: 1 });
+    expect(fs.readFileSync(vtt.path, "utf8")).toContain("00:00:00.000 --> 00:00:00.500");
+
+    await call("newProject", { name: "Subtitles back" });
+    const before = host.session.version;
+    const imported = await call("importSubtitles", { path: srt.path, offsetSeconds: 10 });
+    expect(imported.elementIds).toHaveLength(2);
+    expect(host.session.version).toBe(before + 1);
+    const caps = Object.values(host.project.elements).filter((e) => e.type === "caption");
+    expect(caps.map((c) => [c.start, c.duration])).toEqual([[10.5, 1], [12, 1.25]]);
+    await call("undo");
+    expect(JSON.stringify(await callError("exportSubtitles", {}))).toContain("no captions");
+    expect(JSON.stringify(await callError("importSubtitles", { path: path.join(outDir, "missing.srt") }))).toContain("No subtitle file");
+  });
+
   it("covers every registered tool", () => {
     const missing = allTools().map((t) => t.name).filter((n) => !called.has(n) && (fullStack || !NEEDS_FULL_STACK.includes(n)));
     expect(missing).toEqual([]);

@@ -52,7 +52,8 @@ async function androidFastEncoder(width: number, height: number, fps: number, bi
   }
 }
 
-function uniquePath(dir: string, base: string, ext: string): string {
+/** `<dir>/<base>.<ext>`, or `<base> (2).<ext>` and so on: exports never overwrite a file. */
+export function uniquePath(dir: string, base: string, ext: string): string {
   let candidate = path.join(dir, `${base}.${ext}`);
   for (let n = 2; fs.existsSync(candidate); n++) candidate = path.join(dir, `${base} (${n}).${ext}`);
   return candidate;

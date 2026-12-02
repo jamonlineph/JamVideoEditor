@@ -34,5 +34,6 @@ export * from "./render/support.js";
 export * from "./render/luts.js";
 export * from "./transcript/words.js";
 export * from "./transcript/ops.js";
+export * from "./transcript/subtitles.js";
 export * from "./ops/reframe.js";
 export * from "./render/context.js";

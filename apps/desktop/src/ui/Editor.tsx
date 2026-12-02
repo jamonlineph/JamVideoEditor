@@ -350,6 +350,13 @@ function ExportDialog({ job, pending, runJob, onClose }: {
     dialog.current?.showModal();
   }, []);
   const set = (patch: Record<string, unknown>) => void live.run("setExportSettings", patch);
+  const captionCount = Object.values(s.project!.elements).filter((e) => e.type === "caption").length;
+  const [subtitles, setSubtitles] = useState<{ path: string; cues: number } | null>(null);
+  const saveSubtitles = (format: "srt" | "vtt") =>
+    void live.call<{ path: string; cues: number }>("exportSubtitles", { format })
+      .then((r) => setSubtitles(r))
+      .catch((error: Error) => live.toast("error", error.message));
+  const reveal = (file: string) => void import("electron").then(({ ipcRenderer }) => ipcRenderer.invoke("reveal", file)).catch((error: Error) => live.toast("error", error.message));
   return (
     <dialog className="dialog export-dialog" ref={dialog} onClose={onClose} aria-labelledby="export-title">
       <h3 id="export-title">Export video</h3>
@@ -398,10 +405,21 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         </> : <p className="muted small">H.264 MP4 at 30 fps with faster encoding.</p>}
         <div className="field wide">
           <span>Captions</span>
-          <label className="row">
-            <input type="checkbox" checked={settings.burnInCaptions} onChange={(e) => set({ burnInCaptions: e.target.checked })} /> Burn in
-          </label>
+          <div className="row export-captions">
+            <label className="row">
+              <input type="checkbox" checked={settings.burnInCaptions} onChange={(e) => set({ burnInCaptions: e.target.checked })} /> Burn in
+            </label>
+            <span className="spacer" />
+            <button type="button" disabled={!captionCount} title={captionCount ? "Save the captions as a SubRip file (YouTube, Facebook, most players)" : "Add captions first"} onClick={() => saveSubtitles("srt")}>Save .srt</button>
+            <button type="button" disabled={!captionCount} title={captionCount ? "Save the captions as a WebVTT file (web players)" : "Add captions first"} onClick={() => saveSubtitles("vtt")}>Save .vtt</button>
+          </div>
         </div>
+        {subtitles && (
+          <div className="export-subtitles muted small" role="status">
+            Saved {subtitles.cues} subtitle{subtitles.cues === 1 ? "" : "s"} to {subtitles.path.split(/[\\/]/).pop()}
+            <button type="button" className="ghost" onClick={() => reveal(subtitles.path)}>{WEB ? "Download" : "Show"}</button>
+          </div>
+        )}
       </fieldset>
       {job && (
         <div className="export-status">
@@ -415,7 +433,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         <button onClick={() => dialog.current?.close()}>{working ? "Hide" : "Close"}</button>
         {working && <button className="danger" disabled={pending} onClick={() => void runJob("cancelRender", { jobId: job.jobId })}>Cancel export</button>}
         {!working && <button className={job?.status === "done" ? "" : "primary"} disabled={pending} onClick={() => void runJob("export", preset === "custom" ? {} : { preset })}>Export</button>}
-        {job?.status === "done" && job.output && <button className="primary" onClick={() => void import("electron").then(({ ipcRenderer }) => ipcRenderer.invoke("reveal", job.output!.path)).catch((error: Error) => live.toast("error", error.message))}>{WEB ? "Download" : `Show in ${FILE_MANAGER}`}</button>}
+        {job?.status === "done" && job.output && <button className="primary" onClick={() => reveal(job.output!.path)}>{WEB ? "Download" : `Show in ${FILE_MANAGER}`}</button>}
       </div>
     </dialog>
   );

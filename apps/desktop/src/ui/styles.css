@@ -2205,6 +2205,12 @@ kbd {
   .transport { min-height: 40px; }
 }
 
+.export-captions { flex: 1; gap: 6px; align-items: center; }
+.export-captions .spacer { flex: 1; }
+.export-captions button { padding-inline: 9px; font-size: 12px; }
+.export-subtitles { display: flex; align-items: center; gap: 6px; margin-top: -2px; overflow: hidden; }
+.export-subtitles button { color: var(--select); padding-inline: 6px; }
+
 /* ---------------------------------------------------------------- wide windows: a vertical tool rail
    The media and effects tools sit in a column on the left instead of a second header row, which
    gives the preview and timeline about 45 px more height. Compact windows keep the row. */
