@@ -2211,6 +2211,28 @@ kbd {
 .export-subtitles { display: flex; align-items: center; gap: 6px; margin-top: -2px; overflow: hidden; }
 .export-subtitles button { color: var(--select); padding-inline: 6px; }
 
+.shortcuts-dialog { width: min(760px, calc(100vw - 32px)); }
+.shortcuts-dialog .dialog-heading p { margin: 2px 0 0; }
+.shortcuts-sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 4px 24px;
+  max-height: min(68vh, 560px);
+  overflow: auto;
+}
+.shortcuts-sheet h4 {
+  margin: 6px 0 4px;
+  color: var(--accent-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.shortcuts-sheet .shortcut { padding: 6px 0; }
+.shortcuts-sheet .shortcut span { color: var(--text); }
+.editor-menu button:has(kbd) { display: flex; align-items: center; gap: 8px; }
+.editor-menu button kbd { margin-left: auto; padding: 0 5px; }
+
 /* ---------------------------------------------------------------- wide windows: a vertical tool rail
    The media and effects tools sit in a column on the left instead of a second header row, which
    gives the preview and timeline about 45 px more height. Compact windows keep the row. */

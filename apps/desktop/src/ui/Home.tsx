@@ -3,7 +3,7 @@ import path from "node:path";
 import { ipcRenderer } from "electron";
 import { EditorIcon } from "./EditorIcon.js";
 import { additiveClick, fileUrl, live, useLive, WEB, WORKSPACE } from "./live.js";
-import { SHORTCUT_MAPS, type ShortcutMapId } from "./shortcuts.js";
+import { ACTION_GROUPS, keyLabel, SHORTCUT_MAPS, type ShortcutMapId } from "./shortcuts.js";
 
 interface ProjectRow {
   id: string;
@@ -56,10 +56,6 @@ type Section = (typeof sections)[number]["id"];
 type Filter = (typeof filters)[number]["id"];
 type Aspect = (typeof aspects)[number]["id"];
 type CreationMode = "empty" | "files";
-
-const actionName = (action: string) => action.replace(/([A-Z])/g, " $1").toLowerCase().replace(/^./, (c) => c.toUpperCase());
-const keyName = (key: string) =>
-  key.replace(/Meta\+/g, navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+").replace(/Arrow(Left|Right|Up|Down)/, (_match, direction: string) => ({ Left: "←", Right: "→", Up: "↑", Down: "↓" })[direction] ?? direction);
 
 function editedLabel(time: number) {
   const date = new Date(time);
@@ -305,8 +301,8 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
                 </select>
               </div>
               <div className="shortcuts">
-                {Object.entries(SHORTCUT_MAPS[shortcutMap].keys).map(([action, key]) => (
-                  <div className="shortcut" key={action}><span>{actionName(action)}</span><kbd>{keyName(String(key))}</kbd></div>
+                {ACTION_GROUPS.flatMap((group) => group.actions).map(([action, label]) => (
+                  <div className="shortcut" key={action}><span>{label}</span><kbd>{keyLabel(SHORTCUT_MAPS[shortcutMap].keys[action])}</kbd></div>
                 ))}
               </div>
             </section>

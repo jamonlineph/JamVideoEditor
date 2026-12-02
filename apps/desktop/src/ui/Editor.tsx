@@ -7,6 +7,7 @@ import { Viewport, type ViewportApi } from "./Viewport.js";
 import { Inspector } from "./Inspector.js";
 import { Timeline } from "./Timeline.js";
 import { actionFor, type ShortcutMapId } from "./shortcuts.js";
+import { ShortcutsDialog } from "./ShortcutsDialog.js";
 import { recorder } from "./recorder.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { EditingCacheDialog } from "./EditingCacheDialog.js";
@@ -23,6 +24,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
   const project = s.project!;
   const viewport = useRef<ViewportApi>(null);
   const [shortcutMap, setShortcutMap] = useState<ShortcutMapId>("edits");
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [compact, setCompact] = useState(() => matchMedia(compactEditor).matches);
   const [compactPanel, setCompactPanel] = useState<SidePanel | null>(null);
   const [widePanels, setWidePanels] = useState({ library: true, inspector: true });
@@ -183,6 +185,41 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
         case "goToEnd":
           player?.seek(compositionDuration(p));
           break;
+        case "play":
+          if (!ui.get().playing) player?.toggle();
+          break;
+        case "pause":
+          if (ui.get().playing) player?.toggle();
+          break;
+        case "jumpBack":
+          player?.seek(Math.max(0, ph - 1));
+          break;
+        case "jumpForward":
+          player?.seek(Math.min(compositionDuration(p), ph + 1));
+          break;
+        case "copy":
+        case "cut":
+          if (sel.length) void live.call<{ count: number }>("copyElements", { elementIds: sel, cut: action === "cut" })
+            .then((r) => live.toast("info", `${action === "cut" ? "Cut" : "Copied"} ${r.count} item${r.count === 1 ? "" : "s"}`))
+            .catch((error: Error) => live.toast("error", error.message));
+          break;
+        case "paste":
+          void live.run("pasteElements", { atSeconds: ph });
+          break;
+        case "selectAll":
+          void live.run("setSelection", { elementIds: p.tracks.filter((t) => !t.hidden && !t.locked).flatMap((t) => t.elementIds) });
+          break;
+        case "trimStartToPlayhead":
+        case "trimEndToPlayhead": {
+          // The selected clip, or the main clip under the playhead.
+          const target = sel.find((id) => { const el = p.elements[id]; return el && el.start < ph && el.start + el.duration > ph; })
+            ?? mainTrack(p).elementIds.find((id) => { const el = p.elements[id]; return el.start < ph && el.start + el.duration > ph; });
+          if (target) void live.run(action === "trimStartToPlayhead" ? "trimStart" : "trimEnd", { elementId: target, time: ph });
+          break;
+        }
+        case "showShortcuts":
+          setShortcutsOpen(true);
+          break;
       }
     };
     window.addEventListener("keydown", onKey);
@@ -254,6 +291,10 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
                   e.currentTarget.closest("details")!.open = false;
                   setCacheOpen(true);
                 }}>Editing cache</button>
+                <button onClick={(e) => {
+                  e.currentTarget.closest("details")!.open = false;
+                  setShortcutsOpen(true);
+                }}>Keyboard shortcuts <kbd>?</kbd></button>
               </div>
             </details>
             <button className="primary editor-export" onClick={() => ui.set({ exportOpen: true })}>
@@ -293,6 +334,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       </div>
       {exportOpen && <ExportDialog job={job} pending={exportPending} runJob={runExport} onClose={() => ui.set({ exportOpen: false })} />}
       <EditingCacheDialog open={cacheOpen} onClose={() => setCacheOpen(false)} />
+      <ShortcutsDialog open={shortcutsOpen} map={shortcutMap} onClose={() => setShortcutsOpen(false)} />
     </>
   );
 }

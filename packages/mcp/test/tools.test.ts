@@ -221,6 +221,22 @@ describe("MCP tool surface", () => {
     await call("convertToOverlay", { elementId: clipB });
     await call("convertToMain", { elementId: clipB, index: 0 });
     const dup = (await call("duplicate", { elementId: overlay })).elementId;
+    {
+      const mainBefore = host.project.tracks[0].elementIds.length;
+      const copied = await call("copyElements", { elementIds: [clipB, overlay] });
+      expect(copied.count).toBe(2);
+      const pasted = (await call("pasteElements", { atSeconds: 0 })).elementIds as string[];
+      expect(pasted).toHaveLength(2);
+      expect(host.project.tracks[0].elementIds.length).toBe(mainBefore + 1);
+      expect(host.project.tracks[0].elementIds[0]).toBe(pasted[0]);
+      expect(host.project.elements[pasted[1]].start).toBeGreaterThanOrEqual(0);
+      const cut = await call("copyElements", { elementIds: pasted, cut: true });
+      expect(cut.removedIds).toEqual(expect.arrayContaining(pasted));
+      expect(host.project.tracks[0].elementIds.length).toBe(mainBefore);
+      await call("undo");
+      expect(host.project.elements[pasted[0]]).toBeDefined();
+      await call("redo");
+    }
     const audio = (await call("extractAudio", { elementId: clipB })).audioElementId;
     expect(host.project.elements[audio].type).toBe("audio");
     await call("replaceElementMedia", { elementId: dup, mediaId: medB });

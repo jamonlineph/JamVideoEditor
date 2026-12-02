@@ -12,6 +12,9 @@ import {
   applyLut,
   assertCatalogId,
   convertToMain,
+  copyElements,
+  pasteElements,
+  type Clipboard,
   convertToOverlay,
   deleteElements,
   duplicateElement,
@@ -36,6 +39,7 @@ import {
   type MediaAsset,
   type TextStyle,
 } from "@jamcut/core";
+import type { EngineHost } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { element, expectedVersion, hexColor, mutate, pageInput, paginate, resolveElementId, round, transformInput } from "./common.js";
 
@@ -422,6 +426,36 @@ export const timelineTools = [
     },
   }),
   defineTool({
+    name: "copyElements",
+    title: "Copy",
+    category: "timeline",
+    description: "Copy elements (default: the selection) to the engine clipboard, shared by the app and agents. With cut: true they are also deleted (one undo step). Paste with pasteElements, in this or another project.",
+    input: z.object({ elementIds: z.array(z.string()).optional(), cut: z.boolean().optional(), expectedVersion }),
+    handler: (a, ctx) => {
+      const ids = a.elementIds ?? ctx.host.appState.selection.elementIds;
+      const clip = copyElements(ctx.host.project, ids);
+      clipboards.set(ctx.host, clip);
+      const info = { count: clip.items.length, durationSeconds: round(clipboardSpan(clip)) };
+      if (!a.cut) return { ok: true, ...info };
+      const n = clip.items.length;
+      return { ...mutate(ctx, `Cut ${n} element${n > 1 ? "s" : ""}`, (c) => deleteElements(c, clip.items.map((i) => i.element.id)), { expectedVersion: a.expectedVersion }), ...info };
+    },
+  }),
+  defineTool({
+    name: "pasteElements",
+    title: "Paste",
+    category: "timeline",
+    description: "Paste the clipboard at a time (default: the playhead). Main clips are inserted there as a run (splitting a clip if needed); other elements keep their spacing and go to free lanes. Media from another project comes along.",
+    input: z.object({ atSeconds: z.number().min(0).optional(), expectedVersion }),
+    handler: (a, ctx) => {
+      const clip = clipboards.get(ctx.host);
+      if (!clip) throw new EditError("INVALID_ARGUMENT", "The clipboard is empty: copy something first");
+      const at = a.atSeconds ?? ctx.host.appState.playheadSeconds;
+      const n = clip.items.length;
+      return mutate(ctx, `Paste ${n} element${n > 1 ? "s" : ""}`, (c) => pasteElements(c, clip, at), { expectedVersion: a.expectedVersion }, (ids) => ({ elementIds: ids }));
+    },
+  }),
+  defineTool({
     name: "delete",
     title: "Delete",
     category: "timeline",
@@ -458,3 +492,9 @@ export const timelineTools = [
     },
   }),
 ];
+
+const clipboards = new WeakMap<EngineHost, Clipboard>();
+
+function clipboardSpan(clip: Clipboard): number {
+  return Math.max(...clip.items.map((i) => i.element.start + i.element.duration)) - clip.origin;
+}
