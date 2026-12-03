@@ -24,6 +24,7 @@ export * from "./ops/freeze.js";
 export * from "./ops/markers.js";
 export * from "./ops/visual.js";
 export * from "./ops/stabilize.js";
+export * from "./ops/multicam.js";
 export * from "./ops/transitions.js";
 export * from "./ops/speedOps.js";
 export * from "./ops/color.js";

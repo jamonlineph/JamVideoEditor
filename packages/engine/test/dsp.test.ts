@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectChords, detectHums, detectOnsets, fft, findPauses, levelStats, octaveBands, quietPoint, rmsEnvelope } from "../src/audio/dsp.js";
+import { audioOffset, detectChords, detectHums, detectOnsets, fft, findPauses, levelStats, octaveBands, quietPoint, rmsEnvelope } from "../src/audio/dsp.js";
 
 const SR = 16000;
 
@@ -152,5 +152,56 @@ describe("chords", () => {
   });
   it("returns N for silence", () => {
     expect(detectChords(new Float32Array(sr * 2), sr).every((s) => s.chord === "N")).toBe(true);
+  });
+});
+
+describe("audio sync", () => {
+  const SR = 8000;
+  /** A "room": irregular claps and words (noise bursts) over a quiet bed, as one long recording. */
+  function event(seconds: number, seed: number) {
+    const rnd = rng(seed);
+    const bursts: { at: number; len: number; amp: number }[] = [];
+    for (let t = 0.3; t < seconds; t += 0.25 + Math.abs(rnd()) * 1.4) bursts.push({ at: t, len: 0.04 + Math.abs(rnd()) * 0.3, amp: 0.2 + Math.abs(rnd()) * 0.6 });
+    const n = rng(seed + 1);
+    return synth(seconds, SR, (t) => {
+      let v = 0.01 * n();
+      for (const b of bursts) if (t >= b.at && t < b.at + b.len) v += b.amp * n() * Math.exp(-(t - b.at) * 12);
+      return v;
+    });
+  }
+  /** Another mic on the same event: a different level, a crude low-pass, its own hiss. */
+  function otherMic(src: Float32Array, fromSample: number, length: number, seed: number) {
+    const n = rng(seed);
+    const out = new Float32Array(length);
+    let lp = 0;
+    for (let i = 0; i < length; i++) {
+      const s = fromSample + i >= 0 && fromSample + i < src.length ? src[fromSample + i] : 0;
+      lp += 0.35 * (s - lp);
+      out[i] = 0.6 * lp + 0.01 * n();
+    }
+    return out;
+  }
+
+  it("finds a later start to the sample", () => {
+    const room = event(40, 3);
+    const offset = 3.217;
+    const cam = otherMic(room, Math.round(offset * SR), 25 * SR, 9);
+    const r = audioOffset(room, cam, SR);
+    expect(r.offsetSeconds).toBeCloseTo(offset, 3);
+    expect(r.confidence).toBeGreaterThan(3);
+  });
+
+  it("finds an earlier start (negative offset)", () => {
+    const room = event(40, 5);
+    // The camera started 2.5 s before the reference recorder.
+    const ref = room.subarray(Math.round(2.5 * SR));
+    const cam = otherMic(room, 0, 30 * SR, 11);
+    const r = audioOffset(ref, cam, SR);
+    expect(r.offsetSeconds).toBeCloseTo(-2.5, 3);
+  });
+
+  it("reports low confidence for unrelated recordings", () => {
+    const r = audioOffset(event(30, 21), event(30, 42), SR);
+    expect(r.confidence).toBeLessThan(2);
   });
 });

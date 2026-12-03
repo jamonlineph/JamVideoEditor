@@ -14,6 +14,7 @@ export * from "./host.js";
 export * from "./ffmpeg.js";
 export * from "./jobs.js";
 export * from "./audio/dsp.js";
+export * from "./audio/sync.js";
 export * from "./audio/mix.js";
 export * from "./audio/service.js";
 export * from "./render/hostClient.js";

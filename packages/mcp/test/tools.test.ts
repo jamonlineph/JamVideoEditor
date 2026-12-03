@@ -7,7 +7,8 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { EngineHost, visionHelperPath } from "@jamcut/engine";
 import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
-import { canSpeak, haveWhisper, speechClip, tempWorkspace, testMedia } from "../../engine/test/media.js";
+import { MEDIA_DIR, canSpeak, haveWhisper, speechClip, tempWorkspace, testMedia } from "../../engine/test/media.js";
+import { execFileSync } from "node:child_process";
 import { FakeAi } from "../../engine/test/fakeAi.js";
 
 /** Canned model answers so describeClip, AI retakes and prompt tracking run without the real API. */
@@ -608,8 +609,79 @@ describe("MCP tool surface", () => {
     expect(JSON.stringify(await callError("importSubtitles", { path: path.join(outDir, "missing.srt") }))).toContain("No subtitle file");
   });
 
+  it("syncs camera angles by sound and cuts between them", { timeout: 120_000 }, async () => {
+    const [wide, close] = multicamAngles();
+    await call("newProject", { name: "Multicam", canvas: { aspectRatio: "16:9", resolution: "720p" } });
+    const imp = await call("importToMediaPanel", { paths: [wide, close] });
+    const [medWide, medClose] = imp.addedIds as string[];
+    const synced = await call("syncByAudio", { mediaIds: [medWide, medClose], waitSeconds: 60 });
+    expect(synced.status).toBe("done");
+    expect(synced.result.files[0].offsetSeconds).toBe(0);
+    expect(Math.abs(synced.result.files[1].offsetSeconds - 3.2)).toBeLessThan(0.02);
+    expect(synced.result.files[1].reliable).toBe(true);
+    expect(synced.result.warnings).toEqual([]);
+
+    // Two clips on the timeline become one multicam clip, synced by sound inside the job.
+    const a = (await call("addMedia", { mediaId: medWide })).elementId;
+    const b = (await call("addMedia", { mediaId: medClose })).elementId;
+    const job = await call("createMulticam", { elementIds: [a, b], name: "Talk", waitSeconds: 60 });
+    expect(job.status).toBe("done");
+    const mc = job.result;
+    expect(host.project.elements[a]).toBeUndefined();
+    expect(host.project.elements[b]).toBeUndefined();
+    const group = host.project.multicams![mc.groupId];
+    expect(group.angles.map((x) => x.mediaId)).toEqual([medWide, medClose]);
+    const video = host.project.elements[mc.videoElementId];
+    // Overlap on the clock: 3.2 .. 10 (close runs 3.2 .. 13.2).
+    expect(video.duration).toBeCloseTo(6.8, 1);
+    await call("setPlayhead", { seconds: 2 });
+    const cut = await call("switchAngle", { angle: 1 });
+    expect(cut.elementIds).toHaveLength(1);
+    const right = host.project.elements[cut.elementIds[0]] as Extract<typeof video, { type: "video" }>;
+    expect(right.mediaId).toBe(medClose);
+    // Wide shows clock 3.2 + 2 at timeline 2; close shows the same clock moment.
+    expect(right.sourceInSourceSeconds + group.angles[1].offsetSeconds).toBeCloseTo(3.2 + 2, 3);
+    expect(JSON.stringify(await callError("switchAngle", { angle: 7, timeSeconds: 1 }))).toMatch(/does not exist/);
+
+    // Known offsets skip the sync and apply at once.
+    const direct = await call("createMulticam", { angles: [{ mediaId: medWide, offsetSeconds: 0, label: "Wide" }, { mediaId: medClose, offsetSeconds: 3.2, label: "Close" }] });
+    expect(host.project.multicams![direct.groupId].angles[1].label).toBe("Close");
+    expect(JSON.stringify(await callError("createMulticam", { angles: [{ mediaId: medWide, offsetSeconds: 0 }, { mediaId: medClose }] }))).toMatch(/every angle or for none/);
+  });
+
   it("covers every registered tool", () => {
     const missing = allTools().map((t) => t.name).filter((n) => !called.has(n) && (fullStack || !NEEDS_FULL_STACK.includes(n)));
     expect(missing).toEqual([]);
   });
 });
+
+/** Two "cameras" filming one event: their sound is the same random bursts, the second started 3.2 s later. */
+function multicamAngles(): [string, string] {
+  const out = [path.join(MEDIA_DIR, "mc_wide.mp4"), path.join(MEDIA_DIR, "mc_close.mp4")] as [string, string];
+  if (out.every((f) => fs.existsSync(f))) return out;
+  fs.mkdirSync(MEDIA_DIR, { recursive: true });
+  const SR = 48000;
+  const pcm = new Float32Array(SR * 14);
+  let seed = 7;
+  const rng = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let t = 0.2; t < 13.8; t += 0.15 + rng() * 0.6) {
+    const at = Math.floor(t * SR);
+    const len = Math.floor((0.03 + rng() * 0.1) * SR);
+    const f = 200 + rng() * 1800;
+    for (let i = 0; i < len && at + i < pcm.length; i++) pcm[at + i] += 0.6 * Math.exp(-i / (len / 3)) * Math.sin((2 * Math.PI * f * i) / SR);
+  }
+  for (let i = 0; i < pcm.length; i++) pcm[i] += (rng() - 0.5) * 0.01;
+  const raw = path.join(MEDIA_DIR, `${process.pid}-event.f32`);
+  fs.writeFileSync(raw, Buffer.from(pcm.buffer));
+  const make = (file: string, from: number, length: number, video: string) => {
+    const tmp = path.join(MEDIA_DIR, `${process.pid}-${path.basename(file)}`);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `${video}=size=640x360:rate=30`, "-f", "f32le", "-ar", String(SR), "-ac", "1", "-i", raw,
+      "-filter_complex", `[1:a]atrim=${from}:${from + length},asetpts=N/SR/TB[a]`, "-map", "0:v", "-map", "[a]", "-t", String(length),
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", tmp]);
+    fs.renameSync(tmp, file);
+  };
+  make(out[0], 0, 10, "testsrc2");
+  make(out[1], 3.2, 10, "smptebars");
+  fs.rmSync(raw);
+  return out;
+}

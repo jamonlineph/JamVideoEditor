@@ -422,6 +422,8 @@ export const VideoElementSchema = z.object({
    * (0..100) it was made with. Audio and thumbnails still come from the original.
    */
   stabilization: z.object({ strength: z.number().min(0).max(100), mediaId: Id }).optional(),
+  /** Part of a multicam clip: which group, and which camera angle this piece shows. */
+  multicam: z.object({ groupId: Id, angle: z.number().int().min(0) }).optional(),
 });
 
 export const ImageElementSchema = z.object({
@@ -663,6 +665,19 @@ export const ExportSettingsSchema = z.object({
 });
 export type ExportSettings = z.infer<typeof ExportSettingsSchema>;
 
+export const MulticamGroupSchema = z.object({
+  id: Id,
+  name: z.string(),
+  /**
+   * Camera angles on a shared clock: `offsetSeconds` is the clock time of each file's first frame
+   * (angle 0 sits at 0). Found by matching the recordings' audio.
+   */
+  angles: z.array(z.object({ mediaId: Id, offsetSeconds: z.number(), label: z.string() })).min(2).max(16),
+  /** The recording heard throughout (an angle's own audio or a separate recorder), on the same clock. */
+  audio: z.object({ mediaId: Id, offsetSeconds: z.number() }),
+});
+export type MulticamGroup = z.infer<typeof MulticamGroupSchema>;
+
 export const ProjectSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   id: Id,
@@ -684,5 +699,7 @@ export const ProjectSchema = z.object({
   exportSettings: ExportSettingsSchema,
   /** Creator brief / notes recorded by agents (OpenCut `brief` op). */
   brief: z.string(),
+  /** Multicam groups by id (see VideoElement.multicam). */
+  multicams: z.record(Id, MulticamGroupSchema).optional(),
 });
 export type Project = z.infer<typeof ProjectSchema>;

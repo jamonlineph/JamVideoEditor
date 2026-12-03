@@ -243,4 +243,28 @@ describe("desktop app", () => {
     await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].style.fontSizeNorm === 0.1`);
     expect(await app.eval<number>("window.jamcut.live.state.version")).toBe(before + 1);
   });
+
+  it("cuts a multicam clip between angles from the inspector and the number keys", async () => {
+    const imp = await agent.call<{ media: { id: string }[] }>("importToMediaPanel", { paths: [media.clipA, media.clipB] });
+    const [a, b] = imp.media.map((m) => m.id);
+    const mc = await agent.call<{ groupId: string; videoElementId: string }>("createMulticam", { name: "Talk", angles: [{ mediaId: a, offsetSeconds: 0, label: "Wide" }, { mediaId: b, offsetSeconds: 0.5, label: "Close" }] });
+    const el = (await project()).elements[mc.videoElementId] as { start: number; duration: number };
+    await app.call("setSelection", { elementIds: [mc.videoElementId] });
+    await app.waitFor(`document.querySelectorAll(".angle-buttons button").length === 2`);
+    expect(await app.eval(`document.querySelector(".angle-buttons button.on .angle-label").textContent`)).toBe("Wide");
+    const count = (await mainIds()).length;
+    await app.call("setPlayhead", { seconds: el.start + 1 });
+    await app.waitFor(`Math.abs(window.jamcut.ui.get().playhead - ${el.start + 1}) < 1e-3`);
+    await app.eval(`document.querySelectorAll(".angle-buttons button")[1].click()`);
+    await app.waitFor(`window.jamcut.live.state.project.tracks.find((t) => t.kind === "main").elementIds.length === ${count + 1}`);
+    await app.waitFor(`document.querySelector(".angle-buttons button.on .angle-label")?.textContent === "Close"`);
+    await shot("multicam-inspector");
+    // Number keys cut back while playing through.
+    await app.call("setPlayhead", { seconds: el.start + 2 });
+    await app.waitFor(`Math.abs(window.jamcut.ui.get().playhead - ${el.start + 2}) < 1e-3`);
+    await app.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "1" }))`);
+    await app.waitFor(`window.jamcut.live.state.project.tracks.find((t) => t.kind === "main").elementIds.length === ${count + 2}`);
+    const angles = await app.eval<number[]>(`window.jamcut.live.state.project.tracks.find((t) => t.kind === "main").elementIds.map((id) => window.jamcut.live.state.project.elements[id]).filter((e) => e.multicam?.groupId === ${JSON.stringify(mc.groupId)}).map((e) => e.multicam.angle)`);
+    expect(angles).toEqual([0, 1, 0]);
+  });
 });

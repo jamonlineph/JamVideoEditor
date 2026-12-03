@@ -28,6 +28,7 @@ import { PreviewTile } from "./PreviewTile.js";
 import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { TextStylePanel } from "./TextStylePanel.js";
 import type { PreviewKind } from "./thumbs.js";
+import { cutToAngle } from "./multicam.js";
 
 type Args = Record<string, unknown>;
 const run = (tool: string, args: Args) => void live.run(tool, args);
@@ -195,6 +196,7 @@ export function Inspector() {
         <div className="muted small">
           {el.start.toFixed(2)}s → {(el.start + el.duration).toFixed(2)}s ({el.duration.toFixed(2)}s)
         </div>
+        {el.type === "video" && el.multicam && <AngleStrip el={el} project={project} />}
       </div>
       {tabs.length > 1 && (
         <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
@@ -217,6 +219,33 @@ export function Inspector() {
       )}
       <div className="pane">
         <SelectedPanel id={panel.id} el={el} project={project} onMain={onMain} />
+      </div>
+    </div>
+  );
+}
+
+/** Camera angles of a multicam clip: click (or press 1-9) to cut to one at the playhead. */
+function AngleStrip({ el, project }: { el: Extract<Element, { type: "video" }>; project: Project }) {
+  const group = project.multicams?.[el.multicam!.groupId];
+  if (!group) return null;
+  return (
+    <div className="angle-strip" role="group" aria-label={`Camera angles of ${group.name}`}>
+      <div className="angle-strip-title">
+        <EditorIcon name="camera" /> Multicam · {group.name}
+      </div>
+      <div className="angle-buttons">
+        {group.angles.map((a, i) => (
+          <button
+            key={a.mediaId}
+            className={i === el.multicam!.angle ? "on" : ""}
+            aria-pressed={i === el.multicam!.angle}
+            title={`Cut to ${a.label} at the playhead${i < 9 ? ` (${i + 1})` : ""}`}
+            onClick={() => void cutToAngle(i, el)}
+          >
+            <span className="angle-key">{i + 1}</span>
+            <span className="angle-label">{a.label}</span>
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -400,6 +429,7 @@ function Unavailable({ features, need }: { features: Features | null; need: keyo
 
 function MultiPanel({ project, ids }: { project: Project; ids: string[] }) {
   const media = ids.filter((id) => ["video", "image"].includes(project.elements[id]?.type));
+  const videos = ids.filter((id) => project.elements[id]?.type === "video");
   const selectedCaption = project.elements[ids[0]];
   const allSelectedAreCaptions = selectedCaption?.type === "caption" && ids.every((id) => project.elements[id]?.type === "caption");
   return (
@@ -413,11 +443,23 @@ function MultiPanel({ project, ids }: { project: Project; ids: string[] }) {
         <div className="row" style={{ flexWrap: "wrap" }}>
           <button onClick={() => run("splitAt", { times: [ui.get().playhead], elementIds: ids })}>Split at playhead</button>
           {media.length === 2 && <button onClick={() => run("splitScreen", { elementIds: media })}>Split screen</button>}
+          {videos.length >= 2 && videos.length <= 16 && <button title="Sync these clips by their sound and make one multicam clip you can cut between" onClick={() => void createMulticamFrom(videos)}>Create multicam</button>}
           <button onClick={() => run("delete", { elementIds: ids })}>Delete</button>
         </div>
       </div>
     </div>
   );
+}
+
+async function createMulticamFrom(elementIds: string[]) {
+  live.toast("info", "Syncing the angles by sound…");
+  const r = await live.run<{ status: string; error?: { message: string }; result?: { videoElementId: string; warnings?: string[] } }>("createMulticam", { elementIds, waitSeconds: 600 });
+  if (!r) return;
+  if (r.status === "failed") return live.toast("error", r.error?.message ?? "Could not make a multicam clip");
+  if (r.status !== "done" || !r.result) return;
+  if (r.result.warnings?.length) live.toast("info", r.result.warnings[0]);
+  else live.toast("info", "Multicam ready: press 1-9 to cut between angles");
+  void live.call("setSelection", { elementIds: [r.result.videoElementId] }).catch(() => {});
 }
 
 /** Stabilize jobs still running, by element, so the panel picks their progress back up. */

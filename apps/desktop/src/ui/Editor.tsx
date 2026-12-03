@@ -8,6 +8,7 @@ import { Viewport, type ViewportApi } from "./Viewport.js";
 import { Inspector } from "./Inspector.js";
 import { Timeline } from "./Timeline.js";
 import { actionFor, type ShortcutMapId } from "./shortcuts.js";
+import { cutToAngle, multicamPieceAt } from "./multicam.js";
 import { ShortcutsDialog } from "./ShortcutsDialog.js";
 import { recorder } from "./recorder.js";
 import { EditorIcon } from "./EditorIcon.js";
@@ -124,6 +125,15 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       if (e.key === "Escape") setCompactPanel(null);
       if (t?.closest("input, textarea, select, [contenteditable=true]")) return;
       if ((e.key === " " || e.key === "Enter") && t?.closest("button, summary")) return;
+      // 1-9 cut a multicam clip to that angle at the playhead (live switching while playing).
+      if (/^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && live.state.project) {
+        const piece = multicamPieceAt(live.state.project, ui.get().playhead);
+        if (piece) {
+          e.preventDefault();
+          void cutToAngle(Number(e.key) - 1, piece);
+          return;
+        }
+      }
       const action = actionFor(shortcutMap, e);
       if (!action) return;
       e.preventDefault();

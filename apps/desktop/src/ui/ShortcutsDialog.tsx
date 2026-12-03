@@ -26,6 +26,7 @@ export function ShortcutsDialog({ open, map, onClose }: { open: boolean; map: Sh
             {group.actions.map(([action, label]) => (
               <div className="shortcut" key={action}><span>{label}</span><kbd>{keyLabel(keys[action])}</kbd></div>
             ))}
+            {group.title === "Timeline" && <div className="shortcut"><span>Cut multicam to angle</span><kbd>1–9</kbd></div>}
           </section>
         ))}
       </div>

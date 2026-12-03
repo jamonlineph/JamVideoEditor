@@ -14,6 +14,7 @@ import { uiTools, voiceoverTools } from "./tools/ui.js";
 import { editingCacheTools } from "./tools/editingCache.js";
 import { thumbnailTools } from "./tools/thumbnails.js";
 import { markerTools } from "./tools/markers.js";
+import { multicamTools } from "./tools/multicam.js";
 
 export const VERSION = "0.1.0";
 
@@ -22,6 +23,7 @@ export function allTools(): ToolDef[] {
   return [
     ...discoveryTools, ...projectTools, ...timelineTools, ...transformTools, ...colorTools, ...textTools, ...transcriptTools, ...visionTools, ...audioTools, ...analysisTools, ...exportTools, ...renderTools, ...uiTools, ...voiceoverTools,
     ...markerTools,
+    ...multicamTools,
     ...thumbnailTools,
     ...editingCacheTools,
   ] as unknown as ToolDef[];
