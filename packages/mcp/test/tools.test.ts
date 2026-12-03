@@ -333,7 +333,27 @@ describe("MCP tool surface", () => {
     await call("setCurve", { elementId: clipB, channel: "luma", points: [{ x: 0, y: 0.05 }, { x: 0.5, y: 0.55 }, { x: 1, y: 1 }] });
     await call("applyFilter", { elementId: adj, filterId: "moody", intensity: 50 });
     await call("applyLUT", { elementId: clipB, lutId: "sony_slog3_sgamut3cine_to_rec709" });
-    expect((await call("applyEffect", { elementId: clipB, effectId: "vignette", intensity: 40 })).effect.effectId).toBe("vignette");
+    {
+      const fx = (await call("applyEffect", { elementId: clipB, effectId: "vignette", intensity: 40 })).effect;
+      expect(fx.effectId).toBe("vignette");
+      // Color sliders and effect settings animate through the same keyframe tools.
+      const start = host.project.elements[clipB].start;
+      await call("setTransformKeyframes", {
+        items: [
+          { elementId: clipB, property: "grade.exposure", offsetSeconds: 0, value: -40 },
+          { elementId: clipB, property: "grade.exposure", offsetSeconds: 1, value: 40 },
+          { elementId: clipB, property: `effect.${fx.instanceId}.intensity`, offsetSeconds: 0, value: 0 },
+          { elementId: clipB, property: `effect.${fx.instanceId}.intensity`, offsetSeconds: 1, value: 100 },
+        ],
+      });
+      const mid = (await call("getElement", { elementId: clipB, time: start + 0.5 })).evaluated;
+      expect(mid["grade.exposure"]).toBeCloseTo(0);
+      expect(mid[`effect.${fx.instanceId}.intensity`]).toBeCloseTo(50);
+      expect(mid["grade.contrast"]).toBeUndefined();
+      await callError("setTransformKeyframe", { elementId: clipB, property: "grade.sparkle", offsetSeconds: 0, value: 1 });
+      await call("removeTransformKeyframe", { elementId: clipB, property: "grade.exposure", all: true });
+      await call("removeTransformKeyframe", { elementId: clipB, property: `effect.${fx.instanceId}.intensity`, all: true });
+    }
 
     // Text.
     await call("editText", { elementId: text, text: "Three quick tips" });

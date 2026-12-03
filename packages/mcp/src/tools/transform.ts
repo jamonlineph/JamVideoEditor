@@ -96,7 +96,7 @@ export const transformTools = [
     name: "setTransformKeyframe",
     title: "Set keyframe",
     category: "transform",
-    description: "Add or replace a keyframe for x, y, scale, rotationDegrees, opacity, volume or mask.* at a timeline `time` or element `offsetSeconds`.",
+    description: "Add or replace a keyframe at a timeline `time` or element `offsetSeconds`. Properties: x, y, scale, rotationDegrees, opacity, volume, mask.*; grade.<key> to change a color slider over time (grade.exposure, grade.saturation, grade.temperature, ...; -100..100, fade 0..100); effect.<instanceId>.intensity or effect.<instanceId>.<numeric param> to change an effect over time (instanceId from applyEffect or getElement).",
     input: keyframeItem.extend({ expectedVersion }),
     handler: ({ expectedVersion: ev, elementId, ...spec }, ctx) => {
       const id = resolveElementId(ctx, elementId);

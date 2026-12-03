@@ -10,8 +10,9 @@ import type {
   Transform,
   VideoElement,
 } from "../schema.js";
-import { KEYFRAME_PROPERTIES } from "../schema.js";
+import { COLOR_GRADE_KEYS, KEYFRAME_PROPERTIES, parseEffectProperty, type ColorGradeKey, type EffectInstance } from "../schema.js";
 import { EditError } from "../errors.js";
+import { findCatalogItem } from "../catalog/index.js";
 import { EPS, cleanTime } from "../units.js";
 import { evaluateKeyframes, upsertKeyframe } from "../keyframes.js";
 import { aspectValue, baselineFit, canvasPixelSize, centerCropToAspect, croppedSize } from "../canvas.js";
@@ -26,24 +27,46 @@ import { trimEndTo } from "./edit.js";
 const TRANSFORM_PROPS = ["x", "y", "scale", "rotationDegrees"] as const;
 type TransformProp = (typeof TRANSFORM_PROPS)[number];
 
-/** Keyframeable properties for an element type. */
+/** Keyframeable properties for an element: transform, mask and volume, plus its color sliders and effect settings. */
 export function keyframeableProperties(el: Element): KeyframeProperty[] {
-  switch (el.type) {
-    case "audio":
-      return ["volume"];
-    case "adjustment":
-      return ["opacity"];
-    case "video":
-      return [...KEYFRAME_PROPERTIES];
-    default:
-      return KEYFRAME_PROPERTIES.filter((p) => p !== "volume");
-  }
+  const base: KeyframeProperty[] =
+    el.type === "audio" ? ["volume"]
+    : el.type === "adjustment" ? ["opacity"]
+    : el.type === "video" ? [...KEYFRAME_PROPERTIES]
+    : KEYFRAME_PROPERTIES.filter((p) => p !== "volume");
+  if ("color" in el) base.push(...COLOR_GRADE_KEYS.map((k) => `grade.${k}` as const));
+  if ("effects" in el) for (const fx of el.effects) base.push(...effectKeyframeParams(fx).map((param) => `effect.${fx.instanceId}.${param}` as const));
+  return base;
+}
+
+/** The catalog's numeric parameters for an effect, with their defaults. */
+function effectNumberParams(effectId: string): Map<string, number> {
+  const params = (findCatalogItem("effects", effectId)?.data as { params?: { name: string; type: string; default: unknown }[] } | undefined)?.params ?? [];
+  return new Map(params.filter((p) => p.type === "number").map((p) => [p.name, Number(p.default)]));
+}
+
+/** An effect's settings that can change over time: its intensity and numeric parameters (set or defaulted). */
+export function effectKeyframeParams(fx: EffectInstance): string[] {
+  const set = Object.keys(fx.params).filter((k) => typeof fx.params[k] === "number" && k !== "maskStartSourceSeconds");
+  return [...new Set(["intensity", ...effectNumberParams(fx.effectId).keys(), ...set])];
+}
+
+function effectOf(el: Element, instanceId: string): EffectInstance | undefined {
+  return "effects" in el ? el.effects.find((fx) => fx.instanceId === instanceId) : undefined;
 }
 
 /** Static (non-animated) value of a property; used as the keyframe fallback. */
 export function keyframeFallback(el: Element, prop: KeyframeProperty): number {
   if (prop === "volume") return "volume" in el ? el.volume : 1;
   if (prop === "opacity") return "opacity" in el ? el.opacity : 1;
+  if (prop.startsWith("grade.")) return "color" in el ? el.color.grade[prop.slice(6) as ColorGradeKey] : 0;
+  const effect = parseEffectProperty(prop);
+  if (effect) {
+    const fx = effectOf(el, effect.instanceId);
+    if (!fx) return 0;
+    const v = effect.param === "intensity" ? fx.intensity : (fx.params[effect.param] ?? effectNumberParams(fx.effectId).get(effect.param));
+    return typeof v === "number" ? v : 0;
+  }
   if (prop.startsWith("mask.")) {
     if (!("mask" in el)) return 0;
     const key = prop.slice(5) as keyof Mask;
@@ -63,6 +86,10 @@ function requireVisual(el: Element): asserts el is Extract<Element, { transform:
 }
 
 function requireKeyframeable(el: Element, prop: KeyframeProperty) {
+  const effect = parseEffectProperty(prop);
+  if (effect && !effectOf(el, effect.instanceId)) {
+    throw new EditError("INVALID_ARGUMENT", `No effect instance ${effect.instanceId} on ${el.id}`, { effects: "effects" in el ? el.effects.map((fx) => ({ instanceId: fx.instanceId, effectId: fx.effectId })) : [] });
+  }
   if (!keyframeableProperties(el).includes(prop)) {
     throw new EditError("INVALID_ARGUMENT", `Property "${prop}" cannot be keyframed on a ${el.type} element`, {
       allowed: keyframeableProperties(el),
@@ -160,7 +187,15 @@ export function removeKeyframe(ctx: EditContext, el: Element, property: Keyframe
 }
 
 function writeStatic(el: Element, prop: KeyframeProperty, value: number) {
-  if (prop === "volume" && "volume" in el) el.volume = value;
+  const effect = parseEffectProperty(prop);
+  if (effect) {
+    const fx = effectOf(el, effect.instanceId);
+    if (fx && effect.param === "intensity") fx.intensity = Math.max(0, Math.min(100, value));
+    else if (fx) fx.params[effect.param] = value;
+  } else if (prop.startsWith("grade.") && "color" in el) {
+    const key = prop.slice(6) as ColorGradeKey;
+    el.color.grade[key] = Math.max(key === "fade" ? 0 : -100, Math.min(100, value));
+  } else if (prop === "volume" && "volume" in el) el.volume = value;
   else if (prop === "opacity" && "opacity" in el) el.opacity = value;
   else if (prop.startsWith("mask.") && "mask" in el) (el.mask as Record<string, unknown>)[prop.slice(5)] = value;
   else if ("transform" in el) el.transform[prop as TransformProp] = value;

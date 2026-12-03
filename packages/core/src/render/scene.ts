@@ -16,7 +16,7 @@ import type {
   TextStyle,
   VideoElement,
 } from "../schema.js";
-import { COLOR_GRADE_KEYS } from "../schema.js";
+import { COLOR_GRADE_KEYS, parseEffectProperty, type ColorGradeKey, type KeyframeProperty } from "../schema.js";
 import { EPS, exactFps } from "../units.js";
 import { baselineFit, croppedSize } from "../canvas.js";
 import { evaluateProperty } from "../ops/visual.js";
@@ -176,6 +176,33 @@ export function resolveColor(color: ColorSettings): ResolvedColor | null {
   return { grade, wheels: color.wheels, hsl: color.hsl, curves: color.curves, ...(color.lut ? { lut: color.lut } : {}) };
 }
 
+type Looks = Extract<Element, { color: ColorSettings; effects: EffectInstance[] }>;
+
+/** Color settings and effects at time t: keyframed grade sliders and effect settings applied. */
+export function animatedLook(el: Looks, t: number): { color: ColorSettings; effects: EffectInstance[] } {
+  let color = el.color;
+  let effects = el.effects;
+  for (const [prop, kfs] of Object.entries(el.keyframes) as [KeyframeProperty, unknown[] | undefined][]) {
+    if (!kfs?.length) continue;
+    if (prop.startsWith("grade.")) {
+      const key = prop.slice(6) as ColorGradeKey;
+      if (color === el.color) color = { ...el.color, grade: { ...el.color.grade } };
+      color.grade[key] = Math.max(key === "fade" ? 0 : -100, Math.min(100, evaluateProperty(el, prop, t)));
+      continue;
+    }
+    const target = parseEffectProperty(prop);
+    if (!target) continue;
+    const i = effects.findIndex((fx) => fx.instanceId === target.instanceId);
+    if (i < 0) continue;
+    if (effects === el.effects) effects = [...el.effects];
+    const value = evaluateProperty(el, prop, t);
+    effects[i] = target.param === "intensity"
+      ? { ...effects[i], intensity: Math.max(0, Math.min(100, value)) }
+      : { ...effects[i], params: { ...effects[i].params, [target.param]: value } };
+  }
+  return { color, effects };
+}
+
 function resolveMask(el: Element & { mask: Mask }, t: number): Mask {
   const m = el.mask;
   if (m.type === "none") return m;
@@ -186,6 +213,7 @@ function resolveMask(el: Element & { mask: Mask }, t: number): Mask {
 type Visual = Exclude<Element, { type: "audio" | "adjustment" }>;
 
 function common(el: Visual, t: number, size: RenderSize): LayerCommon & { scale: number } {
+  const look = animatedLook(el, t);
   return {
     elementId: el.id,
     cx: evaluateProperty(el, "x", t) * size.width,
@@ -195,10 +223,10 @@ function common(el: Visual, t: number, size: RenderSize): LayerCommon & { scale:
     opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))),
     blendMode: el.blendMode,
     mask: resolveMask(el, t),
-    color: resolveColor(el.color),
+    color: resolveColor(look.color),
     // Subject effects run in their own pass with a mask (see MediaLayer.subjectMasks).
-    effects: el.effects.filter((fx) => !fx.subjectMaskId),
-    subjectEffects: el.effects.filter((fx) => !!fx.subjectMaskId),
+    effects: look.effects.filter((fx) => !fx.subjectMaskId),
+    subjectEffects: look.effects.filter((fx) => !!fx.subjectMaskId),
   };
 }
 
@@ -442,8 +470,10 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize): 
       const { scale, ...base } = common(el as StickerElement, t, size);
       return { ...base, kind: "sticker", width: short * scale, height: short * scale, stickerId: el.stickerId!, svgPath: item.svgPath, fillColor: item.defaultColor };
     }
-    case "adjustment":
-      return { kind: "adjustment", elementId: el.id, opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))), color: resolveColor(el.color), effects: el.effects };
+    case "adjustment": {
+      const look = animatedLook(el, t);
+      return { kind: "adjustment", elementId: el.id, opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))), color: resolveColor(look.color), effects: look.effects };
+    }
     default:
       return null;
   }

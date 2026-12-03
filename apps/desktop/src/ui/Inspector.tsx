@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ipcRenderer } from "electron";
 import {
   ADJUST_PRESETS,
@@ -16,6 +16,8 @@ import {
   WHEELS,
   evaluateKeyframes,
   mainTrack,
+  parseEffectProperty,
+  type EffectInstance,
   type Element,
   type KeyframeProperty,
   type Project,
@@ -34,6 +36,7 @@ const db = (gain: number) => (gain <= 0 ? -60 : 20 * Math.log10(gain));
 /** A slider that previews locally and commits once, on release (one undo step per gesture). */
 export function Slider(props: { label: string; value: number; min: number; max: number; step?: number; format?: (v: number) => string; onCommit: (v: number) => void; keyframed?: boolean; onKeyframe?: () => void; /** Value a double-click restores (default: 0 when in range, else the minimum). */ reset?: number }) {
   const [local, setLocal] = useState<number | null>(null);
+  const inputId = useId();
   const v = local ?? props.value;
   const commit = () => {
     if (local !== null && local !== props.value) props.onCommit(local);
@@ -41,15 +44,23 @@ export function Slider(props: { label: string; value: number; min: number; max: 
   };
   return (
     <div className="field">
-      <label title={props.label}>
+      <div className="field-label">
         {props.onKeyframe && (
-          <span className={`kf-btn${props.keyframed ? " on" : ""}`} title={props.keyframed ? "Keyframed: edits set a keyframe at the playhead" : "Add a keyframe at the playhead"} onClick={props.onKeyframe}>
+          <button
+            type="button"
+            className={`kf-btn${props.keyframed ? " on" : ""}`}
+            aria-label={`${props.label}: ${props.keyframed ? "add or update a keyframe at the playhead (animated)" : "add a keyframe at the playhead"}`}
+            aria-pressed={!!props.keyframed}
+            title={props.keyframed ? "Animated: edits set a keyframe at the playhead" : "Add a keyframe at the playhead"}
+            onClick={props.onKeyframe}
+          >
             ◆
-          </span>
+          </button>
         )}
-        {props.label}
-      </label>
+        <label htmlFor={inputId} title={props.label}>{props.label}</label>
+      </div>
       <input
+        id={inputId}
         type="range"
         min={props.min}
         max={props.max}
@@ -733,9 +744,22 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       const g = el.color.grade;
       return (
         <>
-          {COLOR_GRADE_KEYS.map((k) => (
-            <Slider key={k} label={k[0].toUpperCase() + k.slice(1)} value={g[k]} min={k === "fade" ? 0 : -100} max={100} step={1} onCommit={(v) => call("setColorGrade", { [k]: v })} />
-          ))}
+          {COLOR_GRADE_KEYS.map((k) => {
+            const prop = `grade.${k}` as const;
+            return (
+              <Slider
+                key={k}
+                label={k[0].toUpperCase() + k.slice(1)}
+                value={propAt(el, prop, g[k], playhead)}
+                min={k === "fade" ? 0 : -100}
+                max={100}
+                step={1}
+                onCommit={(v) => (isKeyframed(prop) ? call("setTransformKeyframe", { property: prop, time: ui.get().playhead, value: v }) : call("setColorGrade", { [k]: v }))}
+                keyframed={isKeyframed(prop)}
+                onKeyframe={addKf(prop, g[k])}
+              />
+            );
+          })}
           <button onClick={() => call("setColorGrade", { reset: true })}>Reset</button>
         </>
       );
@@ -793,7 +817,7 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
     }
     case "effects":
       if (!("effects" in el)) return null;
-      return <EffectsPanel el={el} call={call} />;
+      return <EffectsPanel el={el} call={call} playhead={playhead} />;
     case "transitions": {
       const next = project.transitions.find((t) => t.fromElementId === elementId);
       if (!onMain) return <div className="muted small">Transitions go between main-track clips.</div>;
@@ -970,8 +994,22 @@ function CurvesPanel({ points, onCommit }: { points: Record<"luma" | "red" | "gr
   );
 }
 
-function EffectsPanel({ el, call }: { el: Extract<Element, { effects: unknown }>; call: (tool: string, args: Args) => void }) {
+function EffectsPanel({ el, call, playhead }: { el: Extract<Element, { effects: unknown }>; call: (tool: string, args: Args) => void; playhead: number }) {
   const eyedropper = useUi("eyedropper");
+  /** Slider props for an effect setting that can change over time (◆ adds a keyframe at the playhead). */
+  const animated = (fx: EffectInstance, param: string, stored: number, set: (v: number) => void) => {
+    const prop = `effect.${fx.instanceId}.${param}` as const;
+    const keyed = Boolean(el.keyframes?.[prop]?.length);
+    return {
+      value: propAt(el, prop, stored, playhead),
+      keyframed: keyed,
+      onKeyframe: () => {
+        const time = ui.get().playhead;
+        run("setTransformKeyframe", { elementId: el.id, property: prop, time, value: propAt(el, prop, stored, time) });
+      },
+      onCommit: (v: number) => (keyed ? run("setTransformKeyframe", { elementId: el.id, property: prop, time: ui.get().playhead, value: v }) : set(v)),
+    };
+  };
   return (
     <>
       {el.effects.map((fx) => {
@@ -986,7 +1024,7 @@ function EffectsPanel({ el, call }: { el: Extract<Element, { effects: unknown }>
                 ✕
               </button>
             </div>
-            <Slider reset={100} label="Intensity" value={fx.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, intensity: v })} />
+            <Slider reset={100} label="Intensity" min={0} max={100} step={1} {...animated(fx, "intensity", fx.intensity, (v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, intensity: v }))} />
             {def?.data.params
               .filter((p) => p.type === "color")
               .map((p) => {
@@ -1014,7 +1052,7 @@ function EffectsPanel({ el, call }: { el: Extract<Element, { effects: unknown }>
             {def?.data.params
               .filter((p) => p.type === "number")
               .map((p) => (
-                <Slider key={p.name} reset={Number(p.default)} label={p.name} value={Number(fx.params[p.name] ?? p.default)} min={p.min ?? 0} max={p.max ?? 100} onCommit={(v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, params: { [p.name]: v } })} />
+                <Slider key={p.name} reset={Number(p.default)} label={p.name} min={p.min ?? 0} max={p.max ?? 100} {...animated(fx, p.name, Number(fx.params[p.name] ?? p.default), (v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, params: { [p.name]: v } }))} />
               ))}
           </div>
         );
@@ -1025,14 +1063,26 @@ function EffectsPanel({ el, call }: { el: Extract<Element, { effects: unknown }>
   );
 }
 
+/** "Exposure · Adjust", "Vignette · softness", or the property name. */
+function keyframeLabel(el: Element, prop: KeyframeProperty): string {
+  if (prop.startsWith("grade.")) return `${prop[6].toUpperCase()}${prop.slice(7)} · Adjust`;
+  const effect = parseEffectProperty(prop);
+  if (effect) {
+    const fx = "effects" in el ? el.effects.find((e) => e.instanceId === effect.instanceId) : undefined;
+    const name = EFFECTS_CATALOG.find((e) => e.id === fx?.effectId)?.name ?? fx?.effectId ?? "Effect";
+    return `${name} · ${effect.param === "intensity" ? "Intensity" : effect.param}`;
+  }
+  return prop;
+}
+
 function KeyframesPanel({ el, playhead }: { el: Element; playhead: number }) {
   const props = Object.entries(el.keyframes ?? {}).filter(([, k]) => k && k.length) as [KeyframeProperty, { offsetSeconds: number; value: number; easing?: { type: string } }[]][];
-  if (!props.length) return <div className="muted small">No keyframes yet. Use the ◆ next to a slider (Transform, Opacity) to add one at the playhead.</div>;
+  if (!props.length) return <div className="muted small">No keyframes yet. Use the ◆ next to a slider (Transform, Opacity, Adjust, Effects) to add one at the playhead.</div>;
   return (
     <>
       {props.map(([prop, kfs]) => (
         <div key={prop}>
-          <Title>{prop}</Title>
+          <Title>{keyframeLabel(el, prop)}</Title>
           {kfs.map((k) => (
             <div key={k.offsetSeconds} className="list-row">
               <button className="icon ghost" title="Go to keyframe" onClick={() => seek(el.start + k.offsetSeconds)}>

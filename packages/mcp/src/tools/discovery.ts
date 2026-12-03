@@ -230,14 +230,16 @@ export const discoveryTools = [
     name: "getElement",
     title: "Get element",
     category: "discovery",
-    description: "Full element record plus its media asset; with `time`, also every animatable property evaluated at that timeline time.",
+    description: "Full element record plus its media asset; with `time`, also its animatable properties evaluated at that timeline time (color and effect settings when keyframed).",
     input: z.object({ elementId: z.string().optional(), time: z.number().min(0).optional() }),
     readOnly: true,
     handler: (a, ctx) => {
       const el = element(ctx, a.elementId);
       const p = ctx.host.project;
       const media = "mediaId" in el ? p.media[el.mediaId] : undefined;
-      const evaluated = a.time !== undefined ? Object.fromEntries(keyframeableProperties(el).map((prop) => [prop, round(evaluateProperty(el, prop, a.time!))])) : undefined;
+      // Transform, mask and volume always; color and effect settings only when keyframed (there are many).
+      const props = keyframeableProperties(el).filter((prop) => !/^(grade|effect)\./.test(prop) || el.keyframes[prop]?.length);
+      const evaluated = a.time !== undefined ? Object.fromEntries(props.map((prop) => [prop, round(evaluateProperty(el, prop, a.time!))])) : undefined;
       return {
         element: el,
         ...(media ? { media } : {}),

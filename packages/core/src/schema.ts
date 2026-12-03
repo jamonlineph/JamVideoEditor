@@ -127,13 +127,7 @@ export const KEYFRAME_PROPERTIES = [
   "mask.feather",
   "mask.cornerRadius",
 ] as const;
-export const KeyframePropertySchema = z.enum(KEYFRAME_PROPERTIES);
-export type KeyframeProperty = z.infer<typeof KeyframePropertySchema>;
-
-export const KeyframesSchema = z.partialRecord(KeyframePropertySchema, z.array(KeyframeSchema));
-export type Keyframes = z.infer<typeof KeyframesSchema>;
-
-// ---------------------------------------------------------------- color
+export type StaticKeyframeProperty = (typeof KEYFRAME_PROPERTIES)[number];
 
 export const COLOR_GRADE_KEYS = [
   "exposure",
@@ -151,6 +145,39 @@ export const COLOR_GRADE_KEYS = [
   "fade",
 ] as const;
 export type ColorGradeKey = (typeof COLOR_GRADE_KEYS)[number];
+
+/** A color grade slider over time: `grade.exposure`, `grade.saturation`, ... */
+export type GradeKeyframeProperty = `grade.${ColorGradeKey}`;
+/** An effect's intensity or numeric parameter over time: `effect.<instanceId>.intensity`, `effect.<instanceId>.<param>`. */
+export type EffectKeyframeProperty = `effect.${string}.${string}`;
+export type KeyframeProperty = StaticKeyframeProperty | GradeKeyframeProperty | EffectKeyframeProperty;
+
+const STATIC_KEYFRAME_PROPERTIES = new Set<string>(KEYFRAME_PROPERTIES);
+const GRADE_KEYS = new Set<string>(COLOR_GRADE_KEYS);
+const EFFECT_PROPERTY = /^effect\.([^.\s]+)\.([A-Za-z][A-Za-z0-9_]*)$/;
+
+export function isKeyframeProperty(value: string): value is KeyframeProperty {
+  if (STATIC_KEYFRAME_PROPERTIES.has(value)) return true;
+  if (value.startsWith("grade.")) return GRADE_KEYS.has(value.slice(6));
+  return EFFECT_PROPERTY.test(value);
+}
+
+/** Splits `effect.<instanceId>.<param>`; null for other properties. */
+export function parseEffectProperty(prop: string): { instanceId: string; param: string } | null {
+  const m = EFFECT_PROPERTY.exec(prop);
+  return m ? { instanceId: m[1], param: m[2] } : null;
+}
+
+export const KeyframePropertySchema = z
+  .string()
+  .refine(isKeyframeProperty, { message: `Use one of ${KEYFRAME_PROPERTIES.join(", ")}, grade.<${COLOR_GRADE_KEYS.join("|")}> or effect.<instanceId>.<intensity|param>` })
+  .describe(`${KEYFRAME_PROPERTIES.join(", ")}; grade.<key> for a color slider (grade.exposure, grade.saturation, ...); effect.<instanceId>.intensity or effect.<instanceId>.<numeric param> for an effect`) as unknown as z.ZodType<KeyframeProperty, KeyframeProperty>;
+
+export const KeyframesSchema = z.partialRecord(KeyframePropertySchema, z.array(KeyframeSchema));
+export type Keyframes = Partial<Record<KeyframeProperty, Keyframe[]>>;
+
+// ---------------------------------------------------------------- color
+
 
 const slider = z.number().min(-100).max(100);
 export const ColorGradeSchema = z.object({

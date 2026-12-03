@@ -21,7 +21,14 @@ Written 2 December 2026. A working plan for the next round of features, a crimso
 | 2.4 Home thumbnails | Done |
 | 2.5 Polish | Done: playhead timecode label; Home sidebar shows recent exports and storage (Inbox count was already there) |
 | R Rename | Done. Instead of moving the old workspace folder, the app keeps using `~/Movies/OpenEdits` (or `~/Videos/OpenEdits`) when it exists and no JamCut folder does. `OPENEDITS_*` env vars, the `openedits` CLI, the old token header and cookie still work |
-| Phase 3, 4 | Not started |
+| 3.1 Green screen | Done: `chroma_key` effect (key color, similarity, smoothness, spill) drawn in the WebGL compositor, with an eyedropper on the preview |
+| 3.2 Crop handle | Done: "Crop on preview" or double-click the clip; edge and corner handles, aspect lock (free, original, 1:1, 9:16, 16:9), one undo step per drag. `setCrop` gained `keepInPlace` |
+| 3.3 Aspect ratios and fps | Done: 4:3, 3:4, 21:9, 2:3; 23.976, 29.97 and 59.94 fps exported as exact fractions (`-r 30000/1001`), drop-frame timecode in the UI |
+| 3.4 Stabilization | Done: vidstab two-pass, falling back to `deshake`; the stabilized copy is cached and used in place of the source. Stabilize panel with strength and progress; `stabilizeClip` tool |
+| 3.5 Custom fonts | Done: fonts live in `<workspace>/brand/fonts` (the existing brand folder, not `<workspace>/fonts`). .ttf, .otf, .woff, .woff2; WOFF2 families come from the file name. Renders warn when a project uses a font this machine lacks |
+| 3.6 Keyframed color and effects | Done: `grade.<key>` and `effect.<instanceId>.<intensity or param>` through the existing keyframe tools; ◆ on the Adjust and Effects sliders (now real buttons). Wheels, HSL and curves are not keyframeable yet |
+| 3.7 Blur text | Done: Blur In and Blur Out draw a real blur |
+| Phase 4 | Not started |
 
 ## Where things stand (when this plan was written)
 
