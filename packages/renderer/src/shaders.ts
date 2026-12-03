@@ -634,3 +634,83 @@ export const GLOW_ADD = 12;
 /** Effects the compositor can draw today (blur is separable, the rest single-pass). */
 export const SUPPORTED_EFFECTS = ["blur", ...Object.keys(EFFECT_TYPES)];
 export const SUPPORTED_SUBJECT_EFFECTS = Object.keys(SUBJECT_TYPES);
+
+/**
+ * HDR (PQ or HLG, BT.2020) to SDR (BT.709): decode to light, tone-map with the BT.2390 EETF in
+ * PQ space on luminance (hue kept), convert the gamut, pull out-of-gamut colors toward grey,
+ * then encode for a BT.1886 display. Reads 16-bit integer texels (see Compositor.uploadHdr).
+ */
+export const HDR_FS = `#version 300 es
+precision highp float;
+precision highp usampler2D;
+uniform usampler2D uTex;
+uniform int uTransfer; // 0 = PQ (SMPTE ST 2084), 1 = HLG (ARIB STD-B67)
+uniform float uPeak;   // source peak, nits
+out vec4 outColor;
+
+const float SDR_WHITE = 203.0; // BT.2408 reference white
+const vec3 Y2020 = vec3(0.2627, 0.6780, 0.0593);
+const vec3 Y709 = vec3(0.2126, 0.7152, 0.0722);
+// Linear BT.2020 -> BT.709 (column-major).
+const mat3 TO709 = mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187);
+
+const float M1 = 0.1593017578125;
+const float M2 = 78.84375;
+const float C1 = 0.8359375;
+const float C2 = 18.8515625;
+const float C3 = 18.6875;
+
+vec3 pqToNits(vec3 e) {
+  vec3 p = pow(clamp(e, 0.0, 1.0), vec3(1.0 / M2));
+  return 10000.0 * pow(max(p - C1, 0.0) / (C2 - C3 * p), vec3(1.0 / M1));
+}
+float nitsToPq(float nits) {
+  float y = pow(clamp(nits / 10000.0, 0.0, 1.0), M1);
+  return pow((C1 + C2 * y) / (1.0 + C3 * y), M2);
+}
+float pqToNits1(float e) { return pqToNits(vec3(e)).x; }
+
+// HLG inverse OETF, then the OOTF for a 1000-nit display (system gamma 1.2).
+vec3 hlgToNits(vec3 e) {
+  const float a = 0.17883277;
+  const float b = 0.28466892;
+  const float c = 0.55991073;
+  e = clamp(e, 0.0, 1.0);
+  vec3 lo = e * e / 3.0;
+  vec3 hi = (exp((e - c) / a) + b) / 12.0;
+  vec3 scene = mix(lo, hi, step(vec3(0.5), e));
+  float ys = max(dot(scene, Y2020), 1e-6);
+  return 1000.0 * pow(ys, 0.2) * scene;
+}
+
+// BT.2390 EETF: maps [0, peak] nits onto [0, SDR_WHITE] with a hermite knee, in PQ space.
+float eetf(float nits) {
+  float srcMax = nitsToPq(uPeak);
+  float e = nitsToPq(nits) / srcMax;
+  float maxLum = nitsToPq(SDR_WHITE) / srcMax;
+  float ks = 1.5 * maxLum - 0.5;
+  if (e > ks) {
+    float t = (e - ks) / (1.0 - ks);
+    float t2 = t * t;
+    float t3 = t2 * t;
+    e = (2.0 * t3 - 3.0 * t2 + 1.0) * ks + (t3 - 2.0 * t2 + t) * (1.0 - ks) + (-2.0 * t3 + 3.0 * t2) * maxLum;
+  }
+  return pqToNits1(min(e, 1.0) * srcMax);
+}
+
+void main() {
+  vec3 e = vec3(texelFetch(uTex, ivec2(gl_FragCoord.xy), 0).rgb) / 65535.0;
+  vec3 nits = uTransfer == 0 ? pqToNits(e) : hlgToNits(e);
+  float y = dot(nits, Y2020);
+  vec3 mapped = y > 1e-4 ? nits * (eetf(y) / y) : nits;
+  vec3 rgb = TO709 * (mapped / SDR_WHITE);
+  // Out of gamut: blend toward grey of the same luminance until every channel fits.
+  float l = clamp(dot(rgb, Y709), 0.0, 1.0);
+  float k = 1.0;
+  for (int i = 0; i < 3; i++) {
+    if (rgb[i] > 1.0) k = min(k, (1.0 - l) / max(rgb[i] - l, 1e-6));
+    if (rgb[i] < 0.0) k = min(k, l / max(l - rgb[i], 1e-6));
+  }
+  rgb = l + (rgb - l) * clamp(k, 0.0, 1.0);
+  outColor = vec4(pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / 2.4)), 1.0);
+}`;

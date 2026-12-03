@@ -14,6 +14,8 @@ export interface MediaRenderInfo {
   fps: number;
   videoCodec?: string;
   colorTransfer?: string;
+  /** HDR sources: peak brightness in nits for tone mapping (default 1000). */
+  hdrPeakNits?: number;
   /** Force a YUV->RGB matrix when the file is untagged (e.g. "bt709"). */
   inColorMatrix?: string;
   editingProxy?: EditingProxy;
@@ -89,10 +91,10 @@ export function renderContextFor(project: Project, opts: { ffmpeg: string; hideC
       fps: fps.value,
       ...(m.videoCodec ? { videoCodec: m.videoCodec } : {}),
       ...(m.colorTransfer ? { colorTransfer: m.colorTransfer } : {}),
+      ...(m.hdrPeakNits ? { hdrPeakNits: m.hdrPeakNits } : {}),
       ...(!m.colorSpace && (m.height ?? 0) >= 720 && m.kind === "video" ? { inColorMatrix: "bt709" } : {}),
       ...(opts.editingProxies?.[id] ? { editingProxy: opts.editingProxies[id] } : {}),
     };
-    if (m.colorTransfer === "arib-std-b67" || m.colorTransfer === "smpte2084") warnings.push(`${m.name} is HDR (${m.colorTransfer === "smpte2084" ? "PQ" : "HLG"}); it is rendered without tone mapping, so colors may look flat`);
   }
   const families = projectFontFamilies(project);
   const fonts = (opts.fonts ?? []).filter((f) => families.has(f.family));

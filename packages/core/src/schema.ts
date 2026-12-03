@@ -579,6 +579,8 @@ export const MediaAssetSchema = z.object({
   colorSpace: z.string().optional(),
   /** Transfer characteristic (e.g. bt709, arib-std-b67 for HLG, smpte2084 for PQ). */
   colorTransfer: z.string().optional(),
+  /** HDR peak brightness from the file (MaxCLL, else the mastering display), in nits. */
+  hdrPeakNits: z.number().positive().optional(),
   /** Presentation time of the first video frame. */
   videoStartSourceSeconds: z.number().optional(),
   audioChannels: z.number().int().optional(),

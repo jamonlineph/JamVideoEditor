@@ -12,6 +12,21 @@ export function expandHome(p: string): string {
 
 let encoderCache: { ffmpeg: string; names: Set<string> } | undefined;
 
+let filterCache: { ffmpeg: string; text: string } | undefined;
+/** The `ffmpeg -filters` listing of this build (empty when ffmpeg cannot be run). */
+export function ffmpegFilters(): string {
+  const ffmpeg = ffmpegPath();
+  if (filterCache?.ffmpeg === ffmpeg) return filterCache.text;
+  let text = "";
+  try {
+    text = execFileSync(ffmpeg, ["-hide_banner", "-filters"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+  } catch {
+    /* no filters: callers fall back */
+  }
+  filterCache = { ffmpeg, text };
+  return text;
+}
+
 /** Names of the encoders this ffmpeg build has (empty when ffmpeg cannot be run). */
 export function ffmpegEncoders(): Set<string> {
   const ffmpeg = ffmpegPath();

@@ -10,6 +10,13 @@ const MEDIACODEC_TIMEOUT_MS = 2000;
 type TimedFrame = { time: number; id: number; pixels: Uint8Array };
 type AndroidDecoder = "h264_mediacodec" | "hevc_mediacodec";
 
+/** PQ or HLG sources are decoded at 16 bits and tone-mapped on the GPU. */
+export function hdrTransfer(info: Pick<MediaInfo, "colorTransfer">): "pq" | "hlg" | null {
+  if (info.colorTransfer === "smpte2084") return "pq";
+  if (info.colorTransfer === "arib-std-b67") return "hlg";
+  return null;
+}
+
 /** Sequential raw-frame reader over an ffmpeg pipe, with a chunk cache for backwards playback. */
 export class VideoReader {
   private proc: ChildProcess | null = null;
@@ -29,8 +36,11 @@ export class VideoReader {
   lastUsed = 0;
   readonly frameBytes: number;
 
+  private readonly hdr: "pq" | "hlg" | null;
+
   constructor(private compositor: Compositor, private ctx: RenderContext, private info: MediaInfo, readonly width: number, readonly height: number, readonly decoder?: AndroidDecoder) {
-    this.frameBytes = width * height * 4;
+    this.hdr = decoder ? null : hdrTransfer(info);
+    this.frameBytes = width * height * (this.hdr ? 8 : 4);
   }
 
   get sourcePath() {
@@ -77,8 +87,10 @@ export class VideoReader {
       if (proxy) args.push("-seek_timestamp", "1");
       args.push("-ss", seconds.toFixed(6), "-noaccurate_seek");
     }
-    const scale = `scale=${this.width}:${this.height}:flags=bilinear${this.info.inColorMatrix ? `:in_color_matrix=${this.info.inColorMatrix}` : ""}`;
-    args.push("-i", this.info.path, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf", `${scale},showinfo=checksum=0`, "-fps_mode", "passthrough", "-pix_fmt", "rgba", "-threads", "1", "-f", "rawvideo", "-");
+    // HDR keeps its PQ/HLG code values at 16 bits; Compositor.uploadHdr turns them into SDR.
+    const matrix = this.hdr ? "bt2020" : this.info.inColorMatrix;
+    const scale = `scale=${this.width}:${this.height}:flags=bilinear${matrix ? `:in_color_matrix=${matrix}` : ""}`;
+    args.push("-i", this.info.path, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf", `${scale},showinfo=checksum=0`, "-fps_mode", "passthrough", "-pix_fmt", this.hdr ? "rgba64le" : "rgba", "-threads", "1", "-f", "rawvideo", "-");
     const proc = spawn(this.ctx.ffmpeg, args, { stdio: ["ignore", "pipe", "pipe"] });
     this.proc = proc;
     this.chunks = [];
@@ -201,7 +213,10 @@ export class VideoReader {
     const frame = await this.frameAt(Math.max(0, seconds), before).finally(() => clearTimeout(timeout));
     if (!frame) return null;
     if (!this.texture || this.uploadedId !== frame.id) {
-      this.texture = this.compositor.uploadPixels(this.texture, frame.pixels, this.width, this.height);
+      const px = frame.pixels;
+      this.texture = this.hdr
+        ? this.compositor.uploadHdr(this.texture, new Uint16Array(px.buffer, px.byteOffset, px.byteLength / 2), this.width, this.height, this.hdr, this.info.hdrPeakNits)
+        : this.compositor.uploadPixels(this.texture, px, this.width, this.height);
       this.uploadedId = frame.id;
     }
     return this.texture;

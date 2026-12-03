@@ -5,6 +5,6 @@ export const RENDER_SUPPORT = {
   transitions: ["dissolve", "fade_black", "fade_white", "slide_left", "slide_right", "slide_up", "slide_down", "push_left", "push_up", "zoom_in", "zoom_out", "wipe_left", "circle_reveal", "spin", "blur_dissolve", "glitch", "whip_pan", "flash"],
   transitionFallback: "Unknown transition types render as a dissolve.",
   luts: "Custom .cube LUTs render. Built-in camera LUTs are generated from the vendors' log curves and gamut matrices (Apple Log 2 and D-Log M use the Apple Log and D-Log curves).",
-  hdr: "HLG/PQ sources are not tone-mapped yet.",
+  hdr: "HLG and PQ sources are tone-mapped to SDR (BT.2390, BT.2020 to BT.709) in the compositor, so previews and exports match. Editing proxies are not made for HDR files.",
   fonts: "Fonts imported into the workspace (importFont: .ttf, .otf, .woff, .woff2) render in previews and exports.",
 } as const;

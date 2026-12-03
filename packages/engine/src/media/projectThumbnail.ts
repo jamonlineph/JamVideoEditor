@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mainTrack, type Project } from "@jamcut/core";
 import { runFfmpeg } from "../ffmpeg.js";
+import { sdrStillFilters } from "./hdr.js";
 
 /** Width of the Home screen's project thumbnails (height follows the picture). */
 export const THUMBNAIL_WIDTH = 480;
@@ -10,6 +11,8 @@ export const THUMBNAIL_WIDTH = 480;
 export interface ThumbnailSource {
   path: string;
   kind: "video" | "image";
+  colorTransfer?: string;
+  hdrPeakNits?: number;
   /** Source time to grab, seconds (video only). */
   atSourceSeconds: number;
 }
@@ -24,7 +27,7 @@ export function thumbnailSource(project: Project): ThumbnailSource | null {
     if (el.type === "image") return { path: media.path, kind: "image", atSourceSeconds: 0 };
     // A moment in, so the frame is not a fade-in from black.
     const at = el.sourceInSourceSeconds + Math.min(1, el.sourceDurationSourceSeconds * 0.25);
-    return { path: media.path, kind: "video", atSourceSeconds: Math.round(at * 100) / 100 };
+    return { path: media.path, kind: "video", atSourceSeconds: Math.round(at * 100) / 100, ...(media.colorTransfer ? { colorTransfer: media.colorTransfer } : {}), ...(media.hdrPeakNits ? { hdrPeakNits: media.hdrPeakNits } : {}) };
   }
   return null;
 }
@@ -42,7 +45,7 @@ export async function writeProjectThumbnail(project: Project, dir: string): Prom
   if (fs.existsSync(out)) return out;
   const tmp = `${out}.tmp.jpg`;
   const input = src.kind === "video" ? ["-ss", String(src.atSourceSeconds), "-i", src.path] : ["-i", src.path];
-  await runFfmpeg(["-y", ...input, "-frames:v", "1", "-vf", `scale=${THUMBNAIL_WIDTH}:-2`, "-q:v", "4", tmp]);
+  await runFfmpeg(["-y", ...input, "-frames:v", "1", "-vf", `${sdrStillFilters(src)}scale=${THUMBNAIL_WIDTH}:-2`, "-q:v", "4", tmp]);
   fs.renameSync(tmp, out);
   for (const f of fs.readdirSync(dir)) {
     if (/^thumbnail-[0-9a-f]+\.jpg$/.test(f) && path.join(dir, f) !== out) fs.rmSync(path.join(dir, f), { force: true });
