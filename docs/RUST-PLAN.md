@@ -2,7 +2,7 @@
 
 **Goal:** one Rust engine that runs natively on Windows, macOS, Linux, Android, iOS/iPadOS and ChromeOS, with a browser edition last. Users keep their projects. AI agents keep the same tools.
 
-**Status:** proposal, written Dec 3, 2026. Nothing here is built yet. Start after the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)).
+**Status:** approved to start, Dec 3, 2026. Nothing is built yet. R0 runs **alongside** the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)). One developer, with AI help. Decisions are listed at the end.
 
 ---
 
@@ -12,7 +12,7 @@
 - **What stays:** the React screens (`apps/desktop/src/ui`, about 8,000 lines). They run inside **Tauri 2**, which replaces Electron and also builds for Android and iOS. A little Kotlin and Swift stays for things only the phone can do, such as receiving shared files and saving to Photos.
 - **What goes away:** Electron (two copies today: the window and the hidden render host), the bundled Node.js, the Termux runtime on Android, and every `ffmpeg` or `espeak` subprocess.
 - **What users get:** an iPhone and iPad app (new), much smaller downloads, faster start-up, less memory use and hardware video encoding on every platform. A browser edition comes at the end.
-- **Time:** about **9 months for one full-time developer**, or **5–6 months for two**, because the media and compositor phases can run side by side. These are estimates; the spikes in R0 will firm them up.
+- **Time:** about **10–11 months** for one developer, including the browser edition and the overlap with Phase 5. These are estimates; the spikes in R0 will firm them up.
 - **How it stays safe:** the current TypeScript app keeps shipping until the Rust engine matches it. A **parity harness** replays the same edits against both engines and compares the results, phase by phase.
 
 ---
@@ -44,7 +44,7 @@ Each decision has a recommendation and a fallback. R0 tests the risky ones befor
 | D2 | Compositor (preview and export) | **Rust + `wgpu`**, shaders in WGSL | One renderer on Vulkan, Metal, DirectX 12, OpenGL ES and WebGPU. Preview and export stay the same code, as today | — |
 | D3 | Where the preview is drawn | **A native `wgpu` surface behind a transparent webview** on desktop and phones. The browser edition draws in the page | No copying of decoded frames into the webview. Also avoids WebKitGTK's weak WebGL and video support on Linux | The compositor compiled to WebAssembly, running in the webview with frames from the engine (what browser mode does today) |
 | D4 | Video decode and encode | **FFmpeg linked as libraries** (`ffmpeg-next` or `rsmpeg`) with hardware acceleration: VideoToolbox, MediaCodec, NVENC/QSV/AMF and VAAPI | iOS forbids subprocesses. Hardware encoding makes exports fast on phones | — |
-| D5 | FFmpeg licence | **LGPL build** with hardware encoders for the app stores. A **full GPL build** (x264/x265) for direct downloads | The App Store and LGPL require dynamic linking (iOS frameworks) and no GPL code | Hardware encoders only, everywhere |
+| D5 | Encoders and licence ✅ decided | **Hardware encoders everywhere**, one **LGPL** FFmpeg build (dynamic libraries; frameworks on iOS). Software fallback for machines without a hardware encoder: **OpenH264** (H.264, Cisco's binary downloaded on first use, like the AI models) and **SVT-AV1** (AV1, BSD licence). ProRes uses FFmpeg's own encoder | One build for every store and download; no GPL code; the device does the heavy work, so exports are fast and phones stay cool | — |
 | D6 | AI models | **`ort`** (ONNX Runtime) with CoreML, NNAPI/XNNPACK and DirectML acceleration; the same model files as today | Same results as the current ONNX path, but native, so much faster than WebAssembly | whisper.cpp (`whisper-rs`) for transcripts on phones |
 | D7 | Apple Vision | Called in-process through `objc2` framework bindings (or the existing Swift code built as a library) | iOS cannot run the current helper process | ONNX models (already used off macOS) |
 | D8 | Claude features | **HTTPS calls to the Messages API** (`reqwest`), with JSON-schema structured output (`output_config.format`, schemas from `schemars`) | There is no official Anthropic Rust SDK. Re-check when R4 starts and switch if one exists | — |
@@ -146,7 +146,8 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 |---|---|---|
 | R2.1 Probe and import | Streams, rotation, colour tags, HDR detection, variable frame rate | M |
 | R2.2 Decode | Hardware decode to GPU textures; CPU fallback; frame cache; editing proxies | L |
-| R2.3 Encode and mux | H.264, HEVC, ProRes (desktop), AV1 where hardware allows; MP4/MOV/WebM; all current export formats | L |
+| R2.3 Encode and mux | Hardware H.264 and HEVC (VideoToolbox, MediaCodec, Media Foundation, NVENC, QSV, AMF, VAAPI); OpenH264 and SVT-AV1 fallback (D5); ProRes; MP4/MOV/WebM; all current export formats. A quality preset per encoder so "High" means about the same everywhere | L |
+| R2.7 Encoder check | At start-up, try each hardware encoder once and remember what works; the export dialog shows only what this device can do, and says when it is using the slower fallback | M |
 | R2.4 Thumbnails and waveforms | Including HDR stills (fixes the FFmpeg-version colour problem for good) | M |
 | R2.5 Audio | Mixing, loudness, DSP, fbank, audio sync between angles | L |
 | R2.6 Stabilization | FFmpeg's vid.stab filter through the library API, or a Rust port of the motion step | M |
@@ -196,7 +197,7 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 |---|---|---|
 | R6.1 Desktop | The Tauri app on Windows, macOS and Linux; the Rust engine in-process; installers; signing; the Tauri updater | L |
 | R6.2 Android | Tauri Android; a Kotlin plugin for Share to JamCut, Open with, and Save to Movies/Music/Pictures (ports `SharedFiles.java`); the splash and error screen; APK per processor + AAB | L |
-| R6.3 iOS and iPadOS (new) | Import from Photos and Files; save to Photos; long exports that survive the app going to the background; TestFlight | L |
+| R6.3 iOS and iPadOS (new) | Import from Photos and Files; save to Photos; long exports that survive the app going to the background; TestFlight (needs the Apple Developer account from Phase 5.6). App Store or not is decided here, at the latest; the build stays App Store-ready either way | L |
 | R6.4 UI transport | `live.call` uses Tauri IPC instead of a localhost WebSocket (no open port on phones) | S |
 | R6.5 Remove the old stack | Electron, render host, Node.js runtime, Termux packages, `fetch-runtime.mjs`, `stage-app.mjs` | S |
 
@@ -224,17 +225,23 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 
 ## Timeline
 
-| Months | One developer | Two developers |
-|---|---|---|
-| 1 | R0 spikes, start R1 | R0 spikes, start R1 |
-| 2 | R1 timeline model | R1 timeline model |
-| 3 | R2 media | R2 media ‖ R3 compositor |
-| 4 | R2 media, start R3 | R2 ‖ R3, start R4 |
-| 5 | R3 compositor | R4 engine and AI ‖ R5 tools |
-| 6 | R3, R4 | R6 apps, R7 switch-over |
-| 7 | R4 engine and AI | (R8 browser edition, optional) |
-| 8 | R5 tools, R6 apps | |
-| 9 | R6 apps, R7 switch-over | |
+Started alongside Phase 5, with one developer:
+
+| Months | Work |
+|---|---|
+| 1 | Phase 5 release (weeks 1–2) ‖ R0 spikes |
+| 2 | R0 finishes, R1 timeline model |
+| 3 | R1 timeline model, start R2 |
+| 4 | R2 media |
+| 5 | R2 media, start R3 |
+| 6 | R3 compositor |
+| 7 | R3 compositor, R4 engine and AI |
+| 8 | R4 engine and AI, R5 tools |
+| 9 | R6 apps |
+| 10 | R7 switch-over, `v1.0.0` |
+| 11 | R8 browser edition |
+
+While Phase 5 is running, R0 work stays in `crates/` and never touches the app being released.
 
 Phase 6 features in [PLAN.md](PLAN.md) wait until R5, then are built in Rust. Anything urgent before then is done in TypeScript and recorded for the parity harness.
 
@@ -246,7 +253,10 @@ Phase 6 features in [PLAN.md](PLAN.md) wait until R5, then are built in Rust. An
 |---|---|---|
 | A native preview surface behind the webview is hard on some platform (mostly Android and iOS) | Preview is slow or looks wrong | R0.3 decides first; fallback D3 (WebAssembly compositor in the webview, fed from proxies) |
 | Text looks slightly different from Chromium's canvas | Titles shift by a pixel or wrap differently | Golden-frame tests in R3.4 and bundled fonts, so layout is the same on every platform |
-| FFmpeg licensing on the App Store | Rejection, or licence breach | D5: LGPL dynamic frameworks with hardware encoders in store builds; `cargo deny` in CI |
+| FFmpeg licensing on the App Store | Rejection, or licence breach | D5: one LGPL build, dynamic libraries, no GPL encoders; `cargo deny` and a check of FFmpeg's `--enable-gpl` flag in CI |
+| A machine has no working hardware encoder (some Linux PCs, virtual machines, old drivers) | Exports fail or are slow | R2.7 detects it; OpenH264 or SVT-AV1 takes over, more slowly. CI runners have no GPU, so CI tests the fallback path |
+| Hardware encoders differ in quality | The same setting looks different on two devices | R2.3 quality presets tuned per encoder and checked by measuring quality (VMAF) on the test clips |
+| Working alone, alongside a release | Phase 5 slips, or R0 stalls | Phase 5 comes first each week; R0 spikes are small and can pause without harm |
 | iOS stops background work | Long exports fail when the app is switched away | Background processing tasks, a progress notification, resume from the last finished segment |
 | ONNX Runtime binary size on phones | Download larger than planned | Minimal ORT builds with only the operators our models use, and ORT-format models |
 | `rmcp` or Tauri mobile still maturing | Missing features or bugs | Pin versions, keep thin wrappers, fall back to JSON-RPC by hand or a small platform plugin |
@@ -255,10 +265,14 @@ Phase 6 features in [PLAN.md](PLAN.md) wait until R5, then are built in Rust. An
 
 ---
 
-## What to decide before R0
+## Decisions (Dec 3, 2026)
 
-1. **Start date:** after `v0.1.0` (recommended), or alongside Phase 5.
-2. **Browser edition:** in scope (R8) or not.
-3. **App Store:** publish on iOS, or TestFlight and direct downloads only at first.
-4. **People:** one or two developers, which sets 9 months or 5–6.
-5. **Desktop software encoders:** keep the GPL x264/x265 build for direct downloads, or use hardware encoders only everywhere (simpler licensing).
+| Question | Answer |
+|---|---|
+| Start | **Alongside Phase 5.** R0 starts now; the release comes first each week |
+| Browser edition | **Yes**, as R8 |
+| iOS App Store | **Not decided.** Every iOS build stays App Store-ready (LGPL, no subprocesses, sandboxed files). Decide by R6.3 |
+| People | **One developer** (the project owner), with AI help |
+| Encoders | **Hardware encoders everywhere**, LGPL FFmpeg, OpenH264 and SVT-AV1 as the software fallback (D5) |
+
+Needed from the owner along the way: the Apple Developer account (also needed for Phase 5.6), an iPhone or iPad for R6.3, and the test devices in R7.2.

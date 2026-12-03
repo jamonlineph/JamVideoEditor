@@ -269,7 +269,7 @@ Everything through Phase 4 is built, but nothing has shipped to users yet. This 
 | Faster exports on Android | Long 4K exports run on the CPU | Use the device's hardware encoder (MediaCodec) for H.264/HEVC | L |
 | Translate the rest | Engine messages, toasts and a few counts are still English | Pass message ids from the engine, add plural rules to `t()`; add a third language users ask for | M |
 
-## Phase 7: Move to Rust, on every platform (after v0.1.0, about 9 months)
+## Phase 7: Move to Rust, on every platform (starts alongside Phase 5, about 10–11 months)
 
 The engine, compositor, media, AI and tool server move to Rust; the React screens stay and run in Tauri 2. This adds iOS and iPadOS, makes downloads much smaller, and removes Electron, Node.js and the Termux runtime. The full plan, with decisions, phases R0–R8, timeline and risks, is in [RUST-PLAN.md](RUST-PLAN.md).
 
