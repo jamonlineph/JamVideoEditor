@@ -97,6 +97,7 @@ The editor runs on macOS, Windows and Linux. You need Node.js 22+ and FFmpeg on 
 | Export encoders | VideoToolbox | libx264 / libx265 (software) | libx264 / libx265 (software) |
 | Remove silences | yes | yes | yes (from the audio when there is no transcript) |
 | Transcripts, captions, filler and retake removal, auto edit | whisper.cpp | whisper.cpp | whisper.cpp |
+| Speaker detection (who speaks when) | yes | yes | yes (29 MB model downloaded on first use) |
 | Text to speech | system voices | Windows voices | eSpeak NG (`sudo apt install espeak-ng`) |
 | Auto reframe, cutouts, tracking, subject effects | Apple Vision | not available | not available |
 
@@ -235,6 +236,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 - Word timing combines Whisper's DTW token alignment with the audio energy, so pauses are where the audio is actually silent.
 - `get_transcript` shows the words currently on the timeline with `[pause]` and `[cut]` markers and filler tags.
 - `edit` applies `remove_silences`, `remove_fillers`, `remove_retakes`, `cut {from,to}`, `move_to_start`, `auto_zoom`, `captions`, `title` and `brief` as one undo step, saving a revision first. Cuts land inside pauses with padding; generated captions carry the word ids and re-sync after cuts.
+- `diarizeSpeakers` works out who speaks when, on this computer: 1.5 s windows of speech are turned into voice fingerprints by the [WeSpeaker](https://github.com/wenet-e2e/wespeaker) CAM++ model (trained on VoxCeleb, CC BY 4.0; the ONNX export from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)), run with onnxruntime's WebAssembly build, and grouped by similarity. The model (29 MB) downloads into `<workspace>/models` on first use and is checked against its SHA-256; offline, put it there yourself (or point `JAMCUT_MODEL_DIR` at a folder that has it). Transcript words get a speaker, `get_transcript` shows `[Speaker 1]` lines, and generated captions break at speaker changes. `renameSpeaker` names them and `getSpeakers` lists their turns. Pass `numSpeakers` when you know the count: the automatic count can over-split a busy conversation. Overlapping speech goes to one speaker.
 - `auto_edit` applies the first pass that STYLE.md describes and returns the rules that need judgment (hook, B-roll, music) as notes. `generateCaptions` captions from the transcript.
 
 ### Vision, speech and autopilot

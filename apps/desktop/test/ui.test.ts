@@ -1,8 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tempWorkspace, testMedia } from "../../../packages/engine/test/media.js";
+import { speakerFixtures, tempWorkspace, testMedia } from "../../../packages/engine/test/media.js";
 import { AppHarness, clickButton, connectAgent, setSlider } from "./harness.js";
+
+// The speaker model and a two-person recording, cached in .test-media (null offline). The engine
+// the app starts inherits JAMCUT_MODEL_DIR, so it finds the model there instead of downloading.
+const speakers = await speakerFixtures();
+if (speakers) process.env.JAMCUT_MODEL_DIR = speakers.modelDir;
 
 /**
  * End-to-end tests of the desktop app: a hidden Electron window driven over the test IPC channel,
@@ -283,4 +288,22 @@ describe("desktop app", () => {
     await app.waitFor(`window.jamcut.live.state.project.elements[window.jamcut.live.state.project.tracks[0].elementIds[0]]?.type === "video"`);
     expect(await app.eval(`Object.keys(window.jamcut.live.state.project.sequences ?? {}).length`)).toBe(0);
   });
+
+  it.runIf(speakers)("finds two speakers from project settings and renames one", async () => {
+    await app.call("importToMediaPanel", { paths: [speakers!.twoSpeakers] });
+    const mediaId = await app.eval<string>(`Object.values(window.jamcut.live.state.project.media).find((m) => m.name.startsWith("two-speakers")).id`);
+    await agent.call("addMedia", { mediaId });
+    await app.call("setSelection", { elementIds: [] });
+    await app.waitFor(`!!document.querySelector(".inspector-empty")`);
+    expect(await app.eval(clickButton("Project settings", ".inspector-empty"))).toBe(true);
+    await app.waitFor(`document.querySelector(".inspector .pane")?.textContent.includes("Speakers")`);
+    await app.eval(`(() => { const s = document.querySelector('select[aria-label="Number of speakers"]'); s.value = "2"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    expect(await app.eval(clickButton("Find speakers", ".inspector"))).toBe(true);
+    await app.waitFor(`document.querySelectorAll(".speaker-row").length === 2`, 120_000);
+    await app.eval(`(() => { const i = document.querySelector('input[aria-label="Name of speaker 2"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, "Guest"); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); })()`);
+    await app.waitFor(`document.querySelector('input[aria-label="Name of speaker 2"]')?.value === "Guest"`);
+    expect((await agent.call<{ speakers: { name: string }[] }>("getSpeakers")).speakers.map((s) => s.name)).toEqual(["Speaker 1", "Guest"]);
+    await app.eval(`document.querySelector(".speaker-list").scrollIntoView()`);
+    await shot("speakers");
+  }, 150_000);
 });

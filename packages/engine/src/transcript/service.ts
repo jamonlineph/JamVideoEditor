@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { EditError, applyTranscriptOps, cleanTime, frameDuration, isFillerWord, mainTrack, removeMainRanges, type MediaTranscript, type OpResult, type TranscriptIndex, type TranscriptOp, type TranscriptWord } from "@jamcut/core";
+import { EditError, applyTranscriptOps, cleanTime, frameDuration, isFillerWord, labelWordSpeakers, mainTrack, removeMainRanges, type MediaTranscript, type OpResult, type TranscriptIndex, type TranscriptOp, type TranscriptWord } from "@jamcut/core";
 import { parseStyleGuide, type AutoEditPlan } from "./style.js";
 import { findRetakesWithAi } from "../ai/features.js";
 import { timelineWords } from "@jamcut/core";
@@ -261,7 +261,8 @@ export class TranscriptService {
       const env = rmsEnvelope(pcm, SAMPLE_RATE);
       const refined = alignWords(raw, env, levelStats(pcm, env).silenceThresholdDb);
       const firstId = host.store.allocateWordIds(refined.length);
-      const words: TranscriptWord[] = refined.map((w, i) => ({
+      const turns = host.store.loadSpeakerMaps()[mediaId]?.turns;
+      const unlabelled: TranscriptWord[] = refined.map((w, i) => ({
         id: firstId + i,
         text: w.text,
         startSourceSeconds: Math.round(w.start * 1000) / 1000,
@@ -269,6 +270,7 @@ export class TranscriptService {
         confidence: Math.round(w.confidence * 1000) / 1000,
         isFiller: isFillerWord(w.text),
       }));
+      const words = turns?.length ? labelWordSpeakers(unlabelled, turns) : unlabelled;
       const transcript: MediaTranscript = {
         mediaId,
         language: results.find((r) => r.language)?.language ?? language,

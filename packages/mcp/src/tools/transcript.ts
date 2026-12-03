@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EditError, formatTranscript, mainTrack, timelineWords, type TranscriptOp } from "@jamcut/core";
+import { EditError, formatTranscript, mainTrack, speakerName, timelineWords, type TranscriptOp } from "@jamcut/core";
 import type { JobInfo } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { expectedVersion, round } from "./common.js";
@@ -19,11 +19,11 @@ const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("brief"), text: z.string() }),
 ]);
 
-function jobView(job: JobInfo) {
+export function jobView(job: JobInfo) {
   return { jobId: job.id, kind: job.kind, status: job.status, progress: round(job.progress, 3), ...(job.message ? { message: job.message } : {}), ...(job.error ? { error: job.error } : {}), ...(job.result ? { result: job.result } : {}) };
 }
 
-function mediaTargets(ctx: ToolContext, a: { mediaIds?: string[]; elementId?: string }): string[] {
+export function mediaTargets(ctx: ToolContext, a: { mediaIds?: string[]; elementId?: string }): string[] {
   const project = ctx.host.project;
   if (a.mediaIds?.length) return a.mediaIds;
   if (a.elementId) {
@@ -82,8 +82,9 @@ export const transcriptTools = [
         ...(missing.length ? { untranscribedMediaIds: missing } : {}),
         ...(skipped.length ? { skippedElementIds: skipped, note: "Clips with speed curves are not mapped to words" } : {}),
       };
-      if (a.format === "json") return { ...meta, words: shown.map((w) => ({ id: w.id, text: w.text, start: round(w.start, 3), end: round(w.end, 3), elementId: w.elementId, ...(w.isFiller ? { filler: true } : {}), confidence: w.confidence })) };
-      return { ...meta, transcript: formatTranscript(shown) };
+      const names = ctx.host.speakers.names();
+      if (a.format === "json") return { ...meta, words: shown.map((w) => ({ id: w.id, text: w.text, start: round(w.start, 3), end: round(w.end, 3), elementId: w.elementId, ...(w.isFiller ? { filler: true } : {}), ...(w.speaker ? { speaker: w.speaker, speakerName: speakerName(names, w.speaker) } : {}), confidence: w.confidence })) };
+      return { ...meta, transcript: formatTranscript(shown, { speakerNames: names }) };
     },
   }),
   defineTool({

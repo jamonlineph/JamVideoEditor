@@ -208,7 +208,7 @@ function generatedCaptions(ctx: EditContext): CaptionElement[] {
   return Object.values(ctx.draft.elements).filter((e): e is CaptionElement => e.type === "caption" && !!e.sourceMediaId);
 }
 
-/** Group words into caption segments: at most `maxWords`, breaking at sentence ends and pauses. */
+/** Group words into caption segments: at most `maxWords`, breaking at sentence ends, pauses and speaker changes. */
 export function captionSegments(words: TimelineWord[], maxWords: number): { start: number; end: number; words: TimelineWord[] }[] {
   const out: { start: number; end: number; words: TimelineWord[] }[] = [];
   let cur: TimelineWord[] = [];
@@ -219,7 +219,7 @@ export function captionSegments(words: TimelineWord[], maxWords: number): { star
   words.forEach((w, i) => {
     cur.push(w);
     const next = words[i + 1];
-    if (!next || cur.length >= maxWords || endsSentence(w.text) || next.start - w.end > 0.5 || next.elementId !== w.elementId && next.start - w.end > 0.05) flush();
+    if (!next || cur.length >= maxWords || endsSentence(w.text) || next.start - w.end > 0.5 || next.elementId !== w.elementId && next.start - w.end > 0.05 || next.speaker !== w.speaker) flush();
   });
   flush();
   // Hold each caption until the next one starts when the gap is short.

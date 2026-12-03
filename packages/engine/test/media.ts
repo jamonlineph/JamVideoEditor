@@ -150,3 +150,26 @@ export function rgbAt(file: string, xFrac: number, yFrac: number): [number, numb
   const buf = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-frames:v", "1", "-vf", `crop=1:1:iw*${xFrac}:ih*${yFrac}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
   return [buf[0], buf[1], buf[2]];
 }
+
+/**
+ * The speaker-embedding model and a real two-person recording (16 s: one speaker, then the
+ * other), downloaded once into .test-media. Null when they cannot be fetched (offline).
+ */
+export async function speakerFixtures(): Promise<{ modelDir: string; twoSpeakers: string } | null> {
+  const { MODELS, ensureModel } = await import("../src/models.js");
+  const modelDir = path.join(MEDIA_DIR, "models");
+  const twoSpeakers = path.join(MEDIA_DIR, "two-speakers-en.wav");
+  try {
+    await ensureModel(modelDir, MODELS.speaker);
+    if (!fs.existsSync(twoSpeakers)) {
+      const res = await fetch("https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/1-two-speakers-en.wav");
+      if (!res.ok) return null;
+      const tmp = `${twoSpeakers}.${process.pid}`;
+      fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+      fs.renameSync(tmp, twoSpeakers);
+    }
+    return { modelDir, twoSpeakers };
+  } catch {
+    return null;
+  }
+}

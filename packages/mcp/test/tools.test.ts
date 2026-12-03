@@ -7,7 +7,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { EngineHost, visionHelperPath } from "@jamcut/engine";
 import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
-import { MEDIA_DIR, canSpeak, haveWhisper, rgbAt, speechClip, tempWorkspace, testMedia } from "../../engine/test/media.js";
+import { MEDIA_DIR, canSpeak, haveWhisper, rgbAt, speakerFixtures, speechClip, tempWorkspace, testMedia } from "../../engine/test/media.js";
 import { execFileSync } from "node:child_process";
 import { FakeAi } from "../../engine/test/fakeAi.js";
 
@@ -607,6 +607,30 @@ describe("MCP tool surface", () => {
     await call("undo");
     expect(JSON.stringify(await callError("exportSubtitles", {}))).toContain("no captions");
     expect(JSON.stringify(await callError("importSubtitles", { path: path.join(outDir, "missing.srt") }))).toContain("No subtitle file");
+  });
+
+  it("finds who speaks when and names the speakers", { timeout: 180_000 }, async () => {
+    const fx = await speakerFixtures();
+    await call("newProject", { name: "Interview" });
+    const photo = (await call("importToMediaPanel", { paths: [testMedia().photo] })).media[0].id;
+    // Media without sound fails inside the job, before any model is needed.
+    const bad = await call("diarizeSpeakers", { mediaIds: [photo], waitSeconds: 30 });
+    expect(bad.status).toBe("failed");
+    expect(bad.error.message).toContain("no audio");
+    expect(await call("getSpeakers")).toEqual({ speakers: [], media: [] });
+    expect(await call("renameSpeaker", { speaker: 1, name: "Host" })).toEqual({ speaker: 1, name: "Host" });
+    if (!fx) return; // offline: the model and the recording cannot be fetched
+    process.env.JAMCUT_MODEL_DIR = fx.modelDir;
+    const talk = (await call("importToMediaPanel", { paths: [fx.twoSpeakers] })).media[0].id;
+    await call("addMedia", { mediaId: talk });
+    const job = await call("diarizeSpeakers", { waitSeconds: 120 });
+    expect(job.status).toBe("done");
+    expect(job.result).toEqual([{ mediaId: talk, speakers: [1, 2], turns: expect.any(Number) }]);
+    const got = await call("getSpeakers", { mediaId: talk });
+    expect(got.speakers.map((x: Json) => x.name)).toEqual(["Host", "Speaker 2"]);
+    expect(got.turns[0]).toMatchObject({ speaker: 1, name: "Host" });
+    expect(got.turns[got.turns.length - 1].speaker).toBe(2);
+    expect((await call("renameSpeaker", { speaker: 1, name: "" })).name).toBe("Speaker 1");
   });
 
   it("syncs camera angles by sound and cuts between them", { timeout: 120_000 }, async () => {

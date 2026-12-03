@@ -30,6 +30,7 @@ import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { TextStylePanel } from "./TextStylePanel.js";
 import type { PreviewKind } from "./thumbs.js";
 import { cutToAngle } from "./multicam.js";
+import { SpeakersPanel } from "./SpeakersPanel.js";
 
 type Args = Record<string, unknown>;
 const run = (tool: string, args: Args) => void live.run(tool, args);
@@ -388,6 +389,7 @@ function ProjectPanel({ project }: { project: Project }) {
         <Title>Brief</Title>
         <textarea rows={5} style={{ width: "100%" }} placeholder="What this video is for (agents read this)" value={brief} onChange={(e) => setBrief(e.target.value)} onBlur={() => brief !== project.brief && run("setBrief", { brief })} />
         <TranscriptActions />
+        <SpeakersPanel />
       </div>
       </>}
     </div>
