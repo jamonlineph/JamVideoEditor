@@ -82,6 +82,10 @@ export interface TextLayer extends LayerCommon {
   /** 0..1 fraction of the text revealed (typewriter-style animations). */
   reveal: number;
   revealUnit: "char" | "word";
+  /** Gaussian blur radius in pixels (blur in / blur out animations). */
+  blurPx: number;
+  /** Extra transparent margin around the text raster so the blur is not clipped. Constant for the element. */
+  blurPadPx: number;
 }
 
 export interface CaptionLayer extends LayerCommon {
@@ -262,14 +266,19 @@ interface Anim {
   rotation: number;
   reveal: number;
   revealUnit: "char" | "word";
+  /** Blur radius as a fraction of the font size. */
+  blur: number;
 }
+
+/** Strongest blur of the blur in / out animations, as a fraction of the font size. */
+export const TEXT_BLUR_MAX = 0.5;
 
 const TAU = Math.PI * 2;
 const easeOut = (p: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 3);
 
 /** Evaluates in / out / loop text animations at an element-local time. */
 export function evaluateTextAnimation(el: TextElement, local: number): Anim {
-  const a: Anim = { opacity: 1, dx: 0, dy: 0, scale: 1, rotation: 0, reveal: 1, revealUnit: "char" };
+  const a: Anim = { opacity: 1, dx: 0, dy: 0, scale: 1, rotation: 0, reveal: 1, revealUnit: "char", blur: 0 };
   const enter = (id: string, lin: number) => {
     const p = easeOut(lin);
     switch (id) {
@@ -314,8 +323,14 @@ export function evaluateTextAnimation(el: TextElement, local: number): Anim {
         a.dy += (1 - p) * 0.08;
         a.opacity *= p;
         break;
+      case "blur_in":
+      case "blur_out":
+        // Sharpens from a soft blur while fading in; the fade lags a little so the blur reads.
+        a.blur = Math.max(a.blur, Math.pow(1 - Math.min(1, lin), 2) * TEXT_BLUR_MAX);
+        a.opacity *= Math.min(1, lin * 1.6);
+        break;
       default:
-        a.opacity *= p; // fade_in, fade_out, blur_in, blur_out
+        a.opacity *= p; // fade_in, fade_out
     }
   };
   const anim = el.animation;
@@ -383,6 +398,8 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize): 
         emphasis: el.emphasis,
         reveal: a.reveal,
         revealUnit: a.revealUnit,
+        blurPx: a.blur * el.style.fontSizeNorm * short * scale * a.scale,
+        blurPadPx: el.animation.in?.id === "blur_in" || el.animation.out?.id === "blur_out" ? Math.ceil(TEXT_BLUR_MAX * el.style.fontSizeNorm * short * scale * 2.5) : 0,
       };
     }
     case "caption": {

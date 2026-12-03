@@ -108,6 +108,23 @@ describe("scene evaluation", () => {
     expect((at(1.75).layers[1] as TextLayer).reveal).toBeCloseTo(0.5);
   });
 
+  it("blurs text in blur in / blur out animations and pads its raster for the whole clip", () => {
+    const { s } = setup();
+    const text = s.transact("t", "t", (ctx) => {
+      const el = addText(ctx, { text: "Soft", start: 0, duration: 3 });
+      setTextAnimation(ctx, el.id, { in: { id: "blur_in", durationSeconds: 1 }, out: { id: "blur_out", durationSeconds: 1 } });
+      return el.id;
+    }).result;
+    const layer = (t: number) => evaluateScene(s.state, t, SIZE).layers.find((l) => l.kind === "text" && l.elementId === text) as TextLayer;
+    expect(layer(0).blurPx).toBeGreaterThan(5);
+    expect(layer(0.5).blurPx).toBeLessThan(layer(0.1).blurPx);
+    expect(layer(1.5).blurPx).toBe(0);
+    expect(layer(2.9).blurPx).toBeGreaterThan(0);
+    // Same padding at every time, so the text raster is drawn once and reused.
+    expect(layer(0.2).blurPadPx).toBe(layer(1.5).blurPadPx);
+    expect(layer(1.5).blurPadPx).toBeGreaterThanOrEqual(layer(0).blurPx * 2);
+  });
+
   it("emits a transition with both clips reaching into their handles", () => {
     const { s, a, b } = setup();
     s.transact("handles", "t", (ctx) => {

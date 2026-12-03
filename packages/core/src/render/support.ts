@@ -6,5 +6,5 @@ export const RENDER_SUPPORT = {
   transitionFallback: "Unknown transition types render as a dissolve.",
   luts: "Custom .cube LUTs render. Built-in camera LUTs are generated from the vendors' log curves and gamut matrices (Apple Log 2 and D-Log M use the Apple Log and D-Log curves).",
   hdr: "HLG/PQ sources are not tone-mapped yet.",
-  notYet: ["text blur animations (rendered as fades)", "custom imported fonts"],
+  notYet: ["custom imported fonts"],
 } as const;

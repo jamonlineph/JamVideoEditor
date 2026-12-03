@@ -35,7 +35,7 @@ function roundedRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: nu
 }
 
 /** Lay out styled segments with word wrapping and draw them with stroke, shadow and backgrounds. */
-function drawSegments(segments: Segment[], style: TextStyle, fontPx: number, maxWidthPx: number): Raster {
+function drawSegments(segments: Segment[], style: TextStyle, fontPx: number, maxWidthPx: number, extraMargin = 0): Raster {
   const measure = new OffscreenCanvas(4, 4).getContext("2d")!;
   const spacing = style.letterSpacing * fontPx;
   for (const seg of segments) {
@@ -77,7 +77,7 @@ function drawSegments(segments: Segment[], style: TextStyle, fontPx: number, max
   const bgPad = hasBoxes ? fontPx * style.backgroundPadding : 0;
   const strokePx = strokeColor ? style.strokeWidth * fontPx : 0;
   const shadowPx = shadowColor ? (style.shadowBlur * 2 + Math.max(Math.abs(style.shadowOffsetX), Math.abs(style.shadowOffsetY))) * fontPx : 0;
-  const margin = Math.ceil(bgPad + strokePx + shadowPx + fontPx * 0.2 + 2);
+  const margin = Math.ceil(bgPad + strokePx + shadowPx + fontPx * 0.2 + 2 + extraMargin);
   const blockWidth = Math.max(1, ...lines.map((l) => l.width));
   const width = Math.ceil(blockWidth + margin * 2);
   const height = Math.ceil(lines.length * lineHeight + margin * 2);
@@ -202,7 +202,7 @@ export function rasterText(layer: TextLayer): Raster {
     }
     cur.text += ch;
   });
-  return drawSegments(segments, style, layer.fontPx, layer.maxWidthPx);
+  return drawSegments(segments, style, layer.fontPx, layer.maxWidthPx, layer.blurPadPx);
 }
 
 /** Which words of a caption are on screen, and which one is being spoken. */
@@ -289,7 +289,7 @@ export function rasterSticker(layer: StickerLayer): Raster {
 export function rasterKey(layer: TextLayer | CaptionLayer | ShapeLayer | StickerLayer): string {
   switch (layer.kind) {
     case "text":
-      return JSON.stringify(["t", layer.text, layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.emphasis, layer.reveal < 1 ? layer.reveal.toFixed(4) : 1, layer.revealUnit]);
+      return JSON.stringify(["t", layer.text, layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.emphasis, layer.reveal < 1 ? layer.reveal.toFixed(4) : 1, layer.revealUnit, layer.blurPadPx]);
     case "caption": {
       const w = captionWindow(layer);
       return JSON.stringify(["c", layer.elementId, layer.words.map((x) => [x.text, x.highlighted]), layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.mode, layer.highlightColor, w]);

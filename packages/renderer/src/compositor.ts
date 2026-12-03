@@ -614,6 +614,14 @@ export class Compositor {
       height = src.height;
     }
     let { tex, owned } = this.process(src, layer.color, layer.effects, res, time);
+    if (layer.kind === "text" && layer.blurPx >= 0.5) {
+      const blurred = this.blurTexture(tex, layer.blurPx);
+      if (blurred) {
+        if (owned) this.release(owned);
+        owned = blurred;
+        tex = blurred;
+      }
+    }
     if (layer.kind === "media" && layer.subjectEffects.length) {
       for (const fx of layer.subjectEffects) {
         const mask = res.mask?.(layer, fx.instanceId) ?? null;

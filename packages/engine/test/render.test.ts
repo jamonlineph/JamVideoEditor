@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { EFFECTS_CATALOG, TRANSITIONS_CATALOG, addMediaToTimeline, addShape, addText, addTransition, applyEffect, applyLut, setColorGrade, setOpacity, setReversed, setSpeed, setTextStyle, setTransform, trimElement, type VideoElement } from "@jamcut/core";
+import { EFFECTS_CATALOG, TRANSITIONS_CATALOG, addMediaToTimeline, addShape, addText, addTransition, applyEffect, applyLut, setColorGrade, setOpacity, setReversed, setSpeed, setTextAnimation, setTextStyle, setTransform, trimElement, type VideoElement } from "@jamcut/core";
 import { EngineHost, fpsExpression, type RenderOutput } from "../src/index.js";
 import { counterLeftLevel, frameTime, level, readCounter, rgbAt, tempWorkspace, testMedia } from "./media.js";
 
@@ -218,6 +218,26 @@ describe("frame server", () => {
     host.mutate("change font", "t", (c) => setTextStyle(c, elementId, { fontFamily: "Helvetica Neue" }));
     const changed = fs.readFileSync((await capture(2.2)).path);
     expect(first.equals(changed)).toBe(false);
+  });
+
+  it("blurs text during blur in and blur out, not just fades it", async () => {
+    host.mutate("black", "t", (c) => addShape(c, { shape: "rectangle", start: 0, duration: 2, widthNorm: 1, heightNorm: 1, fillColor: "#000000" }));
+    host.mutate("title", "t", (c) => {
+      const el = addText(c, { text: "HI", start: 0, duration: 2, style: { fontSizeNorm: 0.4, fontWeight: 900, color: "#FFFFFF" } });
+      setTextAnimation(c, el.id, { in: { id: "blur_in", durationSeconds: 1 }, out: { id: "blur_out", durationSeconds: 0.5 } });
+    });
+    // Lit pixels along the middle row: a blur spreads light past the glyph edges, a fade can't.
+    const lit = async (t: number) => {
+      const buf = execFileSync("ffmpeg", ["-v", "error", "-i", (await capture(t)).path, "-vf", "crop=iw:1:0:ih/2,format=gray", "-f", "rawvideo", "-"]);
+      return { count: [...buf].filter((v) => v > 6).length, peak: Math.max(...buf) };
+    };
+    const sharp = await lit(1.2);
+    const blurIn = await lit(0.25);
+    const blurOut = await lit(1.85);
+    expect(sharp.peak).toBeGreaterThan(240);
+    expect(blurIn.count).toBeGreaterThan(sharp.count + 12);
+    expect(blurIn.peak).toBeLessThan(sharp.peak);
+    expect(blurOut.count).toBeGreaterThan(sharp.count + 8);
   });
 
   it("renders text over video and a labelled frame sheet", async () => {
