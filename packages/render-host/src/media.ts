@@ -87,10 +87,11 @@ export class VideoReader {
       if (proxy) args.push("-seek_timestamp", "1");
       args.push("-ss", seconds.toFixed(6), "-noaccurate_seek");
     }
-    // HDR keeps its PQ/HLG code values at 16 bits; Compositor.uploadHdr turns them into SDR.
-    const matrix = this.hdr ? "bt2020" : this.info.inColorMatrix;
+    // HDR stays YCbCr at 16 bits (ayuv64le: FFmpeg only resizes, no color matrix, which FFmpeg
+    // versions apply differently); Compositor.uploadHdr converts BT.2020 to RGB and to SDR.
+    const matrix = this.hdr ? undefined : this.info.inColorMatrix;
     const scale = `scale=${this.width}:${this.height}:flags=bilinear${matrix ? `:in_color_matrix=${matrix}` : ""}`;
-    args.push("-i", this.info.path, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf", `${scale},showinfo=checksum=0`, "-fps_mode", "passthrough", "-pix_fmt", this.hdr ? "rgba64le" : "rgba", "-threads", "1", "-f", "rawvideo", "-");
+    args.push("-i", this.info.path, "-map", "0:V:0", "-an", "-sn", "-dn", "-vf", `${scale},showinfo=checksum=0`, "-fps_mode", "passthrough", "-pix_fmt", this.hdr ? "ayuv64le" : "rgba", "-threads", "1", "-f", "rawvideo", "-");
     const proc = spawn(this.ctx.ffmpeg, args, { stdio: ["ignore", "pipe", "pipe"] });
     this.proc = proc;
     this.chunks = [];

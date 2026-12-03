@@ -91,7 +91,7 @@ describe.runIf(canTranscribe && canSpeak)("retake detection in edits", () => {
     // The first take runs from the first "second" to the word before the next one (its last word
     // is "silences" or "silence", depending on the model and the processor it ran on).
     const seconds = words.map((x, i) => (normalizeWord(x.text) === "second" ? i : -1)).filter((i) => i >= 0);
-    expect(seconds).toHaveLength(2);
+    expect(seconds, `transcript: ${words.map((x) => x.text).join(" ")}`).toHaveLength(2);
     const ai = new FakeAi(() => ({ retakes: [{ fromId: words[seconds[0]].id, toId: words[seconds[1] - 1].id, reason: "repeated" }] }));
     Object.defineProperty(host, "ai", { value: ai });
     const r2 = await host.transcripts.edit([{ op: "remove_retakes" }], "t");

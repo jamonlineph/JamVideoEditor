@@ -239,7 +239,7 @@ export class Compositor {
   }
 
   /**
-   * Upload a 16-bit HDR frame (RGBA, row 0 = top, PQ or HLG with BT.2020 primaries) and tone-map
+   * Upload a 16-bit HDR frame (ayuv64le: A, Y, Cb, Cr; row 0 = top; limited range BT.2020, PQ or HLG) and tone-map
    * it to SDR BT.709 on the GPU. The result is an ordinary 8-bit texture, reusing `existing`.
    */
   uploadHdr(existing: TextureInfo | null, data: Uint16Array, width: number, height: number, transfer: "pq" | "hlg", peakNits = 1000): TextureInfo {

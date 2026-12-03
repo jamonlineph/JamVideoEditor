@@ -377,7 +377,8 @@ export function voicedRuns(pcm: Float32Array, from: number, to: number, minGap =
 
 /**
  * Lay out a segment's words in time. Whisper gives times per segment only, so each word gets a
- * share of the segment's voiced time by its length; pauses in the audio fall between words.
+ * share of the segment's voiced time by its length, and each pause in the audio is placed at the
+ * word edge nearest to it.
  */
 function segmentWords(vocab: Vocab, seg: Segment, offset: number, pcm?: Float32Array): RawWord[] {
   const groups: { ids: number[]; probs: number[] }[] = [];
@@ -406,13 +407,21 @@ function segmentWords(vocab: Vocab, seg: Segment, offset: number, pcm?: Float32A
     }
     return runs[runs.length - 1][1];
   };
-  let x = 0;
-  return words.map((w) => {
-    const d = (voiced * weight(w)) / total;
-    const word = { text: w.text, start: offset + at(x, "start"), end: offset + at(x + d, "end"), confidence: w.p };
-    x += d;
-    return word;
-  });
+  // Word edges along the voiced time, by length; then the edge nearest each pause moves onto it,
+  // so the pause falls between two words instead of inside one.
+  const edges = [0];
+  for (const w of words) edges.push(edges[edges.length - 1] + (voiced * weight(w)) / total);
+  let gapAt = 0;
+  let lastEdge = 0;
+  for (let k = 0; k < runs.length - 1; k++) {
+    gapAt += runs[k][1] - runs[k][0];
+    let best = -1;
+    for (let j = lastEdge + 1; j < edges.length - 1; j++) if (best < 0 || Math.abs(edges[j] - gapAt) < Math.abs(edges[best] - gapAt)) best = j;
+    if (best < 0) break;
+    edges[best] = gapAt;
+    lastEdge = best;
+  }
+  return words.map((w, i) => ({ text: w.text, start: offset + at(edges[i], "start"), end: offset + at(edges[i + 1], "end"), confidence: w.p }));
 }
 
 /**
