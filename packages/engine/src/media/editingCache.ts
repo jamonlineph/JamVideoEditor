@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { EditError, type EditingProxy, type MediaAsset, type Project } from "@openedits/core";
+import { EditError, type EditingProxy, type MediaAsset, type Project } from "@jamcut/core";
 import { runFfmpeg } from "../ffmpeg.js";
 import type { EngineHost } from "../host.js";
 

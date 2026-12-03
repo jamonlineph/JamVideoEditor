@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
-import { EditError } from "@openedits/core";
+import { EditError } from "@jamcut/core";
 
 function alive(pid: number): boolean {
   try {
@@ -38,7 +38,7 @@ export function acquireLock(file: string, token: string): () => void {
       }
       if (holder?.token === token) return () => fs.rmSync(file, { force: true });
       if (holder && alive(holder.pid)) {
-        throw new EditError("PROJECT_LOCKED", `Project is open in another OpenEdits engine (pid ${holder.pid})`, { pid: holder.pid });
+        throw new EditError("PROJECT_LOCKED", `Project is open in another JamCut engine (pid ${holder.pid})`, { pid: holder.pid });
       }
       fs.rmSync(file, { force: true });
     }

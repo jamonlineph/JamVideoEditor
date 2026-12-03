@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { ipcRenderer } from "electron";
-import { evaluateScene, sceneMediaLayers, type RenderContext } from "@openedits/core";
-import { Compositor, loadSceneFonts } from "@openedits/renderer";
+import { evaluateScene, sceneMediaLayers, type RenderContext } from "@jamcut/core";
+import { Compositor, loadSceneFonts } from "@jamcut/renderer";
 import { MediaManager } from "./media.js";
 
 const canvas = document.createElement("canvas");
@@ -19,8 +19,8 @@ const media = new MediaManager(compositor);
 
 async function renderScene(ctx: RenderContext, time: number, width: number, height: number): Promise<string[]> {
   const scene = evaluateScene(ctx.project, time, { width, height }, { hideCaptions: ctx.hideCaptions });
-  const [warnings] = await Promise.all([media.prepare(sceneMediaLayers(scene)), loadSceneFonts(scene)]);
-  return [...warnings, ...compositor.render(scene, media)];
+  const [warnings, fontWarnings] = await Promise.all([media.prepare(sceneMediaLayers(scene)), loadSceneFonts(scene)]);
+  return [...warnings, ...fontWarnings, ...compositor.render(scene, media)];
 }
 
 async function saveCanvas(target: HTMLCanvasElement, file: string, format: "jpeg" | "png", quality: number) {

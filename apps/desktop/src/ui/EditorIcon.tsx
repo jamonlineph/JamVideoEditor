@@ -39,6 +39,15 @@ const paths = {
   sound: "M4 10h3l4-4v12l-4-4H4z M15 9a5 5 0 0 1 0 6 M18 6a9 9 0 0 1 0 12",
   muted: "M4 10h3l4-4v12l-4-4H4z M15 10l5 5 M20 10l-5 5",
   storage: "M5 5h14l2 9v5H3v-5z M3 14h18 M7 17h.01 M11 17h.01",
+  replace: "M4 8h12 M13 5l3 3-3 3 M20 16H8 M11 13l-3 3 3 3",
+  transform: "M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5 M9 9h6v6H9z",
+  speed: "M12 14l4-5 M4 18a8 8 0 1 1 16 0",
+  color: "M12 3a9 9 0 1 0 0 18c1.2 0 1.8-1 1.3-2-.6-1.1.2-2 1.3-2H18a3 3 0 0 0 3-3c0-6-4-11-9-11Z M7.5 11h.01 M10 7.5h.01 M15 7.5h.01",
+  animate: "M12 4l5 8-5 8-5-8z M3 12h2 M19 12h2",
+  keyboard: "M3 7h18v11H3z M7 11h.01 M11 11h.01 M15 11h.01 M8 15h8",
+  freeze: "M12 3v18 M4.5 7.5l15 9 M19.5 7.5l-15 9",
+  marker: "M6 21V4h11l-2 4 2 4H6",
+  eyedropper: "M14.5 4.5l5 5 M17 3l4 4-3 3-4-4z M15 8l-9 9-2 4 4-2 9-9",
 } satisfies Record<string, string>;
 
 export type EditorIconName = keyof typeof paths;

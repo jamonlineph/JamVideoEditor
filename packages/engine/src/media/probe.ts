@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { EditError, type MediaAsset } from "@openedits/core";
+import { EditError, type MediaAsset } from "@jamcut/core";
 
 const execFileAsync = promisify(execFile);
 
@@ -67,7 +67,7 @@ function parseRate(r?: string): number | undefined {
 export type Prober = (file: string) => Promise<ProbeResult>;
 
 /** Probe a media file with ffprobe. */
-export function createFfprobe(ffprobePath = process.env.OPENEDITS_FFPROBE ?? "ffprobe"): Prober {
+export function createFfprobe(ffprobePath = process.env.JAMCUT_FFPROBE ?? "ffprobe"): Prober {
   return async (file) => {
     if (!fs.existsSync(file)) throw new EditError("FILE_NOT_FOUND", `File not found: ${file}`, { path: file });
     const stat = fs.statSync(file);

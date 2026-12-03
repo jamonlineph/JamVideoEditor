@@ -168,10 +168,10 @@ describe("catalog and migrations", () => {
   it("has the required catalog sizes", () => {
     expect(TEXT_PRESETS.length).toBe(34);
     expect(CAPTION_STYLES.length).toBe(39);
-    expect(TOOL_PANELS.length).toBe(42);
+    expect(TOOL_PANELS.length).toBe(43);
     expect(new Set(TEXT_PRESETS.map((p) => p.id)).size).toBe(34);
     expect(new Set(CAPTION_STYLES.map((p) => p.id)).size).toBe(39);
-    expect(new Set(TOOL_PANELS.map((p) => p.id)).size).toBe(42);
+    expect(new Set(TOOL_PANELS.map((p) => p.id)).size).toBe(43);
     const kinds = listCatalogKinds();
     expect(kinds.find((k) => k.kind === "luts")!.count).toBe(17);
     expect(listCatalog("captionStyles", { query: "highlight box" }).total).toBe(3);
@@ -179,13 +179,23 @@ describe("catalog and migrations", () => {
 
   it("migrates v0 documents and rejects future versions", () => {
     const s = makeSession();
-    const { schemaVersion, brief, teleprompter, ...v0 } = s.state;
+    const { schemaVersion, brief, teleprompter, markers, ...v0 } = s.state;
     void schemaVersion;
     void brief;
     void teleprompter;
+    void markers;
     const migrated = migrateProject(JSON.parse(JSON.stringify(v0)));
-    expect(migrated.schemaVersion).toBe(1);
+    expect(migrated.schemaVersion).toBe(3);
+    expect(migrated.exportSettings.format).toBe("video");
     expect(migrated.brief).toBe("");
+    expect(migrated.markers).toEqual([]);
+    const v1 = migrateProject({ ...JSON.parse(JSON.stringify(v0)), schemaVersion: 1, brief: "", teleprompter: s.state.teleprompter });
+    expect(v1.markers).toEqual([]);
+    const { format, audioFormat, ...oldExport } = s.state.exportSettings;
+    void format;
+    void audioFormat;
+    const v2 = migrateProject({ ...JSON.parse(JSON.stringify(s.state)), schemaVersion: 2, exportSettings: oldExport });
+    expect(v2.exportSettings).toEqual(s.state.exportSettings);
     expect(() => migrateProject({ ...s.state, schemaVersion: 99 })).toThrow(/newer/);
     expect(migrateProject(JSON.parse(JSON.stringify(s.state)))).toEqual(s.state);
   });

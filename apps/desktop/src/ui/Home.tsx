@@ -3,7 +3,7 @@ import path from "node:path";
 import { ipcRenderer } from "electron";
 import { EditorIcon } from "./EditorIcon.js";
 import { additiveClick, fileUrl, live, useLive, WEB, WORKSPACE } from "./live.js";
-import { SHORTCUT_MAPS, type ShortcutMapId } from "./shortcuts.js";
+import { ACTION_GROUPS, keyLabel, SHORTCUT_MAPS, type ShortcutMapId } from "./shortcuts.js";
 
 interface ProjectRow {
   id: string;
@@ -50,6 +50,10 @@ const aspects = [
   { id: "16:9", label: "Widescreen" },
   { id: "1:1", label: "Square" },
   { id: "4:5", label: "Portrait" },
+  { id: "4:3", label: "Classic" },
+  { id: "3:4", label: "Tall" },
+  { id: "21:9", label: "Cinema" },
+  { id: "2:3", label: "Pin" },
 ] as const;
 
 type Section = (typeof sections)[number]["id"];
@@ -57,9 +61,23 @@ type Filter = (typeof filters)[number]["id"];
 type Aspect = (typeof aspects)[number]["id"];
 type CreationMode = "empty" | "files";
 
-const actionName = (action: string) => action.replace(/([A-Z])/g, " $1").toLowerCase().replace(/^./, (c) => c.toUpperCase());
-const keyName = (key: string) =>
-  key.replace(/Meta\+/g, navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+").replace(/Arrow(Left|Right|Up|Down)/, (_match, direction: string) => ({ Left: "←", Right: "→", Up: "↑", Down: "↓" })[direction] ?? direction);
+interface WorkspaceSummary {
+  bytes: { projects: number; exports: number; cache: number };
+  freeBytes: number | null;
+  recentExports: { name: string; path: string; sizeBytes: number; modifiedAt: number }[];
+}
+
+function bytes(n: number) {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
 
 function editedLabel(time: number) {
   const date = new Date(time);
@@ -73,8 +91,8 @@ function duration(seconds: number) {
 export function Logo({ size = 26 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="1" y="1" width="22" height="22" rx="6" fill="#a3e7d5" />
-      <path d="M8 5.5v13l10.5-6.5z" fill="#102923" />
+      <rect x="1" y="1" width="22" height="22" rx="6" fill="#bc243c" />
+      <path d="M8 5.5v13l10.5-6.5z" fill="#ffffff" />
     </svg>
   );
 }
@@ -98,6 +116,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
   const [createMode, setCreateMode] = useState<CreationMode | null>(null);
   const [opening, setOpening] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [workspace, setWorkspace] = useState<WorkspaceSummary>();
 
   useEffect(() => {
     if (!connected) return;
@@ -122,6 +141,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
           setJobs(result.jobs);
           setWaiting(result.waiting);
         }),
+        live.call<WorkspaceSummary>("workspaceSummary", { recentExports: 4 }).then((result) => { if (!stopped) setWorkspace(result); }),
         live.call<{ shortcutMap: ShortcutMapId }>("getSettings").then((result) => { if (!stopped) setShortcutMap(result.shortcutMap); }),
       ];
       await Promise.allSettled(tasks);
@@ -165,7 +185,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
   return (
     <div className="home-shell">
       <header className="titlebar home-titlebar">
-        <span className="brand"><Logo />OpenEdits Studio</span>
+        <span className="brand"><Logo />JamCut Studio</span>
         <div className="spacer" />
         <span className="connection-status" role="status">
           <i className={`status-dot ${connected ? "" : "off"}`} />
@@ -181,6 +201,33 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
               {item.id === "inbox" && !!inbox?.length && <span className="nav-count">{inbox.length}</span>}
             </button>
           ))}
+          {workspace && <div className="home-nav-footer">
+            {workspace.recentExports.length > 0 && <section aria-labelledby="recent-exports">
+              <h2 id="recent-exports">Recent exports</h2>
+              <ul>
+                {workspace.recentExports.map((file) => (
+                  <li key={file.path}>
+                    <button className="ghost" title={`${file.name}\n${WEB ? "Download" : "Show in folder"}`} onClick={() => void import("electron").then(({ ipcRenderer }) => ipcRenderer.invoke("reveal", file.path)).catch((error: Error) => live.toast("error", error.message))}>
+                      <EditorIcon name={/\.(mp3|wav|m4a)$/i.test(file.name) ? "audio" : /\.(srt|vtt|txt)$/i.test(file.name) ? "captions" : "export"} />
+                      <span>{file.name}</span>
+                      <small>{bytes(file.sizeBytes)}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>}
+            <section className="home-storage" aria-label="Storage">
+              <div className="storage-bar" aria-hidden="true">
+                {(["projects", "exports", "cache"] as const).map((k) => <i key={k} className={k} style={{ flexGrow: workspace.bytes[k] }} />)}
+              </div>
+              <dl>
+                <div><dt><i className="projects" />Projects</dt><dd>{bytes(workspace.bytes.projects)}</dd></div>
+                <div><dt><i className="exports" />Exports</dt><dd>{bytes(workspace.bytes.exports)}</dd></div>
+                <div><dt><i className="cache" />Cache</dt><dd>{bytes(workspace.bytes.cache)}</dd></div>
+                {workspace.freeBytes !== null && <div><dt>Free on disk</dt><dd>{bytes(workspace.freeBytes)}</dd></div>}
+              </dl>
+            </section>
+          </div>}
         </nav>
         <main className="home-content" key={section}>
           {section === "projects" && <>
@@ -260,7 +307,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
                 <span>Couldn’t load the inbox.</span><button disabled={!connected} onClick={refresh}>Retry</button>
               </div>}
               {!inbox && !inboxError && <p className="muted" role="status">{connected ? "Loading inbox…" : "Waiting for the engine…"}</p>}
-              {inbox?.length === 0 && <p className="muted">{WEB ? "Files shared to OpenEdits Studio from other apps appear here." : <>Drop media into <code>{path.join(WORKSPACE, "inbox")}</code>.</>}</p>}
+              {inbox?.length === 0 && <p className="muted">{WEB ? "Files shared to JamCut Studio from other apps appear here." : <>Drop media into <code>{path.join(WORKSPACE, "inbox")}</code>.</>}</p>}
               {inbox?.map((file) => (
                 <div className="list-row" key={file.path}>
                   <EditorIcon name={file.kind === "audio" ? "audio" : "media"} />
@@ -305,8 +352,8 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
                 </select>
               </div>
               <div className="shortcuts">
-                {Object.entries(SHORTCUT_MAPS[shortcutMap].keys).map(([action, key]) => (
-                  <div className="shortcut" key={action}><span>{actionName(action)}</span><kbd>{keyName(String(key))}</kbd></div>
+                {ACTION_GROUPS.flatMap((group) => group.actions).map(([action, label]) => (
+                  <div className="shortcut" key={action}><span>{label}</span><kbd>{keyLabel(SHORTCUT_MAPS[shortcutMap].keys[action])}</kbd></div>
                 ))}
               </div>
             </section>

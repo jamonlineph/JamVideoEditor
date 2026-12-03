@@ -10,7 +10,7 @@ import {
   sourceTimeAt,
   timelineTimeOfSource,
   type MediaAsset,
-} from "@openedits/core";
+} from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import { decodePcm, expandHome, runFfmpeg, writeWav } from "../ffmpeg.js";
 import { detectHums } from "./dsp.js";

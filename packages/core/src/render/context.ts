@@ -1,5 +1,7 @@
 import type { MediaAsset, Project } from "../schema.js";
 import { isBuiltinLut } from "./luts.js";
+import { resolveCaptionStyle } from "./scene.js";
+import { exactFps, fpsRational } from "../units.js";
 
 /** What a compositor host needs to read each media file the project draws. */
 export interface MediaRenderInfo {
@@ -27,26 +29,46 @@ export interface RenderContext {
   ffmpeg: string;
   hideCaptions?: boolean;
   hwaccel?: boolean;
+  /** Font files imported into the workspace that this project uses. */
+  fonts?: UserFont[];
+}
+
+/** A font file imported into the workspace (its `fonts` folder). */
+export interface UserFont {
+  family: string;
+  /** Absolute path of a .ttf, .otf, .woff or .woff2 file. */
+  file: string;
+  /** CSS font-weight descriptor: "700", or a range such as "100 900" for variable fonts. */
+  weight: string;
+  italic: boolean;
+}
+
+/** Font families a project's text and captions use. */
+export function projectFontFamilies(project: Project): Set<string> {
+  const families = new Set<string>();
+  for (const el of Object.values(project.elements)) {
+    if (el.type === "text") families.add(el.style.fontFamily);
+    if (el.type === "caption") families.add(resolveCaptionStyle(el).style.fontFamily);
+  }
+  return families;
 }
 
 /** Common broadcast rates as exact rationals so long clips do not drift. */
 export function fpsExpression(fps: number | undefined): { expr: string; value: number } {
   if (!fps || !Number.isFinite(fps)) return { expr: "30", value: 30 };
-  for (const base of [24, 30, 48, 60, 120]) {
-    if (Math.abs(fps - (base * 1000) / 1001) < 0.02) return { expr: `${base * 1000}/1001`, value: (base * 1000) / 1001 };
-  }
-  const rounded = Math.round(fps * 1000) / 1000;
-  return { expr: String(rounded), value: rounded };
+  const value = exactFps(fps);
+  return { expr: fpsRational(fps), value: value === fps ? Math.round(fps * 1000) / 1000 : value };
 }
 
 /** Media, LUTs and warnings for drawing a project (shared by the export host and the desktop preview). */
-export function renderContextFor(project: Project, opts: { ffmpeg: string; hideCaptions?: boolean; hwaccel?: boolean; editingProxies?: Record<string, EditingProxy> }): { ctx: RenderContext; warnings: string[] } {
+export function renderContextFor(project: Project, opts: { ffmpeg: string; hideCaptions?: boolean; hwaccel?: boolean; editingProxies?: Record<string, EditingProxy>; fonts?: UserFont[] }): { ctx: RenderContext; warnings: string[] } {
   const media: Record<string, MediaRenderInfo> = {};
   const warnings: string[] = [];
   const used = new Set<string>();
   const luts: Record<string, string> = {};
   for (const el of Object.values(project.elements)) {
     if (el.type === "video" || el.type === "image") used.add(el.mediaId);
+    if (el.type === "video" && el.stabilization) used.add(el.stabilization.mediaId);
     if (el.type === "sticker" && el.cutoutMaskId) used.add(el.cutoutMaskId);
     if ("effects" in el) for (const fx of el.effects) if (fx.subjectMaskId) used.add(fx.subjectMaskId);
     if ("color" in el && el.color.lut) {
@@ -72,8 +94,10 @@ export function renderContextFor(project: Project, opts: { ffmpeg: string; hideC
     };
     if (m.colorTransfer === "arib-std-b67" || m.colorTransfer === "smpte2084") warnings.push(`${m.name} is HDR (${m.colorTransfer === "smpte2084" ? "PQ" : "HLG"}); it is rendered without tone mapping, so colors may look flat`);
   }
+  const families = projectFontFamilies(project);
+  const fonts = (opts.fonts ?? []).filter((f) => families.has(f.family));
   return {
-    ctx: { project, media, luts, ffmpeg: opts.ffmpeg, ...(opts.hideCaptions ? { hideCaptions: true } : {}), ...(opts.hwaccel === false ? { hwaccel: false } : {}) },
+    ctx: { project, media, luts, ffmpeg: opts.ffmpeg, ...(opts.hideCaptions ? { hideCaptions: true } : {}), ...(opts.hwaccel === false ? { hwaccel: false } : {}), ...(fonts.length ? { fonts } : {}) },
     warnings: [...new Set(warnings)],
   };
 }

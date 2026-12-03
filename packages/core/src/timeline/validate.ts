@@ -51,6 +51,7 @@ export function validateProject(project: Project): string[] {
         problems.push(`element ${el.id} source window exceeds media duration`);
       }
     }
+    if (el.type === "video" && el.stabilization && !project.media[el.stabilization.mediaId]) problems.push(`element ${el.id} references missing stabilized media ${el.stabilization.mediaId}`);
     if (el.type === "image" && !project.media[el.mediaId]) problems.push(`element ${el.id} references missing media ${el.mediaId}`);
     if (el.start < -EPS) problems.push(`element ${el.id} starts before 0`);
   }

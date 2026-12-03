@@ -16,8 +16,8 @@ import type {
   TextStyle,
   VideoElement,
 } from "../schema.js";
-import { COLOR_GRADE_KEYS } from "../schema.js";
-import { EPS } from "../units.js";
+import { COLOR_GRADE_KEYS, parseEffectProperty, type ColorGradeKey, type KeyframeProperty } from "../schema.js";
+import { EPS, exactFps } from "../units.js";
 import { baselineFit, croppedSize } from "../canvas.js";
 import { evaluateProperty } from "../ops/visual.js";
 import { isAudioKind, mainTrack, mainTrackDuration, compositionDuration } from "../timeline/query.js";
@@ -25,6 +25,7 @@ import { findCatalogItem } from "../catalog/index.js";
 import { defaultTextStyle } from "../defaults.js";
 import type { CaptionStyleData } from "../catalog/text.js";
 import { sourceTimeAt } from "./timeMap.js";
+import { pictureMediaId } from "../ops/stabilize.js";
 
 export interface RenderSize {
   width: number;
@@ -82,6 +83,10 @@ export interface TextLayer extends LayerCommon {
   /** 0..1 fraction of the text revealed (typewriter-style animations). */
   reveal: number;
   revealUnit: "char" | "word";
+  /** Gaussian blur radius in pixels (blur in / blur out animations). */
+  blurPx: number;
+  /** Extra transparent margin around the text raster so the blur is not clipped. Constant for the element. */
+  blurPadPx: number;
 }
 
 export interface CaptionLayer extends LayerCommon {
@@ -171,6 +176,33 @@ export function resolveColor(color: ColorSettings): ResolvedColor | null {
   return { grade, wheels: color.wheels, hsl: color.hsl, curves: color.curves, ...(color.lut ? { lut: color.lut } : {}) };
 }
 
+type Looks = Extract<Element, { color: ColorSettings; effects: EffectInstance[] }>;
+
+/** Color settings and effects at time t: keyframed grade sliders and effect settings applied. */
+export function animatedLook(el: Looks, t: number): { color: ColorSettings; effects: EffectInstance[] } {
+  let color = el.color;
+  let effects = el.effects;
+  for (const [prop, kfs] of Object.entries(el.keyframes) as [KeyframeProperty, unknown[] | undefined][]) {
+    if (!kfs?.length) continue;
+    if (prop.startsWith("grade.")) {
+      const key = prop.slice(6) as ColorGradeKey;
+      if (color === el.color) color = { ...el.color, grade: { ...el.color.grade } };
+      color.grade[key] = Math.max(key === "fade" ? 0 : -100, Math.min(100, evaluateProperty(el, prop, t)));
+      continue;
+    }
+    const target = parseEffectProperty(prop);
+    if (!target) continue;
+    const i = effects.findIndex((fx) => fx.instanceId === target.instanceId);
+    if (i < 0) continue;
+    if (effects === el.effects) effects = [...el.effects];
+    const value = evaluateProperty(el, prop, t);
+    effects[i] = target.param === "intensity"
+      ? { ...effects[i], intensity: Math.max(0, Math.min(100, value)) }
+      : { ...effects[i], params: { ...effects[i].params, [target.param]: value } };
+  }
+  return { color, effects };
+}
+
 function resolveMask(el: Element & { mask: Mask }, t: number): Mask {
   const m = el.mask;
   if (m.type === "none") return m;
@@ -181,6 +213,7 @@ function resolveMask(el: Element & { mask: Mask }, t: number): Mask {
 type Visual = Exclude<Element, { type: "audio" | "adjustment" }>;
 
 function common(el: Visual, t: number, size: RenderSize): LayerCommon & { scale: number } {
+  const look = animatedLook(el, t);
   return {
     elementId: el.id,
     cx: evaluateProperty(el, "x", t) * size.width,
@@ -190,10 +223,10 @@ function common(el: Visual, t: number, size: RenderSize): LayerCommon & { scale:
     opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))),
     blendMode: el.blendMode,
     mask: resolveMask(el, t),
-    color: resolveColor(el.color),
+    color: resolveColor(look.color),
     // Subject effects run in their own pass with a mask (see MediaLayer.subjectMasks).
-    effects: el.effects.filter((fx) => !fx.subjectMaskId),
-    subjectEffects: el.effects.filter((fx) => !!fx.subjectMaskId),
+    effects: look.effects.filter((fx) => !fx.subjectMaskId),
+    subjectEffects: look.effects.filter((fx) => !!fx.subjectMaskId),
   };
 }
 
@@ -208,7 +241,7 @@ function mediaLayer(project: Project, el: VideoElement | ImageElement, t: number
     ...base,
     kind: "media",
     mediaKind: el.type,
-    mediaId: el.mediaId,
+    mediaId: el.type === "video" ? pictureMediaId(el) : el.mediaId,
     width: fitted.width * scale,
     height: fitted.height * scale,
     crop,
@@ -262,14 +295,19 @@ interface Anim {
   rotation: number;
   reveal: number;
   revealUnit: "char" | "word";
+  /** Blur radius as a fraction of the font size. */
+  blur: number;
 }
+
+/** Strongest blur of the blur in / out animations, as a fraction of the font size. */
+export const TEXT_BLUR_MAX = 0.5;
 
 const TAU = Math.PI * 2;
 const easeOut = (p: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 3);
 
 /** Evaluates in / out / loop text animations at an element-local time. */
 export function evaluateTextAnimation(el: TextElement, local: number): Anim {
-  const a: Anim = { opacity: 1, dx: 0, dy: 0, scale: 1, rotation: 0, reveal: 1, revealUnit: "char" };
+  const a: Anim = { opacity: 1, dx: 0, dy: 0, scale: 1, rotation: 0, reveal: 1, revealUnit: "char", blur: 0 };
   const enter = (id: string, lin: number) => {
     const p = easeOut(lin);
     switch (id) {
@@ -314,8 +352,14 @@ export function evaluateTextAnimation(el: TextElement, local: number): Anim {
         a.dy += (1 - p) * 0.08;
         a.opacity *= p;
         break;
+      case "blur_in":
+      case "blur_out":
+        // Sharpens from a soft blur while fading in; the fade lags a little so the blur reads.
+        a.blur = Math.max(a.blur, Math.pow(1 - Math.min(1, lin), 2) * TEXT_BLUR_MAX);
+        a.opacity *= Math.min(1, lin * 1.6);
+        break;
       default:
-        a.opacity *= p; // fade_in, fade_out, blur_in, blur_out
+        a.opacity *= p; // fade_in, fade_out
     }
   };
   const anim = el.animation;
@@ -383,6 +427,8 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize): 
         emphasis: el.emphasis,
         reveal: a.reveal,
         revealUnit: a.revealUnit,
+        blurPx: a.blur * el.style.fontSizeNorm * short * scale * a.scale,
+        blurPadPx: el.animation.in?.id === "blur_in" || el.animation.out?.id === "blur_out" ? Math.ceil(TEXT_BLUR_MAX * el.style.fontSizeNorm * short * scale * 2.5) : 0,
       };
     }
     case "caption": {
@@ -424,8 +470,10 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize): 
       const { scale, ...base } = common(el as StickerElement, t, size);
       return { ...base, kind: "sticker", width: short * scale, height: short * scale, stickerId: el.stickerId!, svgPath: item.svgPath, fillColor: item.defaultColor };
     }
-    case "adjustment":
-      return { kind: "adjustment", elementId: el.id, opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))), color: resolveColor(el.color), effects: el.effects };
+    case "adjustment": {
+      const look = animatedLook(el, t);
+      return { kind: "adjustment", elementId: el.id, opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))), color: resolveColor(look.color), effects: look.effects };
+    }
     default:
       return null;
   }
@@ -494,7 +542,8 @@ export function renderSizeFor(project: Project, shortSide: number): RenderSize {
 }
 
 /** Frame times for a range at the project frame rate. */
-export function frameTimes(project: Project, range: { startSeconds?: number; endSeconds?: number } = {}, fps: number = project.canvas.fps): number[] {
+export function frameTimes(project: Project, range: { startSeconds?: number; endSeconds?: number } = {}, fpsLabel: number = project.canvas.fps): number[] {
+  const fps = exactFps(fpsLabel);
   const start = Math.max(0, range.startSeconds ?? 0);
   const end = Math.min(range.endSeconds ?? Infinity, compositionDuration(project));
   const count = Math.max(0, Math.round((end - start) * fps));

@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { buildAudioPlan, compositionDuration, EditError } from "@openedits/core";
-import { decodePcm, MIX_SAMPLE_RATE, renderAudioMix, speechAvailable, visionAvailable, whisperAvailable, writeWav } from "@openedits/engine";
+import { buildAudioPlan, compositionDuration, EditError } from "@jamcut/core";
+import { decodePcm, MIX_SAMPLE_RATE, renderAudioMix, speechAvailable, visionAvailable, whisperAvailable, writeWav } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
 import { round } from "./common.js";
 

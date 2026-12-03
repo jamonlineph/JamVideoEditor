@@ -5,7 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import WebSocket from "ws";
-import { EngineHost } from "@openedits/engine";
+import { EngineHost } from "@jamcut/engine";
 import { startHttpServer, unwrap, type HttpServerHandle } from "../src/index.js";
 import { ROOT, tempWorkspace, testMedia } from "../../engine/test/media.js";
 
@@ -31,11 +31,11 @@ describe("stdio transport (embedded engine)", () => {
   it("serves tools over stdio from the built CLI", async () => {
     const ws = tempWorkspace("stdio");
     const m = testMedia();
-    const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, "mcp", "--no-http"], env: { ...process.env, OPENEDITS_WORKSPACE: ws } as Record<string, string>, stderr: "pipe" });
+    const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, "mcp", "--no-http"], env: { ...process.env, JAMCUT_WORKSPACE: ws } as Record<string, string>, stderr: "pipe" });
     const client = new Client({ name: "stdio-test", version: "1" });
     await client.connect(transport);
     try {
-      expect(client.getInstructions()).toMatch(/OpenEdits Studio/);
+      expect(client.getInstructions()).toMatch(/JamCut Studio/);
       const caps = await callOk(client, "getCapabilities");
       expect(caps.workspace.root).toBe(ws);
       await callOk(client, "newProject", { name: "Stdio" });
@@ -83,7 +83,7 @@ describe("HTTP engine", () => {
     const ok = await fetch(url, { method: "POST", headers: { ...headers, authorization: `Bearer ${http.token}` }, body: JSON.stringify(init) });
     expect(ok.status).toBe(200);
     const health = await (await fetch(`http://127.0.0.1:${http.port}/health`)).json();
-    expect(health).toMatchObject({ ok: true, name: "openedits", pid: process.pid });
+    expect(health).toMatchObject({ ok: true, name: "jamcut", pid: process.pid });
   });
 
   it("two clients edit one live composition; stale versions are rejected", async () => {
@@ -154,7 +154,7 @@ describe("stdio proxy to a running engine", () => {
     const host = EngineHost.create({ workspaceRoot: root });
     const http = await startHttpServer(host, { port: 0 });
     host.newProject({ name: "Live in the app" });
-    const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, "mcp"], env: { ...process.env, OPENEDITS_WORKSPACE: root } as Record<string, string>, stderr: "pipe" });
+    const transport = new StdioClientTransport({ command: process.execPath, args: [CLI, "mcp"], env: { ...process.env, JAMCUT_WORKSPACE: root } as Record<string, string>, stderr: "pipe" });
     const client = new Client({ name: "proxied-agent", version: "1" });
     try {
       await client.connect(transport);

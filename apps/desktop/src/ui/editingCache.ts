@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import type { EditingProxy } from "@openedits/core";
+import type { EditingProxy } from "@jamcut/core";
 import { live } from "./live.js";
 
 export interface EditingCacheStatus {
@@ -19,7 +19,7 @@ const empty: EditingCacheStatus = {
   previewBytes: 0,
   thumbnailBytes: 0,
 };
-const preference = "openedits.editingProxies";
+const preference = "jamcut.editingProxies";
 let enabled = true;
 try {
   enabled = localStorage.getItem(preference) !== "off";

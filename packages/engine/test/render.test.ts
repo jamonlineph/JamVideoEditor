@@ -1,15 +1,16 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { EFFECTS_CATALOG, TRANSITIONS_CATALOG, addMediaToTimeline, addShape, addText, addTransition, applyEffect, applyLut, setColorGrade, setOpacity, setReversed, setSpeed, setTextStyle, setTransform, trimElement, type VideoElement } from "@openedits/core";
-import { EngineHost, fpsExpression, type RenderOutput } from "../src/index.js";
-import { counterLeftLevel, frameTime, level, readCounter, tempWorkspace, testMedia } from "./media.js";
+import { EFFECTS_CATALOG, TRANSITIONS_CATALOG, addMediaToTimeline, addShape, addText, addTransition, applyEffect, applyLut, setColorGrade, setOpacity, setReversed, setSpeed, setTextAnimation, setTextStyle, setTransform, trimElement, type VideoElement } from "@jamcut/core";
+import { EngineHost, importUserFont, removeUserFont, fpsExpression, type RenderOutput } from "../src/index.js";
+import { ROOT, counterLeftLevel, frameTime, level, readCounter, rgbAt, tempWorkspace, testMedia } from "./media.js";
 
 let host: EngineHost;
 let clip: string;
 const m = testMedia();
 
-const probe = (file: string) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,color_space,pix_fmt:format=duration", "-of", "json", file], { encoding: "utf8" }));
+const probe = (file: string) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,color_space,pix_fmt,duration:format=duration", "-of", "json", file], { encoding: "utf8" }));
 const capture = async (time: number, format: "png" | "jpeg" = "png") => host.render.captureFrame({ timeSeconds: time, shortSide: 180, format });
 const frameAt = async (time: number) => readCounter((await capture(time)).path);
 const left = async (time: number) => level((await capture(time)).path, "left");
@@ -150,6 +151,32 @@ describe("frame server", () => {
     host.undo("t");
   });
 
+  it("keys out a green screen, including its darker parts, and keeps the subject", async () => {
+    const imp = await host.importMedia([m.greenscreen]);
+    // Over a white background so keyed pixels are easy to tell from the black canvas.
+    const id = host.mutate("gs", "t", (c) => {
+      c.draft.canvas.backgroundColor = "#FFFFFF";
+      return addMediaToTimeline(c, c.draft.media[imp.assets[0].id], { index: 0, transform: { fit: "cover" } }).id;
+    }).result;
+    const before = (await capture(0.5)).path;
+    expect(rgbAt(before, 0.1, 0.6)[1]).toBeGreaterThan(140); // green
+    host.mutate("key", "t", (c) => applyEffect(c, c.draft.elements[id], { effectId: "chroma_key", intensity: 100, params: {} }));
+    const keyed = await capture(0.5);
+    expect(keyed.warnings).toEqual([]);
+    const lit = rgbAt(keyed.path, 0.1, 0.6);
+    const shadow = rgbAt(keyed.path, 0.1, 0.05);
+    const subject = rgbAt(keyed.path, 0.5, 0.5);
+    for (const [name, px] of [["lit screen", lit], ["shadowed screen", shadow]] as const) expect(Math.min(...px), name).toBeGreaterThan(200); // the white background shows
+    expect(subject[0]).toBeGreaterThan(170); // red subject stays
+    expect(subject[1]).toBeLessThan(80);
+    // Similarity 0 keys nothing: the white background stays hidden (spill removal still greys the green).
+    host.undo("t");
+    host.mutate("key0", "t", (c) => applyEffect(c, c.draft.elements[id], { effectId: "chroma_key", intensity: 100, params: { similarity: 0, smoothness: 0, spill: 0 } }));
+    const unkeyed = rgbAt((await capture(0.5)).path, 0.1, 0.6);
+    expect(unkeyed[0]).toBeLessThan(40);
+    expect(unkeyed[1]).toBeGreaterThan(140);
+  });
+
   it("every effect parameter changes the picture (no dead sliders)", { timeout: 240_000 }, async () => {
     const imp = await host.importMedia([m.clipB]);
     const busy = host.mutate("busy", "t", (c) => addMediaToTimeline(c, c.draft.media[imp.assets[0].id], { index: 0 }).id).result;
@@ -192,6 +219,42 @@ describe("frame server", () => {
     host.mutate("change font", "t", (c) => setTextStyle(c, elementId, { fontFamily: "Helvetica Neue" }));
     const changed = fs.readFileSync((await capture(2.2)).path);
     expect(first.equals(changed)).toBe(false);
+  });
+
+  it("blurs text during blur in and blur out, not just fades it", async () => {
+    host.mutate("black", "t", (c) => addShape(c, { shape: "rectangle", start: 0, duration: 2, widthNorm: 1, heightNorm: 1, fillColor: "#000000" }));
+    host.mutate("title", "t", (c) => {
+      const el = addText(c, { text: "HI", start: 0, duration: 2, style: { fontSizeNorm: 0.4, fontWeight: 900, color: "#FFFFFF" } });
+      setTextAnimation(c, el.id, { in: { id: "blur_in", durationSeconds: 1 }, out: { id: "blur_out", durationSeconds: 0.5 } });
+    });
+    // Lit pixels along the middle row: a blur spreads light past the glyph edges, a fade can't.
+    const lit = async (t: number) => {
+      const buf = execFileSync("ffmpeg", ["-v", "error", "-i", (await capture(t)).path, "-vf", "crop=iw:1:0:ih/2,format=gray", "-f", "rawvideo", "-"]);
+      return { count: [...buf].filter((v) => v > 6).length, peak: Math.max(...buf) };
+    };
+    const sharp = await lit(1.2);
+    const blurIn = await lit(0.25);
+    const blurOut = await lit(1.85);
+    expect(sharp.peak).toBeGreaterThan(240);
+    expect(blurIn.count).toBeGreaterThan(sharp.count + 12);
+    expect(blurIn.peak).toBeLessThan(sharp.peak);
+    expect(blurOut.count).toBeGreaterThan(sharp.count + 8);
+  });
+
+  it("draws imported fonts and warns about missing ones", async () => {
+    host.mutate("black", "t", (c) => addShape(c, { shape: "rectangle", start: 0, duration: 2, widthNorm: 1, heightNorm: 1, fillColor: "#000000" }));
+    const id = host.mutate("title", "t", (c) => addText(c, { text: "BRAND 2026", start: 0, duration: 2, style: { fontFamily: "Brand Display", fontWeight: 400, fontSizeNorm: 0.3, color: "#FFFFFF" } }).id).result;
+    const missing = await capture(0.5);
+    expect(missing.warnings.join(" ")).toMatch(/"Brand Display" is not installed/);
+    importUserFont(host.paths.fonts, path.join(ROOT, "packages/renderer/fonts/bebas-neue.woff2"), "Brand Display");
+    const imported = await capture(0.5);
+    expect(imported.warnings.join(" ")).not.toMatch(/Brand Display/);
+    // The same file as the bundled Bebas Neue, so the pixels match it exactly.
+    host.mutate("font", "t", (c) => setTextStyle(c, id, { fontFamily: "Bebas Neue" }));
+    const bundled = await capture(0.5);
+    expect(fs.readFileSync(imported.path).equals(fs.readFileSync(bundled.path))).toBe(true);
+    expect(fs.readFileSync(imported.path).equals(fs.readFileSync(missing.path))).toBe(false);
+    removeUserFont(host.paths.fonts, "Brand Display");
   });
 
   it("renders text over video and a labelled frame sheet", async () => {
@@ -256,6 +319,62 @@ describe("video rendering", () => {
     expect((second.result as RenderOutput).path).not.toBe(out.path);
     expect(fs.existsSync(out.path)).toBe(true);
     host.undo("t");
+  });
+
+  it("exports GIF, WebM, audio only and a still", async () => {
+    const run = async (format: "gif" | "webm" | "audio" | "still", extra: Record<string, unknown> = {}) => {
+      host.mutate("format", "t", (c) => Object.assign(c.draft.exportSettings, { format, resolution: "720p", quality: "low", ...extra }));
+      const job = await host.jobs.wait(host.render.startRender({ mode: "export", startSeconds: 0, endSeconds: 1 }).id, 120_000);
+      expect(job.status, JSON.stringify(job.error)).toBe("done");
+      return job.result as RenderOutput;
+    };
+    const gif = await run("gif");
+    expect(gif.path.endsWith(".gif")).toBe(true);
+    expect(gif.fps).toBeLessThanOrEqual(15);
+    expect(Math.max(gif.width, gif.height)).toBeLessThanOrEqual(720);
+    const gifInfo = probe(gif.path);
+    expect(gifInfo.streams[0].codec_name).toBe("gif");
+    expect(gifInfo.streams).toHaveLength(1);
+
+    const webm = await run("webm");
+    const webmInfo = probe(webm.path);
+    expect(webm.path.endsWith(".webm")).toBe(true);
+    expect(webmInfo.streams.find((x: { codec_type: string }) => x.codec_type === "video").codec_name).toMatch(/^vp[89]$/);
+    expect(webmInfo.streams.find((x: { codec_type: string }) => x.codec_type === "audio").codec_name).toMatch(/opus|vorbis/);
+
+    const mp3 = await run("audio", { audioFormat: "mp3" });
+    expect(mp3.path).toMatch(/\.(mp3|wav)$/);
+    const mp3Info = probe(mp3.path);
+    expect(mp3Info.streams).toHaveLength(1);
+    expect(mp3Info.streams[0].codec_type).toBe("audio");
+    expect(Number(mp3Info.format.duration)).toBeCloseTo(1, 0);
+    const wav = await run("audio", { audioFormat: "wav" });
+    expect(wav.path.endsWith(".wav")).toBe(true);
+
+    host.setAppState({ playheadSeconds: 0.5 });
+    const still = await run("still");
+    expect(still.path.endsWith(".png")).toBe(true);
+    expect(probe(still.path).streams[0]).toMatchObject({ codec_name: "png", width: still.width, height: still.height });
+    expect(Math.min(still.width, still.height)).toBe(720);
+    host.mutate("format", "t", (c) => Object.assign(c.draft.exportSettings, { format: "video" }));
+  });
+
+  it("exports 29.97 fps as an exact 30000/1001 stream with audio in sync", async () => {
+    const before = { ...host.project.exportSettings };
+    host.mutate("fps", "t", (c) => Object.assign(c.draft.exportSettings, { format: "video", fps: 29.97, resolution: "720p", quality: "low" }));
+    const job = await host.jobs.wait(host.render.startRender({ mode: "export", startSeconds: 0, endSeconds: 2 }).id, 120_000);
+    expect(job.status, JSON.stringify(job.error)).toBe("done");
+    const out = job.result as RenderOutput;
+    expect(out.fps).toBe(29.97);
+    const info = probe(out.path);
+    const v = info.streams.find((x: { codec_type: string }) => x.codec_type === "video");
+    const a = info.streams.find((x: { codec_type: string }) => x.codec_type === "audio");
+    expect(v.r_frame_rate).toBe("30000/1001");
+    // 2 s at 30000/1001 is 59.94 frames.
+    expect(out.frames).toBe(60);
+    expect(Number(v.duration)).toBeCloseTo((60 * 1001) / 30000, 2);
+    expect(Math.abs(Number(a.duration) - Number(v.duration))).toBeLessThan(0.05);
+    host.mutate("fps", "t", (c) => Object.assign(c.draft.exportSettings, before));
   });
 
   it("cancels a running render and removes the partial file", async () => {

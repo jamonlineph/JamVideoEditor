@@ -20,7 +20,7 @@ import {
   setRippleTiers,
   setTrackFlags,
   gainToDb,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
 import { allTools, PLANNED_TOOLS, VERSION } from "../registry.js";
 import { element, expectedVersion, hexColor, inRange, mutate, pageInput, paginate, projectSummary, rangeInput, round, summarize } from "./common.js";
@@ -50,7 +50,7 @@ export const discoveryTools = [
       const byCategory: Record<string, string[]> = {};
       for (const t of tools) (byCategory[t.category] ??= []).push(t.name);
       return {
-        app: "OpenEdits Studio",
+        app: "JamCut Studio",
         version: VERSION,
         schemaVersion: SCHEMA_VERSION,
         conventions: CONVENTIONS,
@@ -124,7 +124,7 @@ export const discoveryTools = [
     name: "setCanvas",
     title: "Set canvas",
     category: "discovery",
-    description: "Change aspect ratio (9:16, 16:9, 1:1, 4:5), resolution (720p/1080p/4K), fps or background. Normalized element positions are preserved.",
+    description: "Change aspect ratio (9:16, 16:9, 1:1, 4:5, 4:3, 3:4, 21:9, 2:3), resolution (720p/1080p/4K), fps (23.976, 24, 25, 29.97, 30, 50, 59.94, 60; the NTSC rates are exact 1001 rationals) or background. Normalized element positions are preserved.",
     input: z.object({
       aspectRatio: AspectRatioSchema.optional(),
       resolution: ResolutionSchema.optional(),
@@ -230,14 +230,16 @@ export const discoveryTools = [
     name: "getElement",
     title: "Get element",
     category: "discovery",
-    description: "Full element record plus its media asset; with `time`, also every animatable property evaluated at that timeline time.",
+    description: "Full element record plus its media asset; with `time`, also its animatable properties evaluated at that timeline time (color and effect settings when keyframed).",
     input: z.object({ elementId: z.string().optional(), time: z.number().min(0).optional() }),
     readOnly: true,
     handler: (a, ctx) => {
       const el = element(ctx, a.elementId);
       const p = ctx.host.project;
       const media = "mediaId" in el ? p.media[el.mediaId] : undefined;
-      const evaluated = a.time !== undefined ? Object.fromEntries(keyframeableProperties(el).map((prop) => [prop, round(evaluateProperty(el, prop, a.time!))])) : undefined;
+      // Transform, mask and volume always; color and effect settings only when keyframed (there are many).
+      const props = keyframeableProperties(el).filter((prop) => !/^(grade|effect)\./.test(prop) || el.keyframes[prop]?.length);
+      const evaluated = a.time !== undefined ? Object.fromEntries(props.map((prop) => [prop, round(evaluateProperty(el, prop, a.time!))])) : undefined;
       return {
         element: el,
         ...(media ? { media } : {}),

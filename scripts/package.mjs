@@ -27,7 +27,7 @@ const copy = (from, to) => {
 };
 for (const f of ["main.cjs", "app.js", "index.html", "styles.css"]) copy(`apps/desktop/dist/${f}`, `desktop/${f}`);
 for (const f of ["main.cjs", "page.js", "page.html"]) copy(`packages/render-host/dist/${f}`, `render-host/${f}`);
-// The same UI for a browser, served by the engine in `serve --web` (the openedits-web command on Linux).
+// The same UI for a browser, served by the engine in `serve --web` (the jamcut-web command on Linux).
 for (const f of ["index.html", "app.js", "styles.css", "manifest.webmanifest", "icon-192.png", "icon-512.png", "render-host.html", "render-host.js"]) copy(`apps/desktop/dist/web/${f}`, `web/${f}`);
 
 for (const [source, target] of [
@@ -44,9 +44,9 @@ await bundleEngine(path.join(stage, "engine", "cli.mjs"));
 // One binary, two roles: the editor window, or (with a flag) the hidden compositor the engine drives.
 fs.writeFileSync(
   path.join(stage, "entry.cjs"),
-  `// The packaged app's entry point. The engine starts this same binary with --openedits-render-host
+  `// The packaged app's entry point. The engine starts this same binary with --jamcut-render-host
 // to get the hidden compositor window that renders previews and exports.
-if (process.argv.includes("--openedits-render-host")) require("./render-host/main.cjs");
+if (process.argv.includes("--jamcut-render-host")) require("./render-host/main.cjs");
 else require("./desktop/main.cjs");
 `,
 );
@@ -54,16 +54,16 @@ fs.writeFileSync(
   path.join(stage, "package.json"),
   JSON.stringify(
     {
-      name: "openedits-studio",
-      productName: "OpenEdits Studio",
+      name: "jamcut-studio",
+      productName: "JamCut Studio",
       version: pkg.version,
       description: pkg.description,
-      author: { name: "OpenEdits", email: "noreply@openedits.app" },
+      author: { name: "JamCut", email: "noreply@jamcut.app" },
       homepage: "https://github.com/jamonlineph/JamVideoEditor",
       license: "UNLICENSED",
       main: "entry.cjs",
       // Linux desktops match the running window to its launcher entry by this name.
-      desktopName: "openedits-studio.desktop",
+      desktopName: "jamcut-studio.desktop",
     },
     null,
     2,

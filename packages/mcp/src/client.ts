@@ -1,7 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { EngineHost, resolveWorkspace } from "@openedits/engine";
+import { EngineHost, resolveWorkspace } from "@jamcut/engine";
 import { createMcpServer } from "./server.js";
 import { findRunningEngine } from "./http.js";
 import { VERSION } from "./registry.js";
@@ -13,7 +13,7 @@ export interface ConnectedClient {
 }
 
 /** Connect to the running engine if there is one, otherwise host an engine in-process. */
-export async function connectClient(name = "openedits-cli"): Promise<ConnectedClient> {
+export async function connectClient(name = "jamcut-cli"): Promise<ConnectedClient> {
   const client = new Client({ name, version: VERSION });
   const info = await findRunningEngine(resolveWorkspace().engineFile);
   if (info) {

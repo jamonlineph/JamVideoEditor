@@ -1,7 +1,9 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ipcRenderer } from "electron";
 import {
   ADJUST_PRESETS,
+  ASPECT_RATIOS,
+  FRAME_RATES,
   COLOR_GRADE_KEYS,
   EFFECTS_CATALOG,
   FILTERS_CATALOG,
@@ -14,14 +16,16 @@ import {
   WHEELS,
   evaluateKeyframes,
   mainTrack,
+  parseEffectProperty,
+  type EffectInstance,
   type Element,
   type KeyframeProperty,
   type Project,
-} from "@openedits/core";
+} from "@jamcut/core";
 import { live, selectedElements, useFeatures, useLive, type Features } from "./live.js";
 import { ui, useUi, capturePointer, seek } from "./uiStore.js";
 import { PreviewTile } from "./PreviewTile.js";
-import { EditorIcon } from "./EditorIcon.js";
+import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { TextStylePanel } from "./TextStylePanel.js";
 import type { PreviewKind } from "./thumbs.js";
 
@@ -32,6 +36,7 @@ const db = (gain: number) => (gain <= 0 ? -60 : 20 * Math.log10(gain));
 /** A slider that previews locally and commits once, on release (one undo step per gesture). */
 export function Slider(props: { label: string; value: number; min: number; max: number; step?: number; format?: (v: number) => string; onCommit: (v: number) => void; keyframed?: boolean; onKeyframe?: () => void; /** Value a double-click restores (default: 0 when in range, else the minimum). */ reset?: number }) {
   const [local, setLocal] = useState<number | null>(null);
+  const inputId = useId();
   const v = local ?? props.value;
   const commit = () => {
     if (local !== null && local !== props.value) props.onCommit(local);
@@ -39,15 +44,23 @@ export function Slider(props: { label: string; value: number; min: number; max: 
   };
   return (
     <div className="field">
-      <label title={props.label}>
+      <div className="field-label">
         {props.onKeyframe && (
-          <span className={`kf-btn${props.keyframed ? " on" : ""}`} title={props.keyframed ? "Keyframed: edits set a keyframe at the playhead" : "Add a keyframe at the playhead"} onClick={props.onKeyframe}>
+          <button
+            type="button"
+            className={`kf-btn${props.keyframed ? " on" : ""}`}
+            aria-label={`${props.label}: ${props.keyframed ? "add or update a keyframe at the playhead (animated)" : "add a keyframe at the playhead"}`}
+            aria-pressed={!!props.keyframed}
+            title={props.keyframed ? "Animated: edits set a keyframe at the playhead" : "Add a keyframe at the playhead"}
+            onClick={props.onKeyframe}
+          >
             ◆
-          </span>
+          </button>
         )}
-        {props.label}
-      </label>
+        <label htmlFor={inputId} title={props.label}>{props.label}</label>
+      </div>
       <input
+        id={inputId}
         type="range"
         min={props.min}
         max={props.max}
@@ -155,35 +168,110 @@ export function Inspector() {
 
   const el = sel[0];
   const styleAliases = ["textFont", "textPreset", "captionStyle"];
-  const panels = TOOL_PANELS.filter((p) => p.data.appliesTo.includes(el.type) && !styleAliases.includes(p.id));
+  const panels = TOOL_PANELS.filter((p) => p.data.appliesTo.includes(el.type) && !styleAliases.includes(p.id) && !HEADER_ACTIONS.includes(p.id));
   const defaultPanel = el.type === "text" || el.type === "caption" ? "textStyle" : panels[0]?.id;
-  const requestedPanel = activePanel ?? s.appState?.activeTool ?? defaultPanel;
+  // The panel you last opened for this kind of clip; another kind's choice does not carry over
+  // (grading several videos keeps Color open, but selecting a title opens its text style).
+  const chosen = activePanel && panelForType.get(el.type) === activePanel ? activePanel : undefined;
+  const requestedPanel = chosen ?? s.appState?.activeTool ?? panelForType.get(el.type) ?? defaultPanel;
   const panel = panels.find((p) => p.id === (styleAliases.includes(requestedPanel) ? "textStyle" : requestedPanel)) ?? panels.find((p) => p.id === defaultPanel) ?? panels[0];
   const onMain = mainTrack(project).elementIds.includes(el.id);
+  const tabs = INSPECTOR_TABS.map((t) => ({ ...t, panels: panels.filter((p) => tabOf(p.id, p.category) === t.id) })).filter((t) => t.panels.length);
+  const tab = tabs.find((t) => t.panels.some((p) => p.id === panel?.id)) ?? tabs[0];
+  if (panel) lastPanelInTab.set(tab.id, panel.id);
+  const choose = (id: string) => openPanel(el.type, id);
+  const openTab = (t: (typeof tabs)[number]) => choose(t.panels.find((p) => p.id === lastPanelInTab.get(t.id))?.id ?? t.panels[0].id);
   return (
     <div className="inspector">
       <div className="head">
-        <div className="kind">
-          {el.type}
-          {onMain ? " · main track" : ""}
+        <div className="inspector-head-row">
+          <div className="kind">
+            {el.type}
+            {onMain ? " · main track" : ""}
+          </div>
+          <ClipActions el={el} />
         </div>
         <div className="inspector-selection-name">{el.name ?? (el.type === "text" ? el.text : "mediaId" in el ? project.media[el.mediaId]?.name ?? el.type : el.type)}</div>
         <div className="muted small">
           {el.start.toFixed(2)}s → {(el.start + el.duration).toFixed(2)}s ({el.duration.toFixed(2)}s)
         </div>
       </div>
-      <div className="panel-list">
-        {panels.map((p) => (
-          <button key={p.id} className={p.id === panel.id ? "on" : ""} aria-pressed={p.id === panel.id} onClick={() => ui.set({ panel: p.id })}>
-            {p.id === "textStyle" ? "Style" : p.name}
-          </button>
-        ))}
-      </div>
+      {tabs.length > 1 && (
+        <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
+          {tabs.map((t) => (
+            <button key={t.id} role="tab" className={t.id === tab.id ? "on" : ""} aria-selected={t.id === tab.id} title={t.label} onClick={() => openTab(t)}>
+              <EditorIcon name={t.icon} />
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {tab.panels.length > 1 && (
+        <div className="panel-list">
+          {tab.panels.map((p) => (
+            <button key={p.id} className={p.id === panel.id ? "on" : ""} aria-pressed={p.id === panel.id} onClick={() => choose(p.id)}>
+              {p.id === "textStyle" ? "Style" : p.name}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="pane">
         <SelectedPanel id={panel.id} el={el} project={project} onMain={onMain} />
       </div>
     </div>
   );
+}
+
+function ClipActions({ el }: { el: Element }) {
+  const elementId = el.id;
+  // Re-renders only when "the playhead is inside this clip" changes, not on every frame.
+  const canSplit = useSyncExternalStore(ui.subscribe, () => {
+    const { playhead } = ui.get();
+    return playhead > el.start && playhead < el.start + el.duration;
+  });
+  const canFreeze = useSyncExternalStore(ui.subscribe, () => {
+    const { playhead } = ui.get();
+    return playhead >= el.start - 1e-3 && playhead <= el.start + el.duration + 1e-3;
+  });
+  return (
+    <div className="inspector-actions" role="toolbar" aria-label="Clip actions">
+      <button className="icon ghost" title="Split at playhead" aria-label="Split at playhead" disabled={!canSplit} onClick={() => run("split", { elementId, time: ui.get().playhead })}><EditorIcon name="split" /></button>
+      <button className="icon ghost" title="Duplicate" aria-label="Duplicate" onClick={() => run("duplicate", { elementId })}><EditorIcon name="copy" /></button>
+      {el.type === "video" && el.trackId === live.state.project?.tracks[0].id && <button className="icon ghost" title="Freeze frame: hold the frame at the playhead for 2 s" aria-label="Freeze frame" disabled={!canFreeze} onClick={() => run("freezeFrame", { elementId, atSeconds: ui.get().playhead })}><EditorIcon name="freeze" /></button>}
+      {(el.type === "video" || el.type === "image" || el.type === "audio") && <button className="icon ghost" title="Replace media" aria-label="Replace media" onClick={() => openPanel(el.type, "replace")}><EditorIcon name="replace" /></button>}
+      <button className="icon ghost danger" title="Delete" aria-label="Delete" onClick={() => run("delete", { elementIds: [elementId] })}><EditorIcon name="delete" /></button>
+    </div>
+  );
+}
+
+/** Split, Duplicate and Delete are one-click actions in the Inspector header, not panels. */
+const HEADER_ACTIONS = ["split", "duplicate", "delete"];
+
+/** Inspector sections. Panels are grouped by their catalog category, with a few moves for clarity. */
+const INSPECTOR_TABS = [
+  { id: "text", label: "Text", icon: "text" },
+  { id: "layout", label: "Layout", icon: "transform" },
+  { id: "time", label: "Speed", icon: "speed" },
+  { id: "color", label: "Color", icon: "color" },
+  { id: "effects", label: "Effects", icon: "effects" },
+  { id: "audio", label: "Audio", icon: "audio" },
+  { id: "animate", label: "Animate", icon: "animate" },
+] as const satisfies readonly { id: string; label: string; icon: EditorIconName }[];
+
+function tabOf(panelId: string, category: string): (typeof INSPECTOR_TABS)[number]["id"] {
+  if (panelId === "keyframeEasing" || panelId === "textAnimation") return "animate";
+  if (panelId === "replace") return "layout";
+  if (category === "captions" || category === "text") return "text";
+  return (INSPECTOR_TABS.some((t) => t.id === category) ? category : "layout") as (typeof INSPECTOR_TABS)[number]["id"];
+}
+
+/** The panel last opened in each section, so switching sections back and forth keeps your place. */
+const lastPanelInTab = new Map<string, string>();
+/** The panel last opened for each kind of clip (video, text, audio, ...). */
+const panelForType = new Map<string, string>();
+function openPanel(type: string, id: string) {
+  panelForType.set(type, id);
+  ui.set({ panel: id });
 }
 
 function SelectedPanel(props: Omit<Parameters<typeof PanelBody>[0], "playhead">) {
@@ -225,9 +313,9 @@ function ProjectPanel({ project }: { project: Project }) {
       <div className="pane">
         <button className="ghost inspector-back" onClick={() => setSettingsOpen(false)}><EditorIcon name="back" /> Project settings</button>
         <Title>Canvas</Title>
-        <Select label="Aspect" value={project.canvas.aspectRatio} options={["9:16", "16:9", "1:1", "4:5"]} onChange={(v) => run("setCanvas", { aspectRatio: v })} />
+        <Select label="Aspect" value={project.canvas.aspectRatio} options={[...ASPECT_RATIOS]} onChange={(v) => run("setCanvas", { aspectRatio: v })} />
         <Select label="Resolution" value={project.canvas.resolution} options={["720p", "1080p", "4K"]} onChange={(v) => run("setCanvas", { resolution: v })} />
-        <Select label="Frame rate" value={String(project.canvas.fps)} options={["24", "25", "30", "50", "60"]} onChange={(v) => run("setCanvas", { fps: Number(v) })} />
+        <Select label="Frame rate" value={String(project.canvas.fps)} options={FRAME_RATES.map(String)} onChange={(v) => run("setCanvas", { fps: Number(v) })} />
         <ColorField label="Background" value={project.canvas.backgroundColor} onChange={(v) => run("setCanvas", { backgroundColor: v })} />
         <Title>Timeline</Title>
         <Toggle label="Magnetic main" value={project.rippleSettings.magnetEnabled} onChange={(v) => run("setRippleTiers", { magnetEnabled: v })} />
@@ -332,6 +420,91 @@ function MultiPanel({ project, ids }: { project: Project; ids: string[] }) {
   );
 }
 
+/** Stabilize jobs still running, by element, so the panel picks their progress back up. */
+const stabilizeJobs = new Map<string, string>();
+
+interface JobView {
+  jobId: string;
+  status: "running" | "done" | "failed" | "cancelled";
+  progress: number;
+  message?: string;
+  error?: { message: string };
+  result?: { method?: string };
+}
+
+function StabilizePanel({ el }: { el: Extract<Element, { type: "video" }> }) {
+  const on = !!el.stabilization;
+  const [strength, setStrength] = useState(el.stabilization?.strength ?? 50);
+  const [job, setJob] = useState<JobView | null>(null);
+  useEffect(() => setStrength(el.stabilization?.strength ?? 50), [el.id, el.stabilization?.strength]);
+  useEffect(() => {
+    let alive = true;
+    const follow = async (jobId: string) => {
+      for (;;) {
+        let view: JobView;
+        try {
+          view = await live.call<JobView>("jobStatus", { jobId, waitSeconds: 1 });
+        } catch {
+          stabilizeJobs.delete(el.id);
+          return alive && setJob(null);
+        }
+        if (!alive) return;
+        if (view.status === "running") {
+          setJob(view);
+          continue;
+        }
+        stabilizeJobs.delete(el.id);
+        setJob(null);
+        if (view.status === "failed") live.toast("error", view.error?.message ?? "Stabilizing failed");
+        else if (view.status === "done") live.toast("info", view.result?.method === "deshake" ? "Stabilized (basic mode: this FFmpeg has no vid.stab)" : "Stabilized");
+        return;
+      }
+    };
+    const running = stabilizeJobs.get(el.id);
+    if (running) {
+      setJob({ jobId: running, status: "running", progress: 0 });
+      void follow(running);
+    }
+    const onStart = (e: Event) => {
+      const { elementId, jobId } = (e as CustomEvent<{ elementId: string; jobId: string }>).detail;
+      if (elementId === el.id) void follow(jobId);
+    };
+    window.addEventListener("jamcut-stabilize", onStart);
+    return () => {
+      alive = false;
+      window.removeEventListener("jamcut-stabilize", onStart);
+    };
+  }, [el.id]);
+  const start = async (value: number) => {
+    try {
+      const view = await live.call<JobView>("stabilizeClip", { elementId: el.id, strength: value, waitSeconds: 0 });
+      if (view.status === "failed") return live.toast("error", view.error?.message ?? "Stabilizing failed");
+      stabilizeJobs.set(el.id, view.jobId);
+      setJob(view);
+      window.dispatchEvent(new CustomEvent("jamcut-stabilize", { detail: { elementId: el.id, jobId: view.jobId } }));
+    } catch (e) {
+      live.toast("error", (e as Error).message);
+    }
+  };
+  const busy = !!job;
+  return (
+    <>
+      <div className="muted small">Smooths out camera shake. Stronger settings follow the shake less closely and zoom in a little more to hide the edges.</div>
+      <Toggle label="Stabilize" value={on || busy} onChange={(v) => (v ? void start(strength) : busy ? undefined : run("stabilizeClip", { elementId: el.id, off: true }))} />
+      <Slider label="Strength" value={strength} min={0} max={100} step={1} reset={50} format={(v) => String(Math.round(v))} onCommit={(v) => {
+        setStrength(v);
+        if (on && !busy) void start(v);
+      }} />
+      {busy && (
+        <div className="stabilize-progress" role="status">
+          <progress aria-label="Stabilizing" max={1} value={job.progress} />
+          <span className="muted small">{job.message ?? "Starting"} · {Math.round(job.progress * 100)}%</span>
+        </div>
+      )}
+    </>
+  );
+}
+
 function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Element; project: Project; playhead: number; onMain: boolean }) {
   const features = useFeatures();
   const noVision = !!features && !features.vision;
@@ -383,7 +556,10 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
           {(["left", "top", "right", "bottom"] as const).map((k) => (
             <Slider key={k} label={k[0].toUpperCase() + k.slice(1)} value={c[k]} min={0} max={0.9} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set(k, v)} />
           ))}
-          <button onClick={() => call("clearCrop")}>Clear crop</button>
+          <div className="row" style={{ marginTop: 8 }}>
+            <button onClick={() => ui.set({ cropping: el.id })} title="Drag the edges and corners on the preview (or double-click the clip)">Crop on preview</button>
+            <button onClick={() => call("clearCrop")}>Clear crop</button>
+          </div>
         </>
       );
     }
@@ -449,6 +625,8 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
           </div>
         </>
       );
+    case "stabilize":
+      return el.type === "video" ? <StabilizePanel el={el} /> : null;
     case "speed": {
       if (el.type !== "video" && el.type !== "audio") return null;
       const rate = el.speed.mode === "constant" ? el.speed.rate : 1;
@@ -566,9 +744,22 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       const g = el.color.grade;
       return (
         <>
-          {COLOR_GRADE_KEYS.map((k) => (
-            <Slider key={k} label={k[0].toUpperCase() + k.slice(1)} value={g[k]} min={k === "fade" ? 0 : -100} max={100} step={1} onCommit={(v) => call("setColorGrade", { [k]: v })} />
-          ))}
+          {COLOR_GRADE_KEYS.map((k) => {
+            const prop = `grade.${k}` as const;
+            return (
+              <Slider
+                key={k}
+                label={k[0].toUpperCase() + k.slice(1)}
+                value={propAt(el, prop, g[k], playhead)}
+                min={k === "fade" ? 0 : -100}
+                max={100}
+                step={1}
+                onCommit={(v) => (isKeyframed(prop) ? call("setTransformKeyframe", { property: prop, time: ui.get().playhead, value: v }) : call("setColorGrade", { [k]: v }))}
+                keyframed={isKeyframed(prop)}
+                onKeyframe={addKf(prop, g[k])}
+              />
+            );
+          })}
           <button onClick={() => call("setColorGrade", { reset: true })}>Reset</button>
         </>
       );
@@ -626,7 +817,7 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
     }
     case "effects":
       if (!("effects" in el)) return null;
-      return <EffectsPanel el={el} call={call} />;
+      return <EffectsPanel el={el} call={call} playhead={playhead} />;
     case "transitions": {
       const next = project.transitions.find((t) => t.fromElementId === elementId);
       if (!onMain) return <div className="muted small">Transitions go between main-track clips.</div>;
@@ -751,7 +942,7 @@ function CurvesPanel({ points, onCommit }: { points: Record<"luma" | "red" | "gr
       </div>
       <svg
         viewBox={`0 0 ${S} ${S}`}
-        style={{ width: "100%", aspectRatio: "1", background: "#16171b", borderRadius: 8, touchAction: "none" }}
+        style={{ width: "100%", aspectRatio: "1", background: "#19161a", borderRadius: 8, touchAction: "none" }}
         onPointerDown={(e) => {
           const p = pos(e);
           let i = pts.findIndex((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.05);
@@ -785,15 +976,15 @@ function CurvesPanel({ points, onCommit }: { points: Record<"luma" | "red" | "gr
         }}
       >
         {[0.25, 0.5, 0.75].map((g) => (
-          <g key={g} stroke="#2a2c33">
+          <g key={g} stroke="#2f292d">
             <line x1={g * S} y1={0} x2={g * S} y2={S} />
             <line x1={0} y1={g * S} x2={S} y2={g * S} />
           </g>
         ))}
-        <line x1={0} y1={S} x2={S} y2={0} stroke="#33353d" strokeDasharray="4 4" />
+        <line x1={0} y1={S} x2={S} y2={0} stroke="#3a3237" strokeDasharray="4 4" />
         <polyline fill="none" stroke={color} strokeWidth={2} points={pts.map((p) => `${p.x * S},${(1 - p.y) * S}`).join(" ")} />
         {pts.map((p, i) => (
-          <circle key={i} cx={p.x * S} cy={(1 - p.y) * S} r={5} fill={i === idx ? color : "#0d0e11"} stroke={color} strokeWidth={2} />
+          <circle key={i} cx={p.x * S} cy={(1 - p.y) * S} r={5} fill={i === idx ? color : "#0f0c0e"} stroke={color} strokeWidth={2} />
         ))}
       </svg>
       <button style={{ marginTop: 8 }} onClick={() => onCommit(channel, [{ x: 0, y: 0 }, { x: 1, y: 1 }])}>
@@ -803,7 +994,22 @@ function CurvesPanel({ points, onCommit }: { points: Record<"luma" | "red" | "gr
   );
 }
 
-function EffectsPanel({ el, call }: { el: Extract<Element, { effects: unknown }>; call: (tool: string, args: Args) => void }) {
+function EffectsPanel({ el, call, playhead }: { el: Extract<Element, { effects: unknown }>; call: (tool: string, args: Args) => void; playhead: number }) {
+  const eyedropper = useUi("eyedropper");
+  /** Slider props for an effect setting that can change over time (◆ adds a keyframe at the playhead). */
+  const animated = (fx: EffectInstance, param: string, stored: number, set: (v: number) => void) => {
+    const prop = `effect.${fx.instanceId}.${param}` as const;
+    const keyed = Boolean(el.keyframes?.[prop]?.length);
+    return {
+      value: propAt(el, prop, stored, playhead),
+      keyframed: keyed,
+      onKeyframe: () => {
+        const time = ui.get().playhead;
+        run("setTransformKeyframe", { elementId: el.id, property: prop, time, value: propAt(el, prop, stored, time) });
+      },
+      onCommit: (v: number) => (keyed ? run("setTransformKeyframe", { elementId: el.id, property: prop, time: ui.get().playhead, value: v }) : set(v)),
+    };
+  };
   return (
     <>
       {el.effects.map((fx) => {
@@ -818,11 +1024,35 @@ function EffectsPanel({ el, call }: { el: Extract<Element, { effects: unknown }>
                 ✕
               </button>
             </div>
-            <Slider reset={100} label="Intensity" value={fx.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, intensity: v })} />
+            <Slider reset={100} label="Intensity" min={0} max={100} step={1} {...animated(fx, "intensity", fx.intensity, (v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, intensity: v }))} />
+            {def?.data.params
+              .filter((p) => p.type === "color")
+              .map((p) => {
+                const value = String(fx.params[p.name] ?? p.default);
+                const picking = eyedropper?.instanceId === fx.instanceId && eyedropper.param === p.name;
+                return (
+                  <div className="row effect-color" key={p.name}>
+                    <span className="grow">{p.name === "keyColor" ? "Key color" : p.name}</span>
+                    <input type="color" aria-label={p.name === "keyColor" ? "Key color" : p.name} value={value.slice(0, 7).toLowerCase()} onChange={(e) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, params: { [p.name]: e.target.value.toUpperCase() } })} />
+                    {(el.type === "video" || el.type === "image") && (
+                      <button
+                        type="button"
+                        className={`icon ghost${picking ? " on" : ""}`}
+                        aria-pressed={picking}
+                        title="Pick the color from the preview"
+                        aria-label="Pick the color from the preview"
+                        onClick={() => ui.set({ eyedropper: picking ? null : { elementId: el.id, effectId: fx.effectId, instanceId: fx.instanceId, param: p.name } })}
+                      >
+                        <EditorIcon name="eyedropper" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             {def?.data.params
               .filter((p) => p.type === "number")
               .map((p) => (
-                <Slider key={p.name} reset={Number(p.default)} label={p.name} value={Number(fx.params[p.name] ?? p.default)} min={p.min ?? 0} max={p.max ?? 100} onCommit={(v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, params: { [p.name]: v } })} />
+                <Slider key={p.name} reset={Number(p.default)} label={p.name} min={p.min ?? 0} max={p.max ?? 100} {...animated(fx, p.name, Number(fx.params[p.name] ?? p.default), (v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, params: { [p.name]: v } }))} />
               ))}
           </div>
         );
@@ -833,14 +1063,26 @@ function EffectsPanel({ el, call }: { el: Extract<Element, { effects: unknown }>
   );
 }
 
+/** "Exposure · Adjust", "Vignette · softness", or the property name. */
+function keyframeLabel(el: Element, prop: KeyframeProperty): string {
+  if (prop.startsWith("grade.")) return `${prop[6].toUpperCase()}${prop.slice(7)} · Adjust`;
+  const effect = parseEffectProperty(prop);
+  if (effect) {
+    const fx = "effects" in el ? el.effects.find((e) => e.instanceId === effect.instanceId) : undefined;
+    const name = EFFECTS_CATALOG.find((e) => e.id === fx?.effectId)?.name ?? fx?.effectId ?? "Effect";
+    return `${name} · ${effect.param === "intensity" ? "Intensity" : effect.param}`;
+  }
+  return prop;
+}
+
 function KeyframesPanel({ el, playhead }: { el: Element; playhead: number }) {
   const props = Object.entries(el.keyframes ?? {}).filter(([, k]) => k && k.length) as [KeyframeProperty, { offsetSeconds: number; value: number; easing?: { type: string } }[]][];
-  if (!props.length) return <div className="muted small">No keyframes yet. Use the ◆ next to a slider (Transform, Opacity) to add one at the playhead.</div>;
+  if (!props.length) return <div className="muted small">No keyframes yet. Use the ◆ next to a slider (Transform, Opacity, Adjust, Effects) to add one at the playhead.</div>;
   return (
     <>
       {props.map(([prop, kfs]) => (
         <div key={prop}>
-          <Title>{prop}</Title>
+          <Title>{keyframeLabel(el, prop)}</Title>
           {kfs.map((k) => (
             <div key={k.offsetSeconds} className="list-row">
               <button className="icon ghost" title="Go to keyframe" onClick={() => seek(el.start + k.offsetSeconds)}>

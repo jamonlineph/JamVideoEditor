@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { sourceTimeAt, type ImageElement, type MediaAsset, type Project, type VideoElement } from "@openedits/core";
+import { sourceTimeAt, type ImageElement, type MediaAsset, type Project, type VideoElement } from "@jamcut/core";
 import { fileUrl, live } from "./live.js";
 
 let queue = Promise.resolve();

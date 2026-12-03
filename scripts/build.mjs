@@ -11,19 +11,19 @@ execFileSync(tsc, ["-b", "packages/core", "packages/renderer", "packages/engine"
 execFileSync(tsc, ["-p", "packages/render-host"], { cwd: root, stdio: "inherit" });
 
 const host = path.join(root, "packages", "render-host");
-const common = { bundle: true, platform: "node", format: "cjs", external: ["electron"], sourcemap: true, logLevel: "warning", conditions: ["@openedits/source"] };
+const common = { bundle: true, platform: "node", format: "cjs", external: ["electron"], sourcemap: true, logLevel: "warning", conditions: ["@jamcut/source"] };
 await build({ ...common, entryPoints: [path.join(host, "src/main.ts")], outfile: path.join(host, "dist/main.cjs"), target: "node22" });
 await build({ ...common, entryPoints: [path.join(host, "src/page.ts")], outfile: path.join(host, "dist/page.js"), target: "chrome130" });
 fs.copyFileSync(path.join(host, "src/page.html"), path.join(host, "dist/page.html"));
 
 // Desktop app: Electron main process + React UI (renderer has Node integration; engine runs in a child process).
 const desktop = path.join(root, "apps", "desktop");
-const define = { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "production"), __OPENEDITS_WEB__: "false" };
+const define = { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "production"), __JAMCUT_WEB__: "false" };
 await build({ ...common, entryPoints: [path.join(desktop, "src/main/main.ts")], outfile: path.join(desktop, "dist/main.cjs"), target: "node22" });
 await build({ ...common, define, jsx: "automatic", entryPoints: [path.join(desktop, "src/ui/index.tsx")], outfile: path.join(desktop, "dist/app.js"), target: "chrome130" });
 for (const f of ["index.html", "styles.css"]) fs.copyFileSync(path.join(desktop, "src/ui", f), path.join(desktop, "dist", f));
 
-// The same UI for a browser (`openedits serve --web`): Electron and Node modules are swapped for
+// The same UI for a browser (`jamcut serve --web`): Electron and Node modules are swapped for
 // small stand-ins that talk to the engine (apps/desktop/src/web).
 const web = path.join(desktop, "src/web");
 const webOut = path.join(desktop, "dist/web");
@@ -36,8 +36,8 @@ await build({
   minify: process.env.NODE_ENV !== "development",
   sourcemap: true,
   logLevel: "warning",
-  conditions: ["@openedits/source"],
-  define: { ...define, __OPENEDITS_WEB__: "true" },
+  conditions: ["@jamcut/source"],
+  define: { ...define, __JAMCUT_WEB__: "true" },
   alias: {
     electron: path.join(web, "electron.ts"),
     "node:child_process": path.join(web, "child_process.ts"),
@@ -51,7 +51,7 @@ await build({
 });
 fs.copyFileSync(path.join(desktop, "src/ui/styles.css"), path.join(webOut, "styles.css"));
 // The compositor page for engines that render in a browser view instead of a hidden Electron window
-// (OPENEDITS_RENDER_HOST=web, the Android app): it reaches the engine over /web/render-host and runs
+// (JAMCUT_RENDER_HOST=web, the Android app): it reaches the engine over /web/render-host and runs
 // ffmpeg and file access through the same stand-ins as the UI.
 await build({
   bundle: true,
@@ -61,7 +61,7 @@ await build({
   minify: process.env.NODE_ENV !== "development",
   sourcemap: true,
   logLevel: "warning",
-  conditions: ["@openedits/source"],
+  conditions: ["@jamcut/source"],
   define: { "process.env.NODE_ENV": define["process.env.NODE_ENV"] },
   alias: {
     electron: path.join(host, "src/web/electron.ts"),
@@ -84,7 +84,7 @@ for (const output of [path.join(host, "dist"), path.join(desktop, "dist"), webOu
 // Apple Vision helper (macOS only): rebuild when the Swift source is newer than the binary.
 if (process.platform === "darwin") {
   const src = path.join(root, "packages/engine/native/vision.swift");
-  const bin = path.join(root, "packages/engine/bin/openedits-vision");
+  const bin = path.join(root, "packages/engine/bin/jamcut-vision");
   const stale = !fs.existsSync(bin) || fs.statSync(bin).mtimeMs < fs.statSync(src).mtimeMs;
   if (stale) {
     fs.mkdirSync(path.dirname(bin), { recursive: true });

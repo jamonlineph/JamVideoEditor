@@ -1,6 +1,6 @@
 import type { CaptionElement, Element, KeyframeProperty, Keyframes, SourcedElement } from "../schema.js";
 import { EditError } from "../errors.js";
-import { EPS, MIN_DURATION, cleanTime, snapProjectFrame, sourceFrameCeil } from "../units.js";
+import { EPS, MIN_DURATION, cleanTime, exactFps, frameDuration, snapProjectFrame, sourceFrameCeil } from "../units.js";
 import { rateAt, sliceSpeed, sourcePositionAtTime, timelineDurationFor } from "../speed.js";
 import { splitKeyframes, trimKeyframesHead, trimKeyframesTail } from "../keyframes.js";
 import { assertUnlocked, elementEnd, isOnMain, mainTrack, requireElement, trackOf } from "../timeline/query.js";
@@ -14,7 +14,7 @@ function isSourced(el: Element): el is SourcedElement {
 }
 
 function minDuration(ctx: EditContext) {
-  return Math.max(MIN_DURATION, 1 / ctx.draft.canvas.fps);
+  return Math.max(MIN_DURATION, frameDuration(ctx.draft.canvas.fps));
 }
 
 function splitAllKeyframes(el: Element, offset: number): { left: Keyframes; right: Keyframes } {
@@ -132,7 +132,7 @@ export const MAX_SPLIT_TIMES = 1000;
 
 function snapForElement(ctx: EditContext, el: Element, t: number, mode: SplitSnapMode): number {
   if (mode === "none") return t;
-  const fps = ctx.draft.canvas.fps;
+  const fps = exactFps(ctx.draft.canvas.fps);
   if (mode === "sourceFrameCeil" && isSourced(el) && el.speed.mode === "constant") {
     const media = ctx.draft.media[el.mediaId];
     const srcFps = media?.fps;

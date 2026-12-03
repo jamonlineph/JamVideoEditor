@@ -15,6 +15,8 @@ export function setColorGrade(ctx: EditContext, el: Element, patch: Partial<Colo
   assertUnlocked(ctx.draft, el);
   if (reset) for (const k of Object.keys(el.color.grade) as (keyof ColorGrade)[]) el.color.grade[k] = 0;
   Object.assign(el.color.grade, patch);
+  const keyed = Object.keys(reset ? el.color.grade : patch).filter((k) => el.keyframes[`grade.${k as keyof ColorGrade}`]?.length);
+  if (keyed.length) ctx.warn(`${keyed.map((k) => `grade.${k}`).join(", ")} on ${el.id} ${keyed.length === 1 ? "is" : "are"} keyframed; keyframes still drive ${keyed.length === 1 ? "it" : "them"} (use setKeyframe to change a keyframe)`);
   ctx.touch(el.id);
 }
 
@@ -69,9 +71,13 @@ export function applyEffect(
   const target = el as WithEffects;
   assertUnlocked(ctx.draft, el);
   if (opts.remove) {
-    const before = target.effects.length;
-    target.effects = target.effects.filter((e) => (opts.instanceId ? e.instanceId !== opts.instanceId : e.effectId !== opts.effectId));
-    if (target.effects.length === before) throw new EditError("INVALID_ARGUMENT", `Effect not found on ${el.id}`, { effectId: opts.effectId, instanceId: opts.instanceId });
+    const removed = target.effects.filter((e) => (opts.instanceId ? e.instanceId === opts.instanceId : e.effectId === opts.effectId));
+    if (!removed.length) throw new EditError("INVALID_ARGUMENT", `Effect not found on ${el.id}`, { effectId: opts.effectId, instanceId: opts.instanceId });
+    target.effects = target.effects.filter((e) => !removed.includes(e));
+    // Their keyframes go with them.
+    for (const fx of removed) {
+      for (const prop of Object.keys(el.keyframes) as (keyof typeof el.keyframes)[]) if (prop.startsWith(`effect.${fx.instanceId}.`)) delete el.keyframes[prop];
+    }
     ctx.touch(el.id);
     return null;
   }
@@ -81,6 +87,8 @@ export function applyEffect(
     // Only what the caller passed changes: a parameter tweak keeps the intensity, and the other way round.
     if (opts.intensity !== undefined) existing.intensity = opts.intensity;
     if (opts.params) existing.params = { ...existing.params, ...opts.params };
+    const keyed = [...(opts.intensity !== undefined ? ["intensity"] : []), ...Object.keys(opts.params ?? {})].filter((p) => el.keyframes[`effect.${existing.instanceId}.${p}`]?.length);
+    if (keyed.length) ctx.warn(`${keyed.join(", ")} of effect ${existing.instanceId} ${keyed.length === 1 ? "is" : "are"} keyframed; keyframes still drive ${keyed.length === 1 ? "it" : "them"} (use setKeyframe to change a keyframe)`);
     ctx.touch(el.id);
     return existing;
   }

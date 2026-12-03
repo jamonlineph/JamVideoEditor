@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { EditError } from "@openedits/core";
+import { EditError } from "@jamcut/core";
 
 const execFileAsync = promisify(execFile);
 
@@ -33,10 +33,10 @@ export function visionAvailable(): boolean {
 
 /** The compiled Apple Vision helper (built from packages/engine/native/vision.swift). */
 export function visionHelperPath(): string {
-  if (process.env.OPENEDITS_VISION) return process.env.OPENEDITS_VISION;
+  if (process.env.JAMCUT_VISION) return process.env.JAMCUT_VISION;
   if (process.platform !== "darwin") throw new EditError("NOT_IMPLEMENTED", VISION_UNAVAILABLE);
   const here = path.dirname(fileURLToPath(import.meta.url));
-  for (const candidate of [path.resolve(here, "../../bin/openedits-vision"), path.resolve(here, "../bin/openedits-vision")]) {
+  for (const candidate of [path.resolve(here, "../../bin/jamcut-vision"), path.resolve(here, "../bin/jamcut-vision")]) {
     if (fs.existsSync(candidate)) return candidate;
   }
   throw new EditError("NOT_IMPLEMENTED", "The Apple Vision helper is not built (run npm run build on macOS with Xcode command line tools)");

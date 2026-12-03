@@ -6,15 +6,21 @@ import { HexColor } from "./color.js";
  * Canvas positions are normalized (0..1, origin top-left, +y down) and refer to element centers.
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 3;
 
 export const Id = z.string().min(1);
 
 // ---------------------------------------------------------------- canvas
 
-export const AspectRatioSchema = z.enum(["9:16", "16:9", "1:1", "4:5"]);
+export const AspectRatioSchema = z.enum(["9:16", "16:9", "1:1", "4:5", "4:3", "3:4", "21:9", "2:3"]);
 export const ResolutionSchema = z.enum(["720p", "1080p", "4K"]);
-export const FpsSchema = z.union([z.literal(24), z.literal(25), z.literal(30), z.literal(50), z.literal(60)]);
+/**
+ * Project frame rates. 23.976, 29.97 and 59.94 are labels for the exact NTSC rates
+ * (24000/1001, 30000/1001, 60000/1001); frame math goes through `exactFps` so long timelines don't drift.
+ */
+export const FpsSchema = z.union([z.literal(23.976), z.literal(24), z.literal(25), z.literal(29.97), z.literal(30), z.literal(50), z.literal(59.94), z.literal(60)]);
+/** Export frame rates: the project rates plus the low rates GIFs use. */
+export const ExportFpsSchema = z.union([FpsSchema, z.literal(10), z.literal(12), z.literal(15)]);
 
 export const CanvasSchema = z.object({
   aspectRatio: AspectRatioSchema,
@@ -121,13 +127,7 @@ export const KEYFRAME_PROPERTIES = [
   "mask.feather",
   "mask.cornerRadius",
 ] as const;
-export const KeyframePropertySchema = z.enum(KEYFRAME_PROPERTIES);
-export type KeyframeProperty = z.infer<typeof KeyframePropertySchema>;
-
-export const KeyframesSchema = z.partialRecord(KeyframePropertySchema, z.array(KeyframeSchema));
-export type Keyframes = z.infer<typeof KeyframesSchema>;
-
-// ---------------------------------------------------------------- color
+export type StaticKeyframeProperty = (typeof KEYFRAME_PROPERTIES)[number];
 
 export const COLOR_GRADE_KEYS = [
   "exposure",
@@ -145,6 +145,39 @@ export const COLOR_GRADE_KEYS = [
   "fade",
 ] as const;
 export type ColorGradeKey = (typeof COLOR_GRADE_KEYS)[number];
+
+/** A color grade slider over time: `grade.exposure`, `grade.saturation`, ... */
+export type GradeKeyframeProperty = `grade.${ColorGradeKey}`;
+/** An effect's intensity or numeric parameter over time: `effect.<instanceId>.intensity`, `effect.<instanceId>.<param>`. */
+export type EffectKeyframeProperty = `effect.${string}.${string}`;
+export type KeyframeProperty = StaticKeyframeProperty | GradeKeyframeProperty | EffectKeyframeProperty;
+
+const STATIC_KEYFRAME_PROPERTIES = new Set<string>(KEYFRAME_PROPERTIES);
+const GRADE_KEYS = new Set<string>(COLOR_GRADE_KEYS);
+const EFFECT_PROPERTY = /^effect\.([^.\s]+)\.([A-Za-z][A-Za-z0-9_]*)$/;
+
+export function isKeyframeProperty(value: string): value is KeyframeProperty {
+  if (STATIC_KEYFRAME_PROPERTIES.has(value)) return true;
+  if (value.startsWith("grade.")) return GRADE_KEYS.has(value.slice(6));
+  return EFFECT_PROPERTY.test(value);
+}
+
+/** Splits `effect.<instanceId>.<param>`; null for other properties. */
+export function parseEffectProperty(prop: string): { instanceId: string; param: string } | null {
+  const m = EFFECT_PROPERTY.exec(prop);
+  return m ? { instanceId: m[1], param: m[2] } : null;
+}
+
+export const KeyframePropertySchema = z
+  .string()
+  .refine(isKeyframeProperty, { message: `Use one of ${KEYFRAME_PROPERTIES.join(", ")}, grade.<${COLOR_GRADE_KEYS.join("|")}> or effect.<instanceId>.<intensity|param>` })
+  .describe(`${KEYFRAME_PROPERTIES.join(", ")}; grade.<key> for a color slider (grade.exposure, grade.saturation, ...); effect.<instanceId>.intensity or effect.<instanceId>.<numeric param> for an effect`) as unknown as z.ZodType<KeyframeProperty, KeyframeProperty>;
+
+export const KeyframesSchema = z.partialRecord(KeyframePropertySchema, z.array(KeyframeSchema));
+export type Keyframes = Partial<Record<KeyframeProperty, Keyframe[]>>;
+
+// ---------------------------------------------------------------- color
+
 
 const slider = z.number().min(-100).max(100);
 export const ColorGradeSchema = z.object({
@@ -384,6 +417,11 @@ export const VideoElementSchema = z.object({
   audioDetached: z.boolean(),
   linkedAudioId: Id.optional(),
   reverseStatus: z.enum(["none", "pending", "ready"]),
+  /**
+   * A stabilized copy of the source (same timing) drawn instead of `mediaId`, and the strength
+   * (0..100) it was made with. Audio and thumbnails still come from the original.
+   */
+  stabilization: z.object({ strength: z.number().min(0).max(100), mediaId: Id }).optional(),
 });
 
 export const ImageElementSchema = z.object({
@@ -577,6 +615,16 @@ export const BeatMarkerSchema = z.object({
 });
 export type BeatMarker = z.infer<typeof BeatMarkerSchema>;
 
+/** A named point on the timeline: a note to yourself, or a chapter for YouTube descriptions. */
+export const MarkerSchema = z.object({
+  id: Id,
+  timeSeconds: z.number().min(0),
+  name: z.string().max(100),
+  kind: z.enum(["note", "chapter"]),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+});
+export type Marker = z.infer<typeof MarkerSchema>;
+
 export const RippleSettingsSchema = z.object({
   magnetEnabled: z.boolean(),
   snappingEnabled: z.boolean(),
@@ -592,9 +640,17 @@ export const TeleprompterSchema = z.object({
   scrollSpeed: z.number().min(20).max(400),
 });
 
+/** What an export produces: a video file (codec/container below), a GIF, a WebM, the audio mix, or a still of the playhead frame. */
+export const ExportFormatSchema = z.enum(["video", "gif", "webm", "audio", "still"]);
+export type ExportFormat = z.infer<typeof ExportFormatSchema>;
+
 export const ExportSettingsSchema = z.object({
+  /** Added in schema v3. */
+  format: ExportFormatSchema,
+  /** Audio-only exports. Added in schema v3. */
+  audioFormat: z.enum(["mp3", "wav"]),
   resolution: ResolutionSchema,
-  fps: FpsSchema,
+  fps: ExportFpsSchema,
   codec: z.enum(["h264", "hevc", "prores"]),
   quality: z.enum(["low", "medium", "high", "max"]),
   container: z.enum(["mp4", "mov"]),
@@ -618,6 +674,8 @@ export const ProjectSchema = z.object({
   mediaFolders: z.array(MediaFolderSchema),
   transitions: z.array(TransitionSchema),
   beatMarkers: z.array(BeatMarkerSchema),
+  /** Named markers and chapters, sorted by time (added in schema v2). */
+  markers: z.array(MarkerSchema),
   beatDensity: BeatDensitySchema,
   rippleSettings: RippleSettingsSchema,
   teleprompter: TeleprompterSchema,

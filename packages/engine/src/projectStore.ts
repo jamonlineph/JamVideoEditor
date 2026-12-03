@@ -1,8 +1,8 @@
 import { openDatabase, transaction, type Database } from "./sqlite.js";
 import fs from "node:fs";
 import path from "node:path";
-import type { HistoryEntry, MediaTranscript, Project, TranscriptIndex } from "@openedits/core";
-import { migrateProject } from "@openedits/core";
+import type { HistoryEntry, MediaTranscript, Project, TranscriptIndex } from "@jamcut/core";
+import { migrateProject } from "@jamcut/core";
 
 export interface RevisionInfo {
   number: number;

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 /**
- * OpenEdits desktop shell. The editing engine runs as its own Node process (`openedits serve`),
+ * JamCut desktop shell. The editing engine runs as its own Node process (`jamcut serve`),
  * shared with any AI agent connected over MCP; this window is a client of that engine.
  */
 const ROOT = path.resolve(__dirname, "../../..");
@@ -13,14 +13,18 @@ const ROOT = path.resolve(__dirname, "../../..");
 const PACKAGED_CLI = path.join(__dirname, "..", "engine", "cli.mjs");
 const CLI = fs.existsSync(PACKAGED_CLI) ? PACKAGED_CLI : path.join(ROOT, "packages/mcp/dist/cli.js");
 const PACKAGED = CLI === PACKAGED_CLI;
-const TEST = process.env.OPENEDITS_UI_TEST === "1";
+// Settings from before the rename (OpenEdits Studio): OPENEDITS_FOO is read as JAMCUT_FOO.
+for (const [key, value] of Object.entries(process.env)) {
+  if (key.startsWith("OPENEDITS_") && value !== undefined) process.env["JAMCUT_" + key.slice(10)] ??= value;
+}
+const TEST = process.env.JAMCUT_UI_TEST === "1";
 // Same rule as the engine's defaultWorkspaceRoot (packages/engine/src/workspace.ts).
-const legacyWorkspace = path.join(os.homedir(), "Movies", "OpenEdits");
+const legacyWorkspace = path.join(os.homedir(), "Movies", "JamCut");
 const workspace =
-  process.env.OPENEDITS_WORKSPACE ??
-  (process.platform === "darwin" || fs.existsSync(legacyWorkspace) ? legacyWorkspace : path.join(os.homedir(), "Videos", "OpenEdits"));
+  process.env.JAMCUT_WORKSPACE ??
+  (process.platform === "darwin" || fs.existsSync(legacyWorkspace) ? legacyWorkspace : path.join(os.homedir(), "Videos", "JamCut"));
 const engineFile = path.join(workspace, ".engine.json");
-const debug = (...a: unknown[]) => process.env.OPENEDITS_DEBUG && console.error("[desktop]", ...a);
+const debug = (...a: unknown[]) => process.env.JAMCUT_DEBUG && console.error("[desktop]", ...a);
 
 interface EngineInfo {
   pid: number;
@@ -40,9 +44,9 @@ function useBundledTools() {
   const exe = process.platform === "win32" ? ".exe" : "";
   const vendor = path.join(process.resourcesPath ?? "", "vendor");
   const tools: [string, string][] = [
-    ["OPENEDITS_FFMPEG", `ffmpeg${exe}`],
-    ["OPENEDITS_FFPROBE", `ffprobe${exe}`],
-    ["OPENEDITS_VISION", "openedits-vision"],
+    ["JAMCUT_FFMPEG", `ffmpeg${exe}`],
+    ["JAMCUT_FFPROBE", `ffprobe${exe}`],
+    ["JAMCUT_VISION", "jamcut-vision"],
   ];
   for (const [env, file] of tools) {
     const p = path.join(vendor, file);
@@ -62,7 +66,7 @@ async function healthy(info: EngineInfo): Promise<boolean> {
     process.kill(info.pid, 0);
     const res = await fetch(`http://127.0.0.1:${info.port}/health`, { signal: AbortSignal.timeout(1500) });
     const body = (await res.json()) as { name?: string; pid?: number };
-    return body.name === "openedits" && body.pid === info.pid;
+    return body.name === "jamcut" && body.pid === info.pid;
   } catch {
     return false;
   }
@@ -90,13 +94,13 @@ async function startEngine(): Promise<EngineInfo> {
   if (!fs.existsSync(CLI)) throw new Error(`The engine is not built (${CLI} is missing). Run \`npm run build\` first.`);
   // The engine runs on the Node built into Electron, so nothing else has to be installed.
   const node = process.execPath;
-  const child = spawn(node, [CLI, "serve", "--port", "0", ...(process.env.OPENEDITS_AUTOPILOT ? ["--autopilot"] : [])], {
+  const child = spawn(node, [CLI, "serve", "--port", "0", ...(process.env.JAMCUT_AUTOPILOT ? ["--autopilot"] : [])], {
     env: {
       ...process.env,
-      OPENEDITS_WORKSPACE: workspace,
+      JAMCUT_WORKSPACE: workspace,
       ELECTRON_RUN_AS_NODE: "1",
       // A packaged app runs its compositor window from its own binary (see entry.cjs).
-      ...(PACKAGED ? { OPENEDITS_ELECTRON: process.execPath } : {}),
+      ...(PACKAGED ? { JAMCUT_ELECTRON: process.execPath } : {}),
     },
     stdio: ["ignore", "inherit", "pipe"],
     windowsHide: true,
@@ -154,15 +158,15 @@ async function createWindow(info: EngineInfo) {
     minWidth: 640,
     minHeight: 460,
     show: !TEST,
-    backgroundColor: "#0d0e11",
+    backgroundColor: "#0f0d10",
     // The app draws its own title bar. macOS keeps its traffic lights inset; Windows gets native
     // minimize/maximize/close drawn over it; Linux window managers vary, so it keeps a normal frame.
     ...(process.platform === "darwin"
       ? { titleBarStyle: "hiddenInset" as const }
       : process.platform === "win32"
-        ? { titleBarStyle: "hidden" as const, titleBarOverlay: { color: "#15171c", symbolColor: "#e9ebef", height: 44 } }
+        ? { titleBarStyle: "hidden" as const, titleBarOverlay: { color: "#171317", symbolColor: "#f1ebed", height: 44 } }
         : {}),
-    title: "OpenEdits Studio",
+    title: "JamCut Studio",
     webPreferences: {
       // The renderer decodes media with ffmpeg child processes for the live preview.
       nodeIntegration: true,
@@ -173,7 +177,7 @@ async function createWindow(info: EngineInfo) {
   // Only the bundled page runs here: no navigation, no new windows.
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  if (process.env.OPENEDITS_DEBUG) {
+  if (process.env.JAMCUT_DEBUG) {
     win.on("close", () => debug("window close"));
     win.webContents.on("render-process-gone", (_e, d) => debug("renderer gone", d.reason, d.exitCode));
     app.on("before-quit", () => debug("before-quit"));
@@ -181,7 +185,7 @@ async function createWindow(info: EngineInfo) {
     for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(sig, () => debug("signal", sig));
     win.webContents.on("before-input-event", (_e, i) => debug("key", i.type, i.key, i.meta));
   }
-  if (process.env.OPENEDITS_DEBUG) win.webContents.on("console-message", (e) => debug(`renderer ${e.level}:`, e.message, `${e.sourceId}:${e.lineNumber}`));
+  if (process.env.JAMCUT_DEBUG) win.webContents.on("console-message", (e) => debug(`renderer ${e.level}:`, e.message, `${e.sourceId}:${e.lineNumber}`));
   await win.loadFile(path.join(__dirname, "index.html"), { query: { port: String(info.port), token: info.token, workspace } });
 }
 
@@ -260,7 +264,7 @@ app.whenReady().then(async () => {
       process.send?.({ ready: true, port: info.port });
     }
   } catch (e) {
-    dialog.showErrorBox("OpenEdits could not start", (e as Error).message);
+    dialog.showErrorBox("JamCut could not start", (e as Error).message);
     app.quit();
   }
 });

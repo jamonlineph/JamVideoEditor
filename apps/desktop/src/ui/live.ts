@@ -2,7 +2,7 @@ import { ipcRenderer } from "electron";
 import { applyPatches, enablePatches, type Patch } from "immer";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { pathToFileURL } from "node:url";
-import type { Project } from "@openedits/core";
+import type { Project } from "@jamcut/core";
 
 enablePatches();
 
@@ -192,11 +192,11 @@ export class Live {
   }
 }
 
-/** True in the browser build (`openedits serve --web`), where the engine serves this page; false in the desktop app. */
-export const WEB = __OPENEDITS_WEB__;
+/** True in the browser build (`jamcut serve --web`), where the engine serves this page; false in the desktop app. */
+export const WEB = __JAMCUT_WEB__;
 
 const params = new URLSearchParams(location.search);
-export const WORKSPACE = WEB ? (window.__openedits?.workspace ?? "") : (params.get("workspace") ?? "");
+export const WORKSPACE = WEB ? (window.__jamcut?.workspace ?? "") : (params.get("workspace") ?? "");
 // In the browser the page and /live share an origin, and the sign-in cookie carries the token.
 export const live = new Live(WEB ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live` : `ws://127.0.0.1:${params.get("port")}/live?token=${params.get("token")}`);
 

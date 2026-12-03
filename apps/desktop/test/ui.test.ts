@@ -13,7 +13,7 @@ describe("desktop app", () => {
   let agent: Awaited<ReturnType<typeof connectAgent>>;
   let ws: string;
   const media = testMedia();
-  const project = () => app.eval<{ elements: Record<string, Record<string, unknown>>; tracks: { kind: string; elementIds: string[] }[] }>("window.openedits.live.state.project");
+  const project = () => app.eval<{ elements: Record<string, Record<string, unknown>>; tracks: { kind: string; elementIds: string[] }[] }>("window.jamcut.live.state.project");
   const mainIds = async () => (await project()).tracks.find((t) => t.kind === "main")!.elementIds;
   const shot = (name: string) => app.capture(path.join(ws, `${name}.png`));
 
@@ -40,19 +40,19 @@ describe("desktop app", () => {
   });
 
   it("returns to projects without closing the live edit and exposes MCP settings", async () => {
-    const id = await app.eval<string>(`window.openedits.live.state.project.id`);
+    const id = await app.eval<string>(`window.jamcut.live.state.project.id`);
     expect(await app.eval(clickButton("Home", ".editor-titlebar"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".project-card")`);
-    expect(await app.eval(`window.openedits.live.state.appState.openProjectId`)).toBe(id);
+    expect(await app.eval(`window.jamcut.live.state.appState.openProjectId`)).toBe(id);
     expect(await app.eval(clickButton("MCP settings", ".home-titlebar"))).toBe(true);
     await app.waitFor(`document.querySelector("#mcp-url")?.value.endsWith("/mcp")`);
     expect(await app.eval(`document.querySelector(".mcp-config").value.includes("Bearer ••••••••")`)).toBe(true);
     expect(await app.eval(clickButton("Show token", ".mcp-dialog"))).toBe(true);
-    await app.waitFor(`JSON.parse(document.querySelector(".mcp-config").value).mcpServers.jamvideoeditor.headers.Authorization.startsWith("Bearer ") && !document.querySelector(".mcp-config").value.includes("••••••••")`);
+    await app.waitFor(`JSON.parse(document.querySelector(".mcp-config").value).mcpServers.jamcut.headers.Authorization.startsWith("Bearer ") && !document.querySelector(".mcp-config").value.includes("••••••••")`);
     await app.eval(`document.querySelector('button[aria-label="Close MCP settings"]').click()`);
     expect(await app.eval(clickButton("Resume editing", ".resume-project"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".editor .timeline")`);
-    expect(await app.eval(`window.openedits.live.state.project.id`)).toBe(id);
+    expect(await app.eval(`window.jamcut.live.state.project.id`)).toBe(id);
   });
 
   it("shows media, clips and agent edits live", async () => {
@@ -72,7 +72,7 @@ describe("desktop app", () => {
     await app.waitFor(`document.querySelectorAll(".lane.main .clip").length === 2 && [...document.querySelectorAll(".clip .name")].some((n) => n.textContent.includes("Hello Edits"))`);
     await app.waitFor(`[...document.querySelectorAll(".toast.agent")].some((t) => t.textContent.includes("test-agent"))`);
     await app.waitFor(`document.querySelector(".transport .time")?.textContent.startsWith("00:02:00")`);
-    expect(await app.eval(`window.openedits.live.state.project.tracks.length`)).toBeGreaterThanOrEqual(3);
+    expect(await app.eval(`window.jamcut.live.state.project.tracks.length`)).toBeGreaterThanOrEqual(3);
   });
 
   it("draws the composition in the viewport", async () => {
@@ -93,12 +93,14 @@ describe("desktop app", () => {
     const [first] = await mainIds();
     await app.call("setSelection", { elementIds: [first] });
     await app.waitFor(`document.querySelector(".inspector .kind")?.textContent.startsWith("video")`);
+    expect(await app.eval(clickButton("Color", ".inspector-tabs"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".inspector .panel-list")`);
     expect(await app.eval(clickButton("Adjust", ".panel-list"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".inspector .field input[type=range]")`);
-    const before = await app.eval<number>("window.openedits.live.state.version");
+    const before = await app.eval<number>("window.jamcut.live.state.version");
     expect(await app.eval(setSlider("Exposure", 40))).toBe(true);
-    await app.waitFor(`window.openedits.live.state.project.elements[${JSON.stringify(first)}].color.grade.exposure === 40`);
-    expect(await app.eval<number>("window.openedits.live.state.version")).toBe(before + 1);
+    await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].color.grade.exposure === 40`);
+    expect(await app.eval<number>("window.jamcut.live.state.version")).toBe(before + 1);
     await shot("inspector-adjust");
   });
 
@@ -130,6 +132,8 @@ describe("desktop app", () => {
   it("double-clicking a slider restores its default", async () => {
     const [first] = await mainIds();
     await app.call("setSelection", { elementIds: [first] });
+    await app.waitFor(`!!document.querySelector(".inspector-tabs")`);
+    expect(await app.eval(clickButton("Layout", ".inspector-tabs"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".panel-list")`);
     expect(await app.eval(clickButton("Transform", ".panel-list"))).toBe(true);
     const scaleInput = `[...document.querySelectorAll(".inspector .field")].find((f) => f.querySelector("label")?.textContent?.trim().endsWith("Scale")).querySelector("input")`;
@@ -139,9 +143,9 @@ describe("desktop app", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     })()`);
-    await app.waitFor(`window.openedits.live.state.project.elements[${JSON.stringify(first)}].transform.scale > 2`);
+    await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].transform.scale > 2`);
     await app.eval(`${scaleInput}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
-    await app.waitFor(`window.openedits.live.state.project.elements[${JSON.stringify(first)}].transform.scale === 1`);
+    await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].transform.scale === 1`);
   });
 
   it("trims a clip by dragging its edge on the timeline", async () => {
@@ -160,7 +164,7 @@ describe("desktop app", () => {
       return true;
     })()`);
     expect(dragged).toBe(true);
-    await app.waitFor(`window.openedits.live.state.project.elements[${JSON.stringify(first)}].duration < ${before - 0.5}`);
+    await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].duration < ${before - 0.5}`);
     const after = (await project()).elements[first].duration as number;
     expect(after).toBeCloseTo(before - 1, 1); // 60 px at the default 60 px/s
   });
@@ -180,8 +184,8 @@ describe("desktop app", () => {
     const before = await mainIds();
     const engine = JSON.parse(fs.readFileSync(path.join(ws, ".engine.json"), "utf8")) as { pid: number };
     process.kill(engine.pid, "SIGKILL");
-    await app.waitFor(`!window.openedits.live.state.connected`, 5000);
-    await app.waitFor(`window.openedits.live.state.connected && window.openedits.live.state.project`, 30_000);
+    await app.waitFor(`!window.jamcut.live.state.connected`, 5000);
+    await app.waitFor(`window.jamcut.live.state.connected && window.jamcut.live.state.project`, 30_000);
     expect(await mainIds()).toEqual(before);
     const fresh = JSON.parse(fs.readFileSync(path.join(ws, ".engine.json"), "utf8")) as { pid: number };
     expect(fresh.pid).not.toBe(engine.pid);
@@ -222,11 +226,11 @@ describe("desktop app", () => {
     await app.waitFor(`document.querySelectorAll(".text-style-font-list button").length === 1`);
     expect(await app.eval(`document.querySelector('.text-style-font-list button[aria-label="Bebas Neue"] .text-style-sample').textContent`)).toBe("Hello Edits");
     await app.eval(`document.querySelector('.text-style-font-list button[aria-label="Bebas Neue"]').click()`);
-    await app.waitFor(`window.openedits.live.state.project.elements[${titleId}].style.fontFamily === "Bebas Neue"`);
-    expect(await app.eval<number>(`window.openedits.live.state.project.elements[${titleId}].style.fontWeight`)).toBe(400);
+    await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].style.fontFamily === "Bebas Neue"`);
+    expect(await app.eval<number>(`window.jamcut.live.state.project.elements[${titleId}].style.fontWeight`)).toBe(400);
     expect(await app.eval(`!!document.querySelector('.text-style-toggles button[disabled]')`)).toBe(true);
 
-    const before = await app.eval<number>("window.openedits.live.state.version");
+    const before = await app.eval<number>("window.jamcut.live.state.version");
     await app.eval(`(() => {
       const range = [...document.querySelectorAll('.text-style-control')].find((field) => field.querySelector('label')?.textContent === "Size (%)").querySelector('input[type="range"]');
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
@@ -236,7 +240,7 @@ describe("desktop app", () => {
       }
       range.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
     })()`);
-    await app.waitFor(`window.openedits.live.state.project.elements[${titleId}].style.fontSizeNorm === 0.1`);
-    expect(await app.eval<number>("window.openedits.live.state.version")).toBe(before + 1);
+    await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].style.fontSizeNorm === 0.1`);
+    expect(await app.eval<number>("window.jamcut.live.state.version")).toBe(before + 1);
   });
 });

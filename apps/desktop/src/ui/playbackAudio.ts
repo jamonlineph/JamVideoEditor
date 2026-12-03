@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { buildAudioPlan, type Project } from "@openedits/core";
+import { buildAudioPlan, type Project } from "@jamcut/core";
 import { fileUrl, live, WEB } from "./live.js";
 
 const WINDOW_SECONDS = 4;

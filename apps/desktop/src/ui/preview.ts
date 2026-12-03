@@ -1,13 +1,14 @@
 import fs from "node:fs";
-import { compositionDuration, evaluateScene, renderContextFor, renderSizeFor, sceneMediaLayers, type Project, type Scene } from "@openedits/core";
-import { Compositor, loadSceneFonts } from "@openedits/renderer";
-import { MediaManager } from "@openedits/render-host/media";
+import { compositionDuration, evaluateScene, exactFps, frameDuration, renderContextFor, renderSizeFor, sceneMediaLayers, type Project, type Scene, type UserFont } from "@jamcut/core";
+import { Compositor, loadSceneFonts } from "@jamcut/renderer";
+import { checkProjectFonts, userFonts } from "./userFonts.js";
+import { MediaManager } from "@jamcut/render-host/media";
 import { AdaptivePreviewQuality } from "./adaptiveQuality.js";
 import { live } from "./live.js";
 import { PlaybackAudio } from "./playbackAudio.js";
 import { ui } from "./uiStore.js";
 
-const FFMPEG = process.env.OPENEDITS_FFMPEG ?? ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].find((p) => fs.existsSync(p)) ?? "ffmpeg";
+const FFMPEG = process.env.JAMCUT_FFMPEG ?? ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].find((p) => fs.existsSync(p)) ?? "ffmpeg";
 type EditingProxies = Record<string, { path: string; width: number; height: number }>;
 type PreviewMode = "interactive" | "playback" | "seek";
 type FrameRequest = { time: number; mode: PreviewMode; generation: number; requestedAt: number };
@@ -20,7 +21,7 @@ type PlaybackSample = {
 };
 
 function measurePreview(event: string, start: number, end: number, detail: Record<string, number>) {
-  const name = `openedits.preview.${event}`;
+  const name = `jamcut.preview.${event}`;
   performance.clearMeasures(name);
   performance.measure(name, { start, end, detail });
 }
@@ -39,6 +40,7 @@ export class Preview {
   private preparedProject: Project | null = null;
   private proxies?: EditingProxies;
   private preparedProxies?: EditingProxies;
+  private preparedFonts?: UserFont[];
   androidMediaCodec = false;
   private disposed = false;
   private errorReported = false;
@@ -100,8 +102,11 @@ export class Preview {
     try {
       const size = renderSizeFor(project, this.quality.shortSide);
       this.media.setAndroidMediaCodec(this.androidMediaCodec);
-      if (project !== this.preparedProject || proxies !== this.preparedProxies) {
-        this.media.use(renderContextFor(project, { ffmpeg: FFMPEG, editingProxies: proxies }).ctx);
+      const fonts = userFonts();
+      if (project !== this.preparedProject || proxies !== this.preparedProxies || fonts !== this.preparedFonts) {
+        if (project !== this.preparedProject) checkProjectFonts(project);
+        this.media.use(renderContextFor(project, { ffmpeg: FFMPEG, editingProxies: proxies, fonts }).ctx);
+        this.preparedFonts = fonts;
         this.preparedProject = project;
         this.preparedProxies = proxies;
       }
@@ -117,7 +122,7 @@ export class Preview {
       const finished = performance.now();
       if (mode === "playback" && this.playback) {
         const sample = this.playback;
-        const fps = project.canvas.fps;
+        const fps = exactFps(project.canvas.fps);
         const skipped = sample.previousTime === undefined ? 0 : Math.max(0, Math.round((time - sample.previousTime) * fps) - 1);
         const queuedAhead = this.queued && (this.queued.time - time) * fps > 1.5;
         const renderMs = finished - started;
@@ -204,8 +209,8 @@ export class Player {
     if (t >= end - 0.05) t = 0;
     this.preview.startPlayback();
     ui.set({ playing: true, playhead: t });
-    let lastFrame = Math.floor(t * project.canvas.fps + 1e-6);
-    void this.preview.draw(lastFrame / project.canvas.fps, "playback");
+    let lastFrame = Math.floor(t * exactFps(project.canvas.fps) + 1e-6);
+    void this.preview.draw(lastFrame / exactFps(project.canvas.fps), "playback");
     this.audio.configure(project, end);
     await this.audio.prime(t);
     if (generation !== this.generation) return;
@@ -240,15 +245,15 @@ export class Player {
           this.audio.rewind();
           this.audio.time(0);
         } else {
-          this.pause(Math.max(0, end - 1 / currentProject.canvas.fps));
+          this.pause(Math.max(0, end - frameDuration(currentProject.canvas.fps)));
           return;
         }
       }
       this.audio.update(time);
-      const frame = Math.floor(time * currentProject.canvas.fps + 1e-6);
+      const frame = Math.floor(time * exactFps(currentProject.canvas.fps) + 1e-6);
       if (frame !== lastFrame) {
         lastFrame = frame;
-        const seconds = frame / currentProject.canvas.fps;
+        const seconds = frame / exactFps(currentProject.canvas.fps);
         ui.set({ playhead: seconds });
         void this.preview.draw(seconds, "playback");
       }
@@ -277,7 +282,7 @@ export class Player {
   seek(t: number) {
     const project = live.state.project;
     const end = project ? compositionDuration(project) : 0;
-    const time = Math.max(0, Math.min(t, Math.max(0, end - 1 / (project?.canvas.fps ?? 30))));
+    const time = Math.max(0, Math.min(t, Math.max(0, end - frameDuration(project?.canvas.fps ?? 30))));
     if (ui.get().playing) this.pause(time);
     else {
       ui.set({ playhead: time });

@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { EngineHost, visionHelperPath } from "@openedits/engine";
-import { validateProject } from "@openedits/core";
+import { EngineHost, visionHelperPath } from "@jamcut/engine";
+import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
 import { canSpeak, haveWhisper, speechClip, tempWorkspace, testMedia } from "../../engine/test/media.js";
 import { FakeAi } from "../../engine/test/fakeAi.js";
@@ -221,6 +222,75 @@ describe("MCP tool surface", () => {
     await call("convertToOverlay", { elementId: clipB });
     await call("convertToMain", { elementId: clipB, index: 0 });
     const dup = (await call("duplicate", { elementId: overlay })).elementId;
+    {
+      const mediaId = Object.values(host.project.media).find((x) => x.kind === "video")!.id;
+      const sample = await call("sampleSourceColor", { mediaId, u: 0.5, v: 0.5, sourceSeconds: 0.5 });
+      expect(sample.color).toMatch(/^#[0-9A-F]{6}$/);
+    }
+    {
+      const ws = await call("workspaceSummary", { recentExports: 2 });
+      expect(ws.bytes.projects).toBeGreaterThan(0);
+      expect(Array.isArray(ws.recentExports)).toBe(true);
+    }
+    {
+      const intro = (await call("addMarker", { timeSeconds: 0, name: "Intro", kind: "chapter" })).marker;
+      const note = (await call("addMarker", { timeSeconds: 1, name: "check audio" })).marker;
+      await call("updateMarker", { markerId: note.id, kind: "chapter", name: "Main part", color: "#5fd39a" });
+      expect((await call("listMarkers", { kind: "chapter" })).markers).toHaveLength(2);
+      const chapters = await call("exportChapters", { save: true });
+      expect(chapters.text).toBe("0:00 Intro\n0:01 Main part");
+      expect(chapters.warnings.length).toBeGreaterThan(0);
+      expect(fs.readFileSync(chapters.path, "utf8")).toContain("0:00 Intro");
+      await call("removeMarker", { markerId: intro.id });
+      await call("removeMarker", { markerId: note.id });
+      expect(host.project.markers).toEqual([]);
+    }
+    {
+      const target = host.project.tracks[0].elementIds.map((id) => host.project.elements[id]).find((e) => e.type === "video")!;
+      const before = host.project.tracks[0].elementIds.length;
+      const frozen = await call("freezeFrame", { elementId: target.id, atSeconds: target.start + Math.min(0.5, target.duration / 2), durationSeconds: 1.5 });
+      const still = host.project.elements[frozen.elementId];
+      expect(still.type).toBe("image");
+      expect(still.duration).toBeCloseTo(1.5);
+      expect(host.project.tracks[0].elementIds.length).toBe(before + 2);
+      expect(fs.existsSync(host.project.media[frozen.mediaId].path)).toBe(true);
+      await call("undo");
+      expect(host.project.tracks[0].elementIds.length).toBe(before);
+    }
+    {
+      const target = host.project.tracks[0].elementIds.map((id) => host.project.elements[id]).find((e) => e.type === "video")!;
+      const job = await call("stabilizeClip", { elementId: target.id, strength: 30, waitSeconds: 300 });
+      expect(job.status, JSON.stringify(job.error)).toBe("done");
+      const stab = (host.project.elements[target.id] as { stabilization?: { mediaId: string; strength: number } }).stabilization!;
+      expect(stab.strength).toBe(30);
+      const copy = host.project.media[stab.mediaId];
+      expect(copy.name).toMatch(/^Stabilized: /);
+      expect(copy.durationSourceSeconds).toBeCloseTo(host.project.media[(target as { mediaId: string }).mediaId].durationSourceSeconds!, 1);
+      // A second run with the same strength reuses the cached copy.
+      await call("stabilizeClip", { elementId: target.id, off: true });
+      expect((host.project.elements[target.id] as { stabilization?: unknown }).stabilization).toBeUndefined();
+      const started = await call("stabilizeClip", { elementId: target.id, strength: 30, waitSeconds: 0 });
+      const again = await call("jobStatus", { jobId: started.jobId, waitSeconds: 300 });
+      expect(again.result.cached).toBe(true);
+      expect(again.result.stabilizedMediaId).toBe(stab.mediaId);
+      await call("undo");
+    }
+    {
+      const mainBefore = host.project.tracks[0].elementIds.length;
+      const copied = await call("copyElements", { elementIds: [clipB, overlay] });
+      expect(copied.count).toBe(2);
+      const pasted = (await call("pasteElements", { atSeconds: 0 })).elementIds as string[];
+      expect(pasted).toHaveLength(2);
+      expect(host.project.tracks[0].elementIds.length).toBe(mainBefore + 1);
+      expect(host.project.tracks[0].elementIds[0]).toBe(pasted[0]);
+      expect(host.project.elements[pasted[1]].start).toBeGreaterThanOrEqual(0);
+      const cut = await call("copyElements", { elementIds: pasted, cut: true });
+      expect(cut.removedIds).toEqual(expect.arrayContaining(pasted));
+      expect(host.project.tracks[0].elementIds.length).toBe(mainBefore);
+      await call("undo");
+      expect(host.project.elements[pasted[0]]).toBeDefined();
+      await call("redo");
+    }
     const audio = (await call("extractAudio", { elementId: clipB })).audioElementId;
     expect(host.project.elements[audio].type).toBe("audio");
     await call("replaceElementMedia", { elementId: dup, mediaId: medB });
@@ -263,10 +333,40 @@ describe("MCP tool surface", () => {
     await call("setCurve", { elementId: clipB, channel: "luma", points: [{ x: 0, y: 0.05 }, { x: 0.5, y: 0.55 }, { x: 1, y: 1 }] });
     await call("applyFilter", { elementId: adj, filterId: "moody", intensity: 50 });
     await call("applyLUT", { elementId: clipB, lutId: "sony_slog3_sgamut3cine_to_rec709" });
-    expect((await call("applyEffect", { elementId: clipB, effectId: "vignette", intensity: 40 })).effect.effectId).toBe("vignette");
+    {
+      const fx = (await call("applyEffect", { elementId: clipB, effectId: "vignette", intensity: 40 })).effect;
+      expect(fx.effectId).toBe("vignette");
+      // Color sliders and effect settings animate through the same keyframe tools.
+      const start = host.project.elements[clipB].start;
+      await call("setTransformKeyframes", {
+        items: [
+          { elementId: clipB, property: "grade.exposure", offsetSeconds: 0, value: -40 },
+          { elementId: clipB, property: "grade.exposure", offsetSeconds: 1, value: 40 },
+          { elementId: clipB, property: `effect.${fx.instanceId}.intensity`, offsetSeconds: 0, value: 0 },
+          { elementId: clipB, property: `effect.${fx.instanceId}.intensity`, offsetSeconds: 1, value: 100 },
+        ],
+      });
+      const mid = (await call("getElement", { elementId: clipB, time: start + 0.5 })).evaluated;
+      expect(mid["grade.exposure"]).toBeCloseTo(0);
+      expect(mid[`effect.${fx.instanceId}.intensity`]).toBeCloseTo(50);
+      expect(mid["grade.contrast"]).toBeUndefined();
+      await callError("setTransformKeyframe", { elementId: clipB, property: "grade.sparkle", offsetSeconds: 0, value: 1 });
+      await call("removeTransformKeyframe", { elementId: clipB, property: "grade.exposure", all: true });
+      await call("removeTransformKeyframe", { elementId: clipB, property: `effect.${fx.instanceId}.intensity`, all: true });
+    }
 
     // Text.
     await call("editText", { elementId: text, text: "Three quick tips" });
+    {
+      const fontFile = fileURLToPath(new URL("../../renderer/fonts/bebas-neue.woff2", import.meta.url));
+      const imported = await call("importFont", { path: fontFile, family: "Brand Display" });
+      expect(imported.family).toBe("Brand Display");
+      expect((await call("listUserFonts")).families).toContain("Brand Display");
+      await call("setTextFont", { elementId: text, fontFamily: "Brand Display" });
+      expect((host.project.elements[text] as { style: { fontFamily: string } }).style.fontFamily).toBe("Brand Display");
+      expect((await call("removeFont", { family: "Brand Display" })).removed).toHaveLength(1);
+      expect((await call("listUserFonts")).families).not.toContain("Brand Display");
+    }
     await call("setTextFont", { elementId: text, fontFamily: "Futura", fontWeight: 800 });
     await call("setTextStyle", { elementId: text, color: "#FFE14D", fontSizeNorm: 0.08 });
     await call("setTextPosition", { elementId: text, preset: "top" });
@@ -477,6 +577,35 @@ describe("MCP tool surface", () => {
     // Voiceover recording needs the desktop app (tested end to end in apps/desktop/test).
     expect(JSON.stringify(await callError("startVoiceoverRecording", { preRollSeconds: 0 }))).toContain("desktop app");
     expect(JSON.stringify(await callError("stopVoiceoverRecording"))).toContain("desktop app");
+  });
+
+  it("exports captions as SRT and VTT and imports them back", async () => {
+    await call("newProject", { name: "Subtitles" });
+    await call("addCaptions", {
+      segments: [
+        { start: 0.5, end: 1.5, words: [{ text: "Hello", start: 0.5, end: 1 }, { text: "there", start: 1, end: 1.5 }] },
+        { start: 2, end: 3.25, words: [{ text: "General", start: 2, end: 3.25 }] },
+      ],
+    });
+    const outDir = path.join(host.paths.root, "subs-out");
+    const srt = await call("exportSubtitles", { outputDir: outDir });
+    expect(srt.cues).toBe(2);
+    expect(fs.readFileSync(srt.path, "utf8")).toBe("1\n00:00:00,500 --> 00:00:01,500\nHello there\n\n2\n00:00:02,000 --> 00:00:03,250\nGeneral\n");
+    const again = await call("exportSubtitles", { outputDir: outDir });
+    expect(again.path).not.toBe(srt.path);
+    const vtt = await call("exportSubtitles", { outputDir: outDir, format: "vtt", from: 1 });
+    expect(fs.readFileSync(vtt.path, "utf8")).toContain("00:00:00.000 --> 00:00:00.500");
+
+    await call("newProject", { name: "Subtitles back" });
+    const before = host.session.version;
+    const imported = await call("importSubtitles", { path: srt.path, offsetSeconds: 10 });
+    expect(imported.elementIds).toHaveLength(2);
+    expect(host.session.version).toBe(before + 1);
+    const caps = Object.values(host.project.elements).filter((e) => e.type === "caption");
+    expect(caps.map((c) => [c.start, c.duration])).toEqual([[10.5, 1], [12, 1.25]]);
+    await call("undo");
+    expect(JSON.stringify(await callError("exportSubtitles", {}))).toContain("no captions");
+    expect(JSON.stringify(await callError("importSubtitles", { path: path.join(outDir, "missing.srt") }))).toContain("No subtitle file");
   });
 
   it("covers every registered tool", () => {

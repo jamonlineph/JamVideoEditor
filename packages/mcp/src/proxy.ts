@@ -20,7 +20,7 @@ export async function runStdioProxy(info: EngineInfo, log: (msg: string) => void
     remote.send(msg).catch((e: Error) => {
       log(`proxy: send failed: ${e.message}`);
       if ("id" in msg && "method" in msg) {
-        void stdio.send({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: `OpenEdits engine unreachable: ${e.message}` } });
+        void stdio.send({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: `JamCut engine unreachable: ${e.message}` } });
       }
     });
   };

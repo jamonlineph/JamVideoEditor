@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { EditError } from "@openedits/core";
+import { EditError } from "@jamcut/core";
 import { runFfmpeg } from "./ffmpeg.js";
 
 const execFileAsync = promisify(execFile);
@@ -126,13 +126,13 @@ export async function synthesize(text: string, out: string, opts: { voice?: stri
       const script = [
         "Add-Type -AssemblyName System.Speech",
         "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer",
-        "if ($env:OPENEDITS_TTS_VOICE) { $s.SelectVoice($env:OPENEDITS_TTS_VOICE) }",
-        "if ($env:OPENEDITS_TTS_RATE) { $s.Rate = [int]$env:OPENEDITS_TTS_RATE }",
-        "$s.SetOutputToWaveFile($env:OPENEDITS_TTS_OUT)",
-        "$s.Speak([System.IO.File]::ReadAllText($env:OPENEDITS_TTS_TEXT, [System.Text.Encoding]::UTF8))",
+        "if ($env:JAMCUT_TTS_VOICE) { $s.SelectVoice($env:JAMCUT_TTS_VOICE) }",
+        "if ($env:JAMCUT_TTS_RATE) { $s.Rate = [int]$env:JAMCUT_TTS_RATE }",
+        "$s.SetOutputToWaveFile($env:JAMCUT_TTS_OUT)",
+        "$s.Speak([System.IO.File]::ReadAllText($env:JAMCUT_TTS_TEXT, [System.Text.Encoding]::UTF8))",
         "$s.Dispose()",
       ].join("; ");
-      const env = { ...process.env, OPENEDITS_TTS_OUT: raw, OPENEDITS_TTS_TEXT: textFile, OPENEDITS_TTS_VOICE: opts.voice ?? "", OPENEDITS_TTS_RATE: rate ? String(sapiRate(rate)) : "" };
+      const env = { ...process.env, JAMCUT_TTS_OUT: raw, JAMCUT_TTS_TEXT: textFile, JAMCUT_TTS_VOICE: opts.voice ?? "", JAMCUT_TTS_RATE: rate ? String(sapiRate(rate)) : "" };
       await execFileAsync(POWERSHELL, [...PS_ARGS, script], { windowsHide: true, env });
     } else await execFileAsync(b, [...(opts.voice ? ["-v", opts.voice] : []), ...(rate ? ["-s", String(rate)] : []), "-w", raw, "-f", textFile]);
     if (!fs.existsSync(raw) || fs.statSync(raw).size < 64) throw new EditError("INTERNAL", "The system voice produced no audio");

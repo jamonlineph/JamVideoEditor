@@ -1,6 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
 import { z } from "zod";
 import {
   EditError,
+  formatSubtitles,
+  parseSubtitles,
+  subtitleCues,
   TEXT_POSITIONS,
   TextStyleSchema,
   addCaptions,
@@ -21,7 +26,8 @@ import {
   splitCaption,
   type CaptionElement,
   type TextStyle,
-} from "@openedits/core";
+} from "@jamcut/core";
+import { expandHome, importUserFont, listUserFonts, removeUserFont, uniquePath } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
 import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, round } from "./common.js";
 
@@ -44,6 +50,34 @@ function captionIds(ctx: { host: { project: { elements: Record<string, { type: s
 }
 
 export const textTools = [
+  defineTool({
+    name: "listUserFonts",
+    title: "List imported fonts",
+    category: "text",
+    description: "Font files imported into the workspace (its fonts folder): family, file, weight and italic. Use the family with setTextFont; previews and exports load these files on any machine with the workspace.",
+    input: z.object({}),
+    readOnly: true,
+    handler: (_a, ctx) => {
+      const fonts = listUserFonts(ctx.host.paths.fonts);
+      return { folder: ctx.host.paths.fonts, families: [...new Set(fonts.map((f) => f.family))], fonts };
+    },
+  }),
+  defineTool({
+    name: "importFont",
+    title: "Import font",
+    category: "text",
+    description: "Copy a .ttf, .otf, .woff or .woff2 file into the workspace's fonts folder so text can use it (setTextFont with the returned family). The family name is read from the file; pass family to override it (WOFF2 files are named from the file name).",
+    input: z.object({ path: z.string().min(1), family: z.string().min(1).max(100).optional() }),
+    handler: (a, ctx) => importUserFont(ctx.host.paths.fonts, expandHome(a.path), a.family),
+  }),
+  defineTool({
+    name: "removeFont",
+    title: "Remove font",
+    category: "text",
+    description: "Delete an imported font family's files from the workspace. Text that uses it falls back to another font.",
+    input: z.object({ family: z.string().min(1) }),
+    handler: (a, ctx) => ({ removed: removeUserFont(ctx.host.paths.fonts, a.family) }),
+  }),
   defineTool({
     name: "editText",
     title: "Edit text",
@@ -157,6 +191,53 @@ export const textTools = [
       const style = getCatalogItem("captionStyles", a.styleId ?? ctx.host.settings.defaultCaptionStyle);
       const hl = a.highlightColor ?? (style.data as { highlightColor: string }).highlightColor;
       return mutate(ctx, `Add ${a.segments.length} caption${a.segments.length > 1 ? "s" : ""}`, (c) => addCaptions(c, a.segments, { styleId: style.id, highlightColor: hl }).map((e) => e.id), { expectedVersion: a.expectedVersion }, (ids) => ({ elementIds: ids }));
+    },
+  }),
+  defineTool({
+    name: "exportSubtitles",
+    title: "Export subtitles",
+    category: "text",
+    description: "Write the captions as a subtitle file: SubRip (.srt, default) or WebVTT (.vtt), for YouTube, social uploads and players. Each caption is one cue; captions on hidden tracks are left out. from/to match an export of that range (cue times start at 0). Writes to the export folder (outbox, or exportSettings.outputDir) and never overwrites a file.",
+    input: z.object({
+      format: z.enum(["srt", "vtt"]).optional(),
+      from: z.number().min(0).optional(),
+      to: z.number().min(0).optional(),
+      outputDir: z.string().optional(),
+      fileName: z.string().optional().describe("Without extension; defaults to the export file name or project name"),
+    }),
+    handler: (a, ctx) => {
+      const project = ctx.host.project;
+      const format = a.format ?? "srt";
+      const cues = subtitleCues(project, { from: a.from, to: a.to });
+      if (!cues.length) throw new EditError("INVALID_RANGE", "There are no captions to export. Generate or add captions first.");
+      const dir = expandHome(a.outputDir ?? project.exportSettings.outputDir ?? ctx.host.paths.outbox);
+      fs.mkdirSync(dir, { recursive: true });
+      const base = (a.fileName ?? project.exportSettings.fileName ?? project.name).replace(/[\\/:*?"<>|]+/g, " ").trim() || "subtitles";
+      const file = uniquePath(dir, base, format);
+      fs.writeFileSync(file, formatSubtitles(cues, format));
+      return { ok: true, path: file, format, cues: cues.length, durationSeconds: round(cues[cues.length - 1].end, 3) };
+    },
+  }),
+  defineTool({
+    name: "importSubtitles",
+    title: "Import subtitles",
+    category: "text",
+    description: "Add captions from a SubRip (.srt) or WebVTT (.vtt) file. Words are spread evenly within each cue (subtitle files have no word timing). offsetSeconds shifts every cue on the timeline. One undo step.",
+    input: z.object({
+      path: z.string(),
+      offsetSeconds: z.number().optional(),
+      styleId: z.string().optional(),
+      highlightColor: hexColor.optional(),
+      expectedVersion,
+    }),
+    handler: (a, ctx) => {
+      const file = expandHome(a.path);
+      if (!fs.existsSync(file)) throw new EditError("FILE_NOT_FOUND", `No subtitle file at ${file}`);
+      const segments = parseSubtitles(fs.readFileSync(file, "utf8"), a.offsetSeconds ?? 0).filter((s) => s.end > 0).map((s) => ({ ...s, start: Math.max(0, s.start), words: s.words.map((w) => ({ ...w, start: Math.max(0, w.start), end: Math.max(0, w.end) })) }));
+      if (!segments.length) throw new EditError("INVALID_ARGUMENT", `${path.basename(file)} has no subtitle cues (expected .srt or .vtt)`);
+      const style = getCatalogItem("captionStyles", a.styleId ?? ctx.host.settings.defaultCaptionStyle);
+      const hl = a.highlightColor ?? (style.data as { highlightColor: string }).highlightColor;
+      return mutate(ctx, `Import ${segments.length} subtitle${segments.length > 1 ? "s" : ""}`, (c) => addCaptions(c, segments, { styleId: style.id, highlightColor: hl }).map((e) => e.id), { expectedVersion: a.expectedVersion }, (ids) => ({ elementIds: ids }));
     },
   }),
   defineTool({

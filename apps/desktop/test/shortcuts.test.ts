@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionFor, keyOf, SHORTCUT_MAPS, type ShortcutMapId } from "../src/ui/shortcuts.js";
+import { ACTION_GROUPS, actionFor, keyLabel, keyOf, SHORTCUT_MAPS, type ShortcutMapId } from "../src/ui/shortcuts.js";
 
 const key = (k: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "shiftKey" | "altKey", boolean>> = {}) => ({ key: k, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...mods });
 
@@ -27,7 +27,24 @@ describe("shortcut maps", () => {
       resolve: key("\\", { metaKey: true }),
     };
     for (const [id, ev] of Object.entries(split)) expect(actionFor(id as ShortcutMapId, ev), id).toBe("split");
-    expect(actionFor("edits", key("q"))).toBeNull();
+    expect(actionFor("edits", key("q"))).toBe("trimStartToPlayhead");
+    expect(actionFor("edits", key("g"))).toBeNull();
+  });
+
+  it("binds copy/paste and the shortcuts sheet in every layout", () => {
+    for (const id of Object.keys(SHORTCUT_MAPS) as ShortcutMapId[]) {
+      expect(actionFor(id, key("c", { metaKey: true })), id).toBe("copy");
+      expect(actionFor(id, key("v", { ctrlKey: true })), id).toBe("paste");
+      expect(actionFor(id, key("?", { shiftKey: true })), id).toBe("showShortcuts");
+    }
+  });
+
+  it("labels every action and renders keys for people", () => {
+    const labelled = ACTION_GROUPS.flatMap((g) => g.actions.map(([a]) => a)).sort();
+    expect(labelled).toEqual(Object.keys(SHORTCUT_MAPS.edits.keys).sort());
+    expect(keyLabel("Meta+Shift+z", false)).toBe("Ctrl+Shift+Z");
+    expect(keyLabel("Meta+z", true)).toBe("⌘Z");
+    expect(keyLabel("Shift+ArrowRight", false)).toBe("Shift+→");
   });
 
   it("treats Delete and Backspace alike", () => {

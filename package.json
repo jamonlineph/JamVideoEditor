@@ -1,8 +1,8 @@
 {
-  "name": "openedits-studio",
+  "name": "jamcut-studio",
   "private": true,
   "version": "0.1.0",
-  "description": "OpenEdits Studio: local-first NLE with a first-class MCP server",
+  "description": "JamCut Studio: local-first NLE with a first-class MCP server",
   "type": "module",
   "workspaces": [
     "packages/core",
@@ -20,7 +20,7 @@
     "typecheck": "node scripts/build.mjs",
     "test": "npm run build && vitest run",
     "test:watch": "vitest",
-    "openedits": "node packages/mcp/dist/cli.js",
+    "jamcut": "node packages/mcp/dist/cli.js",
     "clean": "node scripts/clean.mjs",
     "test:unit": "vitest run packages/core packages/engine",
     "app": "npm run build && node scripts/app.mjs",
@@ -28,13 +28,13 @@
     "dist:android": "bash apps/android/build.sh"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/ws": "^8.18.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
-    "fast-check": "^4.10.2",
+    "fast-check": "^4.11.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

@@ -28,6 +28,8 @@ export const DEFAULT_RIPPLE: RippleSettings = {
 };
 
 export const DEFAULT_EXPORT: ExportSettings = {
+  format: "video",
+  audioFormat: "mp3",
   resolution: "1080p",
   fps: 30,
   codec: "h264",
@@ -189,6 +191,7 @@ export function createProject(opts: CreateProjectOptions): Project {
     mediaFolders: [],
     transitions: [],
     beatMarkers: [],
+    markers: [],
     beatDensity: "off",
     rippleSettings: { ...DEFAULT_RIPPLE },
     teleprompter: { text: "", fontSize: 48, scrollSpeed: 140 },

@@ -20,6 +20,10 @@ const MIGRATIONS: Record<number, (doc: Raw) => Raw> = {
     exportSettings: { ...DEFAULT_EXPORT, ...((doc.exportSettings as object) ?? {}) },
     brief: doc.brief ?? "",
   }),
+  // v2: named markers and chapters.
+  1: (doc) => ({ ...doc, schemaVersion: 2, markers: doc.markers ?? [] }),
+  // v3: export formats (GIF, WebM, audio only, still).
+  2: (doc) => ({ ...doc, schemaVersion: 3, exportSettings: { format: "video", audioFormat: "mp3", ...((doc.exportSettings as object) ?? {}) } }),
 };
 
 /** Upgrade any stored document to the current schema and validate it. */

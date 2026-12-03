@@ -12,6 +12,12 @@ import {
   applyLut,
   assertCatalogId,
   convertToMain,
+  copyElements,
+  DEFAULT_FREEZE_SECONDS,
+  freezeFrame,
+  freezeSourceTime,
+  pasteElements,
+  type Clipboard,
   convertToOverlay,
   deleteElements,
   duplicateElement,
@@ -35,7 +41,11 @@ import {
   TextStyleSchema,
   type MediaAsset,
   type TextStyle,
-} from "@openedits/core";
+} from "@jamcut/core";
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { runFfmpeg, type EngineHost } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { element, expectedVersion, hexColor, mutate, pageInput, paginate, resolveElementId, round, transformInput } from "./common.js";
 
@@ -422,6 +432,84 @@ export const timelineTools = [
     },
   }),
   defineTool({
+    name: "freezeFrame",
+    title: "Freeze frame",
+    category: "timeline",
+    description: "Hold a main-track video's frame at a time (default: the playhead) for durationSeconds (default 2). The clip is split there and a still of that exact frame (speed and reverse included) is inserted, keeping the clip's look. Everything after moves later.",
+    input: z.object({
+      elementId: z.string().optional().describe("Video clip. Defaults to the selection, then the main clip under the playhead."),
+      atSeconds: z.number().min(0).optional(),
+      durationSeconds: z.number().positive().max(60).optional(),
+      expectedVersion,
+    }),
+    handler: async (a, ctx) => {
+      const project = ctx.host.project;
+      if (a.expectedVersion !== undefined && a.expectedVersion !== ctx.host.session.version)
+        throw new EditError("VERSION_CONFLICT", `Project changed (version ${ctx.host.session.version}, expected ${a.expectedVersion}); re-read and retry`, { currentVersion: ctx.host.session.version });
+      const at = a.atSeconds ?? ctx.host.appState.playheadSeconds;
+      const id = a.elementId
+        ?? ctx.host.appState.selection.elementIds.find((sel) => project.elements[sel]?.type === "video")
+        ?? project.tracks[0].elementIds.find((mid) => { const el = project.elements[mid]; return el.start <= at && at < el.start + el.duration; });
+      if (!id) throw new EditError("INVALID_ARGUMENT", "Select a video clip or put the playhead over one");
+      const el = requireElement(project, id);
+      if (el.type !== "video") throw new EditError("INVALID_ELEMENT_TYPE", `Freeze frame needs a video clip; ${el.id} is ${el.type}`);
+      const media = requireMedia(project, el.mediaId);
+      const sourceSeconds = freezeSourceTime(project, el, at);
+      // One folder per (media, time) keeps the file name readable in the media panel.
+      const hash = createHash("sha1").update(JSON.stringify([media.path, sourceSeconds.toFixed(4)])).digest("hex").slice(0, 12);
+      const dir = path.join(ctx.host.paths.projects, project.id, "stills", hash);
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `${path.parse(media.name).name} freeze ${sourceSeconds.toFixed(2)}s.png`);
+      if (!fs.existsSync(file)) {
+        const tmp = `${file}.tmp.png`;
+        await runFfmpeg(["-y", "-ss", sourceSeconds.toFixed(4), "-i", media.path, "-frames:v", "1", "-update", "1", tmp]);
+        fs.renameSync(tmp, file);
+      }
+      const still = (await ctx.host.importMedia([file], { source: ctx.source })).assets[0];
+      return mutate(
+        ctx,
+        "Freeze frame",
+        (c) => {
+          const target = requireElement(c.draft, id);
+          if (target.type !== "video") throw new EditError("INVALID_ELEMENT_TYPE", `${id} is no longer a video clip`);
+          return freezeFrame(c, target, at, c.draft.media[still.id], a.durationSeconds ?? DEFAULT_FREEZE_SECONDS).id;
+        },
+        {},
+        (imageId) => ({ elementId: imageId, mediaId: still.id, sourceSeconds: round(sourceSeconds, 3) }),
+      );
+    },
+  }),
+  defineTool({
+    name: "copyElements",
+    title: "Copy",
+    category: "timeline",
+    description: "Copy elements (default: the selection) to the engine clipboard, shared by the app and agents. With cut: true they are also deleted (one undo step). Paste with pasteElements, in this or another project.",
+    input: z.object({ elementIds: z.array(z.string()).optional(), cut: z.boolean().optional(), expectedVersion }),
+    handler: (a, ctx) => {
+      const ids = a.elementIds ?? ctx.host.appState.selection.elementIds;
+      const clip = copyElements(ctx.host.project, ids);
+      clipboards.set(ctx.host, clip);
+      const info = { count: clip.items.length, durationSeconds: round(clipboardSpan(clip)) };
+      if (!a.cut) return { ok: true, ...info };
+      const n = clip.items.length;
+      return { ...mutate(ctx, `Cut ${n} element${n > 1 ? "s" : ""}`, (c) => deleteElements(c, clip.items.map((i) => i.element.id)), { expectedVersion: a.expectedVersion }), ...info };
+    },
+  }),
+  defineTool({
+    name: "pasteElements",
+    title: "Paste",
+    category: "timeline",
+    description: "Paste the clipboard at a time (default: the playhead). Main clips are inserted there as a run (splitting a clip if needed); other elements keep their spacing and go to free lanes. Media from another project comes along.",
+    input: z.object({ atSeconds: z.number().min(0).optional(), expectedVersion }),
+    handler: (a, ctx) => {
+      const clip = clipboards.get(ctx.host);
+      if (!clip) throw new EditError("INVALID_ARGUMENT", "The clipboard is empty: copy something first");
+      const at = a.atSeconds ?? ctx.host.appState.playheadSeconds;
+      const n = clip.items.length;
+      return mutate(ctx, `Paste ${n} element${n > 1 ? "s" : ""}`, (c) => pasteElements(c, clip, at), { expectedVersion: a.expectedVersion }, (ids) => ({ elementIds: ids }));
+    },
+  }),
+  defineTool({
     name: "delete",
     title: "Delete",
     category: "timeline",
@@ -458,3 +546,9 @@ export const timelineTools = [
     },
   }),
 ];
+
+const clipboards = new WeakMap<EngineHost, Clipboard>();
+
+function clipboardSpan(clip: Clipboard): number {
+  return Math.max(...clip.items.map((i) => i.element.start + i.element.duration)) - clip.origin;
+}

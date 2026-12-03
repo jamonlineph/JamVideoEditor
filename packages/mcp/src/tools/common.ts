@@ -8,7 +8,7 @@ import {
   type EditContext,
   type Element,
   type Project,
-} from "@openedits/core";
+} from "@jamcut/core";
 import type { ToolContext } from "../defineTool.js";
 
 export const expectedVersion = z

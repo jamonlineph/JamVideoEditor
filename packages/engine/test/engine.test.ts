@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { addMediaToTimeline, mainTrack, splitAt, sequentialIds } from "@openedits/core";
+import { addMediaToTimeline, mainTrack, splitAt, sequentialIds } from "@jamcut/core";
 import { EngineHost, createFfprobe, resolveWorkspace, type ProbeResult } from "../src/index.js";
 import { tempWorkspace, testMedia } from "./media.js";
 
@@ -97,7 +97,7 @@ describe("library and persistence", () => {
     const h1 = host(root);
     const p = h1.newProject({ name: "Locked" });
     const h2 = host(root, { restoreLastProject: false });
-    expect(() => h2.openProject(p.id)).toThrow(/another OpenEdits engine/);
+    expect(() => h2.openProject(p.id)).toThrow(/another JamCut engine/);
     h1.closeProject();
     expect(h2.openProject(p.id).id).toBe(p.id);
   });

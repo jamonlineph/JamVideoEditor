@@ -226,6 +226,7 @@ uniform sampler2D uTex;
 uniform sampler2D uAux;   // second input (glow: the blurred bright pass)
 uniform float uAmount;    // effect intensity 0..1
 uniform vec4 uParams;
+uniform vec4 uParams2;    // more parameters for effects that need more than four
 uniform vec2 uTexel;
 uniform float uTime;      // frame counter (grain)
 uniform float uSeconds;   // timeline seconds (animated effects)
@@ -249,6 +250,9 @@ vec3 unpremul(vec4 c) { return c.a > 1e-4 ? c.rgb / c.a : vec3(0.0); }
 // Width over height of the layer texture, and one "short side" in uv units on each axis.
 float aspect() { return uTexel.y / uTexel.x; }
 vec2 shortUv() { return uTexel / max(uTexel.x, uTexel.y); }
+// BT.709 chroma (Cb, Cr) of a non-premultiplied color, and back.
+vec2 toCbCr(vec3 p) { return vec2(dot(p, vec3(-0.1146, -0.3854, 0.5)), dot(p, vec3(0.5, -0.4542, -0.0458))); }
+vec3 fromYCbCr(float y, vec2 cc) { return vec3(y + 1.5748 * cc.y, y - 0.1873 * cc.x - 0.4681 * cc.y, y + 1.8556 * cc.x); }
 vec4 sampleOr(vec2 uv, vec4 outside) {
   return (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) ? outside : texture(uTex, uv);
 }
@@ -387,6 +391,19 @@ void main() {
       }
     }
     c = mix(c, sum / wsum, uAmount);
+#elif EFFECT_TYPE == 23 // chroma key: uParams = key rgb, similarity 0..1; uParams2 = smoothness 0..1, spill 0..1
+    // Keyed on chroma distance only, so shadows on the screen key like the lit parts.
+    vec3 rgb = unpremul(c);
+    vec2 key = toCbCr(uParams.rgb);
+    vec2 cc = toCbCr(rgb);
+    float edge0 = uParams.w * 0.4;
+    float keep = smoothstep(edge0, edge0 + max(uParams2.x * 0.3, 0.002), distance(cc, key));
+    // Spill: take out the part of the remaining chroma that points toward the key color.
+    vec2 dir = length(key) > 1e-4 ? normalize(key) : vec2(0.0);
+    float toward = max(0.0, dot(cc, dir));
+    vec3 despilled = clamp(fromYCbCr(dot(rgb, LUMA), cc - dir * toward * uParams2.y), 0.0, 1.0);
+    float alpha = mix(1.0, keep, uAmount);
+    c = vec4(mix(rgb, despilled, uAmount) * c.a * alpha, c.a * alpha);
 #endif
   outColor = c;
 }`;
@@ -608,6 +625,7 @@ export const EFFECT_TYPES: Record<string, number> = {
   shake: 20,
   zoom_pulse: 21,
   denoise: 22,
+  chroma_key: 23,
 };
 
 /** The second glow pass (adds the blurred highlights back). */

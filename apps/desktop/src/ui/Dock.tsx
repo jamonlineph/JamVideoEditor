@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { ipcRenderer, webUtils } from "electron";
-import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, fontStack, mainTrack, type MediaAsset } from "@openedits/core";
+import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, fontStack, mainTrack, type MediaAsset } from "@jamcut/core";
 import { fileUrl, live, selectedElements, useFeatures, useLive, WEB, WORKSPACE } from "./live.js";
 import { ui, useUi, type UiState } from "./uiStore.js";
 import { PreviewTile } from "./PreviewTile.js";
@@ -72,7 +72,7 @@ function MediaTab() {
   const [sort, setSort] = useState<"date_imported" | "name" | "duration" | "type">("date_imported");
   const used = useMemo(() => new Set(Object.values(project.elements).flatMap((e) => ("mediaId" in e ? [e.mediaId] : []))), [s.revision]);
   const items = Object.values(project.media)
-    .filter((m) => !m.name.startsWith("Subject mask") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)))
+    .filter((m) => !m.name.startsWith("Subject mask") && !m.name.startsWith("Stabilized: ") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "duration" ? (a.durationSourceSeconds ?? 0) - (b.durationSourceSeconds ?? 0) : sort === "type" ? a.kind.localeCompare(b.kind) : a.importedAt - b.importedAt));
   const add = (m: MediaAsset, overlay = false) => void live.run("addMedia", overlay ? { mediaId: m.id, asOverlay: true, start: ui.get().playhead } : m.kind === "audio" ? { mediaId: m.id, start: ui.get().playhead, role: "music" } : { mediaId: m.id });
   return (
@@ -114,7 +114,7 @@ function MediaTab() {
           key={m.id}
           className="media-item"
           draggable
-          onDragStart={(e) => e.dataTransfer.setData("application/x-openedits-media", m.id)}
+          onDragStart={(e) => e.dataTransfer.setData("application/x-jamcut-media", m.id)}
           onDoubleClick={() => add(m)}
           title="Double-click to add · drag onto the timeline · drop on a clip to replace"
         >
@@ -281,7 +281,7 @@ function TextTab({ captions }: { captions: boolean }) {
             key={c.id}
             className="tile"
             onClick={() => {
-              if (features && !features.transcription) return live.toast("info", "Captions need whisper.cpp (whisper-cli) and a Whisper model. Run `openedits doctor` for setup steps.");
+              if (features && !features.transcription) return live.toast("info", "Captions need whisper.cpp (whisper-cli) and a Whisper model. Run `jamcut doctor` for setup steps.");
               if (!hasMain) return live.toast("info", "Add a talking clip to the main track first");
               live.toast("info", "Transcribing and adding captions…");
               void live.run("generateCaptions", { style: c.id }).then((r) => r && live.toast("info", "Captions added"));

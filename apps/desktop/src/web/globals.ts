@@ -1,5 +1,5 @@
 // Injected into the browser build: the few Node globals the shared UI code touches.
-export const process = { platform: "linux", env: { OPENEDITS_FFMPEG: "ffmpeg" } as Record<string, string | undefined> };
+export const process = { platform: "linux", env: { JAMCUT_FFMPEG: "ffmpeg" } as Record<string, string | undefined> };
 
 export const Buffer = {
   from(data: ArrayBuffer | ArrayBufferView | string): Uint8Array {

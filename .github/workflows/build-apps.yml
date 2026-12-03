@@ -3,7 +3,7 @@ name: Build apps
 # Installable apps for every platform:
 #   macOS   .dmg and .zip for Apple Silicon (arm64) and Intel (x64)
 #   Linux   .deb and .AppImage for x64 and arm64 (also Chromebooks with Linux turned on, and
-#           Googlebooks: the .deb carries `openedits-web`, the editor served to the browser)
+#           Googlebooks: the .deb carries `jamcut-web`, the editor served to the browser)
 #   Windows installer (.exe, x64)
 #   Android / Googlebook: one .apk with the whole editor (engine, FFmpeg, UI) for ARM and Intel/AMD
 # Each build bundles FFmpeg and ffprobe, and checks that the packaged engine starts and finds them.
@@ -48,8 +48,8 @@ jobs:
             os: macos-latest
             tools: "darwin:arm64 darwin:x64"
             dist: --mac --arm64 --x64
-            app: "release/dist/mac-arm64/OpenEdits Studio.app/Contents/MacOS/OpenEdits Studio"
-            resources: "release/dist/mac-arm64/OpenEdits Studio.app/Contents/Resources"
+            app: "release/dist/mac-arm64/JamCut Studio.app/Contents/MacOS/JamCut Studio"
+            resources: "release/dist/mac-arm64/JamCut Studio.app/Contents/Resources"
             files: |
               release/dist/*.dmg
               release/dist/*.zip
@@ -57,7 +57,7 @@ jobs:
             os: ubuntu-latest
             tools: "linux:x64 linux:arm64"
             dist: --linux --x64 --arm64
-            app: release/dist/linux-unpacked/openedits-studio
+            app: release/dist/linux-unpacked/jamcut-studio
             resources: release/dist/linux-unpacked/resources
             files: |
               release/dist/*.deb
@@ -66,7 +66,7 @@ jobs:
             os: windows-latest
             tools: "win32:x64"
             dist: --win --x64
-            app: "release/dist/win-unpacked/OpenEdits Studio.exe"
+            app: "release/dist/win-unpacked/JamCut Studio.exe"
             resources: release/dist/win-unpacked/resources
             files: |
               release/dist/*.exe
@@ -95,7 +95,7 @@ jobs:
           RES="${{ matrix.resources }}"
           EXE=""; [ "$RUNNER_OS" = "Windows" ] && EXE=".exe"
           "$RES/vendor/ffmpeg$EXE" -hide_banner -version | head -1
-          OUT=$(OPENEDITS_WORKSPACE="$RUNNER_TEMP/ws" OPENEDITS_FFMPEG="$RES/vendor/ffmpeg$EXE" OPENEDITS_FFPROBE="$RES/vendor/ffprobe$EXE" \
+          OUT=$(JAMCUT_WORKSPACE="$RUNNER_TEMP/ws" JAMCUT_FFMPEG="$RES/vendor/ffmpeg$EXE" JAMCUT_FFPROBE="$RES/vendor/ffprobe$EXE" \
             "${{ matrix.app }}" "$RES/app/engine/cli.mjs" doctor)
           echo "$OUT"
           echo "$OUT" | grep -q "^ok   ffmpeg"
@@ -105,8 +105,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ./release/dist/OpenEdits-Studio-*-linux-amd64.deb
-          env -u DISPLAY -u WAYLAND_DISPLAY OPENEDITS_WORKSPACE="$RUNNER_TEMP/web-ws" openedits-web > "$RUNNER_TEMP/web.log" 2>&1 &
+          sudo apt-get install -y ./release/dist/JamCut-Studio-*-linux-amd64.deb
+          env -u DISPLAY -u WAYLAND_DISPLAY JAMCUT_WORKSPACE="$RUNNER_TEMP/web-ws" jamcut-web > "$RUNNER_TEMP/web.log" 2>&1 &
           for i in $(seq 1 30); do grep -q "token=" "$RUNNER_TEMP/web.log" && break; sleep 1; done
           cat "$RUNNER_TEMP/web.log"
           LINK=$(grep -o "http://localhost:[0-9]*/?token=[0-9a-f]*" "$RUNNER_TEMP/web.log")
@@ -115,11 +115,11 @@ jobs:
           PAGE=$(curl -sf -b "$RUNNER_TEMP/jar" "${LINK%%\?*}")
           echo "$PAGE" | grep -q app.js
           MANIFEST=$(curl -sf "${LINK%%\?*}manifest.webmanifest")
-          echo "$MANIFEST" | grep -q OpenEdits
+          echo "$MANIFEST" | grep -q JamCut
           # The engine's compositor draws a frame with no display server.
           engine() {
-            env -u DISPLAY -u WAYLAND_DISPLAY OPENEDITS_WORKSPACE="$RUNNER_TEMP/web-ws" ELECTRON_RUN_AS_NODE=1 OPENEDITS_ELECTRON="/opt/OpenEdits Studio/openedits-studio" \
-              "/opt/OpenEdits Studio/openedits-studio" "/opt/OpenEdits Studio/resources/app/engine/cli.mjs" "$@"
+            env -u DISPLAY -u WAYLAND_DISPLAY JAMCUT_WORKSPACE="$RUNNER_TEMP/web-ws" ELECTRON_RUN_AS_NODE=1 JAMCUT_ELECTRON="/opt/JamCut Studio/jamcut-studio" \
+              "/opt/JamCut Studio/jamcut-studio" "/opt/JamCut Studio/resources/app/engine/cli.mjs" "$@"
           }
           engine call newProject '{}' > /dev/null
           engine call addText '{"text":"Googlebook","start":0,"duration":2}' > /dev/null
@@ -127,7 +127,7 @@ jobs:
           echo "$FRAME" | grep '"path"'
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenEdits-Studio-${{ matrix.name }}
+          name: JamCut-Studio-${{ matrix.name }}
           path: ${{ matrix.files }}
           if-no-files-found: error
 
@@ -169,7 +169,7 @@ jobs:
           unzip -l "${apks[0]}" | grep -E "lib/|assets/runtime" | awk '{print $1, $4}' | sort -k2
       - uses: actions/upload-artifact@v4
         with:
-          name: OpenEdits-Studio-Android
+          name: JamCut-Studio-Android
           path: release/dist/*.apk
           if-no-files-found: error
       - name: Let the Android emulator use hardware virtualization, and make room for it
@@ -191,7 +191,7 @@ jobs:
           disk-size: 6144M
           emulator-boot-timeout: 300
           disable-animations: true
-          script: apps/android/emulator-test.sh release/dist/OpenEdits-Studio-*-android.apk release/screenshots
+          script: apps/android/emulator-test.sh release/dist/JamCut-Studio-*-android.apk release/screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -215,4 +215,4 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "OpenEdits Studio $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "JamCut Studio $GITHUB_REF_NAME" --generate-notes

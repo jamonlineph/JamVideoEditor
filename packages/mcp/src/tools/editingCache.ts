@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { EditError } from "@openedits/core";
-import { clearEditingCache, editingCacheStatus, generateEditingProxies, PROXY_JOB_KIND, type JobInfo } from "@openedits/engine";
+import { EditError } from "@jamcut/core";
+import { clearEditingCache, editingCacheStatus, generateEditingProxies, PROXY_JOB_KIND, type JobInfo } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 
 function jobView(job: JobInfo) {

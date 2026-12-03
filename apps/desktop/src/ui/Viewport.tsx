@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { produce } from "immer";
-import { canvasShortSide, clipBoundaries, compositionDuration, type DrawLayer, type Element, type Project } from "@openedits/core";
+import { baselineFit, canvasPixelSize, canvasShortSide, clipBoundaries, frameDuration, compositionDuration, mediaElementPixelRect, type Crop, type DrawLayer, type Element, type Project } from "@jamcut/core";
+import { CROP_ASPECTS, dragCrop, fitAspect, lockRatio, toScreenCrop, type CropAspect, type CropHandle } from "./cropMath.js";
 import { useEditingCache } from "./editingCache.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { live, useLive, WEB } from "./live.js";
@@ -13,7 +14,7 @@ export interface ViewportApi {
 }
 
 type Drag = { mode: "move" | "scale" | "rotate"; startX: number; startY: number; cx: number; cy: number; base: { x: number; y: number; scale: number; rotationDegrees: number }; elementId: string };
-const ANDROID_PREVIEW = WEB && window.__openedits?.android === true;
+const ANDROID_PREVIEW = WEB && window.__jamcut?.android === true;
 
 /** A box around a drawn layer, in canvas pixels. Text sizes are estimated (the compositor rasterizes them). */
 function layerBox(l: DrawLayer): { cx: number; cy: number; w: number; h: number; rot: number } {
@@ -24,6 +25,55 @@ function layerBox(l: DrawLayer): { cx: number; cy: number; w: number; h: number;
     return { cx: l.cx, cy: l.cy, w: est + l.fontPx * 0.6, h: lines * l.fontPx * l.style.lineHeight + l.fontPx * 0.4, rot: l.rotationDegrees };
   }
   return { cx: l.cx, cy: l.cy, w: l.width, h: l.height, rot: l.rotationDegrees };
+}
+
+const NO_CROP: Crop = { left: 0, top: 0, right: 0, bottom: 0 };
+
+/**
+ * The whole, uncropped picture of a video or image clip, in canvas pixels: where its source frame
+ * would be drawn if the crop were removed without moving what is kept. Keyframes are not applied.
+ */
+function cropFrame(project: Project, id: string) {
+  const el = project.elements[id];
+  if (!el || (el.type !== "video" && el.type !== "image")) return null;
+  const media = project.media[el.mediaId];
+  if (!media?.width || !media.height) return null;
+  const crop = el.crop ?? NO_CROP;
+  const canvas = canvasPixelSize(project.canvas);
+  const r = mediaElementPixelRect(project.canvas, el.transform, { width: media.width, height: media.height }, el.crop);
+  const w = r.width / Math.max(0.01, 1 - crop.left - crop.right);
+  const h = r.height / Math.max(0.01, 1 - crop.top - crop.bottom);
+  const sc = toScreenCrop(crop, el.flip);
+  const ox = ((sc.left - sc.right) / 2) * w;
+  const oy = ((sc.top - sc.bottom) / 2) * h;
+  const a = (r.rotationDegrees * Math.PI) / 180;
+  return {
+    canvas,
+    cx: r.cx - (ox * Math.cos(a) - oy * Math.sin(a)),
+    cy: r.cy - (ox * Math.sin(a) + oy * Math.cos(a)),
+    w,
+    h,
+    rot: r.rotationDegrees,
+    media: media.width / media.height,
+    flip: el.flip,
+    screenCrop: sc,
+    fullScale: w / Math.max(1, baselineFit(canvas, { width: media.width, height: media.height }, el.transform.fit).width),
+  };
+}
+
+/** While cropping, draw the clip uncropped over its whole frame so the handles can show what is cut. */
+function withCropFrame(project: Project, id: string | null): Project {
+  const frame = id ? cropFrame(project, id) : null;
+  if (!id || !frame) return project;
+  return produce(project, (copy) => {
+    const el = copy.elements[id];
+    if (el.type !== "video" && el.type !== "image") return;
+    delete el.crop;
+    Object.assign(el.transform, { x: frame.cx / frame.canvas.width, y: frame.cy / frame.canvas.height, scale: frame.fullScale });
+    delete el.keyframes.x;
+    delete el.keyframes.y;
+    delete el.keyframes.scale;
+  });
 }
 
 function withTextStyleDraft(project: Project, draft: UiState["textStyleDraft"]): Project {
@@ -46,10 +96,14 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   const loop = useUi("loop");
   const showGuides = useUi("showGuides");
   const showRecorder = useUi("recorder");
+  const eyedropper = useUi("eyedropper");
+  const cropping = useUi("cropping");
+  const [cropAspect, setCropAspect] = useState<CropAspect>("free");
+  const [cropDraft, setCropDraft] = useState<Crop | null>(null);
   const quality = useUi("previewQuality");
   const project = s.project!;
   const textStyleDraft = useUi("textStyleDraft");
-  const previewProject = useMemo(() => withTextStyleDraft(project, textStyleDraft), [project, textStyleDraft]);
+  const previewProject = useMemo(() => withCropFrame(withTextStyleDraft(project, textStyleDraft), cropping), [project, textStyleDraft, cropping]);
   const cache = useEditingCache();
   const proxies = cache.enabled && cache.projectId === project.id ? cache.proxies : undefined;
   const wrap = useRef<HTMLDivElement>(null);
@@ -210,8 +264,107 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
     void live.run("setSelection", { elementIds: hit ? [hit.elementId] : [] });
   };
 
+  /** Eyedropper: sample the clip's own (unkeyed) pixels under the pointer and store them in the effect. */
+  const sampleColor = (e: React.MouseEvent) => {
+    const target = ui.get().eyedropper;
+    if (!scene || !target) return;
+    const r = canvasRef.current!.getBoundingClientRect();
+    const px = (e.clientX - r.left) / scale;
+    const py = (e.clientY - r.top) / scale;
+    const l = scene.layers.find((x): x is Extract<DrawLayer, { kind: "media" }> => "kind" in x && x.kind === "media" && x.elementId === target.elementId);
+    if (!l) {
+      live.toast("error", "The clip is not on screen at the playhead. Move the playhead over it and try again.");
+      return;
+    }
+    const a = (-l.rotationDegrees * Math.PI) / 180;
+    const dx = px - l.cx;
+    const dy = py - l.cy;
+    let u = (dx * Math.cos(a) - dy * Math.sin(a)) / l.width + 0.5;
+    let v = (dx * Math.sin(a) + dy * Math.cos(a)) / l.height + 0.5;
+    if (u < 0 || u > 1 || v < 0 || v > 1) {
+      live.toast("error", "Click inside the clip to pick its color.");
+      return;
+    }
+    if (l.flip.horizontal) u = 1 - u;
+    if (l.flip.vertical) v = 1 - v;
+    u = l.crop.left + u * (1 - l.crop.left - l.crop.right);
+    v = l.crop.top + v * (1 - l.crop.top - l.crop.bottom);
+    ui.set({ eyedropper: null });
+    void live.call<{ color: string }>("sampleSourceColor", { mediaId: l.mediaId, u, v, sourceSeconds: l.sourceSeconds })
+      .then((res) => live.run("applyEffect", { elementId: target.elementId, effectId: target.effectId, instanceId: target.instanceId, params: { [target.param]: res.color } }))
+      .catch((error: Error) => live.toast("error", error.message));
+  };
+  useEffect(() => {
+    if (!eyedropper) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      ui.set({ eyedropper: null });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [eyedropper]);
+
+  // Crop mode ends when the clip is deselected, playback starts, or on Esc / Enter.
+  useEffect(() => {
+    if (cropping && (selectedId !== cropping || playing || !project.elements[cropping])) ui.set({ cropping: null });
+  }, [cropping, selectedId, playing, project]);
+  useEffect(() => {
+    if (!cropping) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" && e.key !== "Enter") return;
+      if ((e.target as HTMLElement | null)?.closest?.("input, textarea, select")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      ui.set({ cropping: null });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [cropping]);
+  const frame = cropping && layer ? cropFrame(project, cropping) : null;
+  const commitCrop = (screen: Crop) => {
+    if (!frame || !cropping) return Promise.resolve();
+    return live.run("setCrop", { elementId: cropping, ...toScreenCrop(screen, frame.flip), keepInPlace: true });
+  };
+  const beginCrop = (handle: CropHandle) => (e: React.PointerEvent) => {
+    if (!frame || e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const start = frame.screenCrop;
+    const k = box.w / frame.canvas.width;
+    const a = (-frame.rot * Math.PI) / 180;
+    const ratio = lockRatio(cropAspect, frame.media);
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let next = start;
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0;
+      const dy = ev.clientY - y0;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a);
+      const ly = dx * Math.sin(a) + dy * Math.cos(a);
+      next = dragCrop(start, handle, lx / (frame.w * k), ly / (frame.h * k), ratio, frame.media);
+      setCropDraft(next);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      const changed = (Object.keys(next) as (keyof Crop)[]).some((key) => Math.abs(next[key] - start[key]) > 1e-4);
+      if (changed) void commitCrop(next).finally(() => setCropDraft(null));
+      else setCropDraft(null);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  const chooseAspect = (aspect: CropAspect) => {
+    setCropAspect(aspect);
+    const ratio = frame && lockRatio(aspect, frame.media);
+    if (ratio) void commitCrop(fitAspect(ratio, frame.media));
+  };
+
   const duration = compositionDuration(project);
-  const b = layer ? layerBox(layer) : null;
+  const b = layer && !eyedropper && !cropping ? layerBox(layer) : null;
   const reducedQuality = quality === "auto" && drawnShortSide > 0 && drawnShortSide < shortSide;
   function jumpToEdit(direction: -1 | 1) {
     const time = ui.get().playhead;
@@ -253,12 +406,20 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
             <button className="ghost" disabled={!s.connected} onClick={onImportMedia}>Import media</button>
           </div>
         )}
+        {eyedropper && (
+          <div className="eyedropper-overlay" style={{ width: box.w, height: box.h }} onMouseDown={sampleColor}>
+            <span className="eyedropper-hint" role="status">Click the background color to key it out · Esc to cancel</span>
+          </div>
+        )}
         {showGuides && <div className="guides" style={{ width: box.w, height: box.h, backgroundSize: `${box.w / 10}px ${box.h / 10}px` }} />}
         {b && !playing && (
           <div
             className="gizmo"
             style={{ width: b.w * scale, height: b.h * scale, transform: `translate(${(b.cx - b.w / 2) * scale - box.w / 2}px, ${(b.cy - b.h / 2) * scale - box.h / 2}px) rotate(${b.rot}deg)`, left: "50%", top: "50%" }}
             onPointerDown={begin("move")}
+            onDoubleClick={() => {
+              if (el?.type === "video" || el?.type === "image") ui.set({ cropping: el.id });
+            }}
           >
             {[
               [0, 0],
@@ -271,6 +432,38 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
             <div className="rot" onPointerDown={begin("rotate")} title="Rotate (Shift snaps to 15°)" />
           </div>
         )}
+        {frame && !playing && (() => {
+          const k = box.w / frame.canvas.width;
+          const c = cropDraft ?? frame.screenCrop;
+          const pct = (v: number) => `${v * 100}%`;
+          return (
+            <>
+              <div
+                className="crop-frame"
+                style={{ width: frame.w * k, height: frame.h * k, transform: `translate(${(frame.cx - frame.w / 2) * k - box.w / 2}px, ${(frame.cy - frame.h / 2) * k - box.h / 2}px) rotate(${frame.rot}deg)`, left: "50%", top: "50%" }}
+              >
+                <div className="crop-window" style={{ left: pct(c.left), top: pct(c.top), right: pct(c.right), bottom: pct(c.bottom) }} onPointerDown={beginCrop("move")}>
+                  <span className="crop-third v" style={{ left: "33.333%" }} />
+                  <span className="crop-third v" style={{ left: "66.667%" }} />
+                  <span className="crop-third h" style={{ top: "33.333%" }} />
+                  <span className="crop-third h" style={{ top: "66.667%" }} />
+                  {(["tl", "t", "tr", "r", "br", "b", "bl", "l"] as const).map((h) => (
+                    <span key={h} className={`crop-handle ${h}`} aria-label={`Crop ${h}`} onPointerDown={beginCrop(h)} />
+                  ))}
+                </div>
+              </div>
+              <div className="crop-bar" role="toolbar" aria-label="Crop">
+                <div className="segmented" role="radiogroup" aria-label="Crop aspect">
+                  {CROP_ASPECTS.map((a) => (
+                    <button key={a.id} role="radio" aria-checked={cropAspect === a.id} onClick={() => chooseAspect(a.id)}>{a.label}</button>
+                  ))}
+                </div>
+                <button className="ghost" onClick={() => void commitCrop(NO_CROP)}>Reset</button>
+                <button className="primary" onClick={() => ui.set({ cropping: null })}>Done</button>
+              </div>
+            </>
+          );
+        })()}
         {s.appState?.teleprompterOpen && <Teleprompter />}
         {showRecorder && <RecorderPanel />}
       </div>
@@ -284,13 +477,13 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
           <button className="icon ghost jump-edit" aria-label="Previous edit" title="Previous edit" onClick={() => jumpToEdit(-1)}>
             <span className="transport-glyph previous-edit" aria-hidden="true" />
           </button>
-          <button className="icon ghost" aria-label="Back one frame" title="Back one frame" onClick={() => engine?.player.seek(ui.get().playhead - 1 / project.canvas.fps)}>
+          <button className="icon ghost" aria-label="Back one frame" title="Back one frame" onClick={() => engine?.player.seek(ui.get().playhead - frameDuration(project.canvas.fps))}>
             <span className="transport-glyph back-frame" aria-hidden="true" />
           </button>
           <button className="icon play" disabled={!duration} onClick={() => engine?.player.toggle()} aria-label={playing ? "Pause" : "Play"} title="Play / pause (Space)">
             <span className={`transport-glyph ${playing ? "pause-glyph" : "play-glyph"}`} aria-hidden="true" />
           </button>
-          <button className="icon ghost" aria-label="Forward one frame" title="Forward one frame" onClick={() => engine?.player.seek(ui.get().playhead + 1 / project.canvas.fps)}>
+          <button className="icon ghost" aria-label="Forward one frame" title="Forward one frame" onClick={() => engine?.player.seek(ui.get().playhead + frameDuration(project.canvas.fps))}>
             <span className="transport-glyph forward-frame" aria-hidden="true" />
           </button>
           <button className="icon ghost jump-edit" aria-label="Next edit" title="Next edit" onClick={() => jumpToEdit(1)}>

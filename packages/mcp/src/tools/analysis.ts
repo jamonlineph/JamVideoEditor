@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { EditError, mainElementAt, setAutoBeatMarkers } from "@openedits/core";
-import { detectChords, detectHums, detectOnsets, downsampleEnvelope, findPauses, levelStats, octaveBands, quietPoint, rmsEnvelope, type AudioTarget, type LoadedAudio } from "@openedits/engine";
+import { EditError, mainElementAt, setAutoBeatMarkers } from "@jamcut/core";
+import { detectChords, detectHums, detectOnsets, downsampleEnvelope, findPauses, levelStats, octaveBands, quietPoint, rmsEnvelope, type AudioTarget, type LoadedAudio } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { expectedVersion, mutate, round } from "./common.js";
 

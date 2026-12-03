@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { compositionDuration, isAudioKind, mainTrack, type Element, type Project, type Track } from "@openedits/core";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { compositionDuration, isAudioKind, mainTrack, MARKER_COLORS, type Element, type Marker, type Project, type Track } from "@jamcut/core";
 import { additiveClick, live, useLive } from "./live.js";
 import { droppedPaths } from "./Dock.js";
 import { EditorIcon } from "./EditorIcon.js";
-import { formatTime, ui, useUi, capturePointer, seek } from "./uiStore.js";
+import { formatClock, formatTime, ui, useUi, capturePointer, seek } from "./uiStore.js";
 import { TimelineFilmstrip } from "./TimelineFilmstrip.js";
 
 const LANE_H: Record<string, number> = { main: 80, audio: 44, default: 38 };
@@ -76,6 +76,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     setDragState(d);
   };
   const [dropX, setDropX] = useState<number | null>(null);
+  const [editingMarker, setEditingMarker] = useState<string | null>(null);
   const rs = project.rippleSettings;
 
   const snapTargets = useMemo(() => {
@@ -226,7 +227,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   };
 
   const onDrop = (e: React.DragEvent, track: Track) => {
-    const mediaId = e.dataTransfer.getData("application/x-openedits-media");
+    const mediaId = e.dataTransfer.getData("application/x-jamcut-media");
     setDropX(null);
     if (!mediaId) {
       if (!e.dataTransfer.files.length) return;
@@ -270,6 +271,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
           </button>
           <button className="icon ghost" aria-label="Undo" title="Undo" onClick={() => void live.run("undo")}><EditorIcon name="undo" /></button>
           <button className="icon ghost" aria-label="Redo" title="Redo" onClick={() => void live.run("redo")}><EditorIcon name="redo" /></button>
+          <button className="icon ghost" aria-label="Add marker" title="Add marker at playhead (M). Double-click a flag to rename it or make it a chapter." onClick={() => void live.run("addMarker", { timeSeconds: ui.get().playhead })}><EditorIcon name="marker" /></button>
           <span className="sep" />
           <button className={rs.magnetEnabled ? "on" : ""} aria-pressed={rs.magnetEnabled} title="Magnetic main track (no gaps)" onClick={() => void live.run("setRippleTiers", { magnetEnabled: !rs.magnetEnabled })}>
             Magnet
@@ -347,9 +349,27 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
             >
               {ticks.map((t) => (
                 <div key={t} className="tick" style={{ left: t * pps }}>
-                  {formatTime(t, project.canvas.fps).replace(/:00$/, "")}
+                  {Math.abs(t - Math.round(t)) < 1e-6 ? formatClock(t) : formatTime(t, project.canvas.fps)}
                 </div>
               ))}
+              {project.markers.filter((m) => inRange(m.timeSeconds)).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`marker-flag${m.kind === "chapter" ? " chapter" : ""}`}
+                  style={{ left: m.timeSeconds * pps, ...(m.color ? { "--marker": m.color } : {}) } as CSSProperties}
+                  title={`${m.kind === "chapter" ? "Chapter" : "Marker"}: ${m.name} (${formatTime(m.timeSeconds, project.canvas.fps)}). Double-click to edit.`}
+                  aria-label={`${m.kind === "chapter" ? "Chapter" : "Marker"} ${m.name}`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => onSeek(m.timeSeconds)}
+                  onDoubleClick={() => setEditingMarker(m.id)}
+                >
+                  <span>{m.name}</span>
+                </button>
+              ))}
+              {editingMarker && project.markers.some((m) => m.id === editingMarker) && (
+                <MarkerEditor marker={project.markers.find((m) => m.id === editingMarker)!} left={project.markers.find((m) => m.id === editingMarker)!.timeSeconds * pps} onClose={() => setEditingMarker(null)} />
+              )}
               {project.beatMarkers.filter((b) => inRange(b.timeSeconds)).map((b) => (
                 <div key={b.id} className="beat" style={{ left: b.timeSeconds * pps, opacity: 0.4 + 0.6 * (b.strength ?? 1) }} title={`Beat ${b.timeSeconds.toFixed(2)}s`} />
               ))}
@@ -367,7 +387,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                   }
                 }}
                 onDragOver={(e) => {
-                  if (!e.dataTransfer.types.includes("application/x-openedits-media") && !e.dataTransfer.types.includes("Files")) return;
+                  if (!e.dataTransfer.types.includes("application/x-jamcut-media") && !e.dataTransfer.types.includes("Files")) return;
                   e.preventDefault();
                   setDropX(timeAt(e.clientX) * pps);
                 }}
@@ -398,7 +418,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
               </div>
             ))}
             {dropX !== null && <div className="drop-line" style={{ left: dropX }} />}
-            <TimelinePlayhead scroller={scroller} pps={pps} />
+            <TimelinePlayhead scroller={scroller} pps={pps} fps={project.canvas.fps} />
           </div>
         </div>
       </div>
@@ -406,14 +426,19 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   );
 }
 
-function TimelinePlayhead({ scroller, pps }: { scroller: RefObject<HTMLDivElement | null>; pps: number }) {
+function TimelinePlayhead({ scroller, pps, fps }: { scroller: RefObject<HTMLDivElement | null>; pps: number; fps: number }) {
   const marker = useRef<HTMLDivElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     let previous = ui.get().playhead;
     const update = () => {
       const { playhead, playing } = ui.get();
       const x = playhead * pps;
       marker.current!.style.transform = `translateX(${x}px)`;
+      // Updated in place: the playhead moves every frame and must not re-render the timeline.
+      label.current!.textContent = formatTime(playhead, fps);
+      // Keep the label inside the timeline near 0.
+      label.current!.style.transform = x < 32 ? `translateX(${-Math.min(x, 32)}px)` : "translateX(-50%)";
       const el = scroller.current;
       if (el && playing && previous !== playhead && (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 24)) {
         el.scrollLeft = Math.max(0, x - Math.min(80, el.clientWidth / 3));
@@ -422,8 +447,8 @@ function TimelinePlayhead({ scroller, pps }: { scroller: RefObject<HTMLDivElemen
     };
     update();
     return ui.subscribe(update);
-  }, [pps, scroller]);
-  return <div className="playhead" ref={marker} />;
+  }, [pps, fps, scroller]);
+  return <div className="playhead" ref={marker}><span className="playhead-time" ref={label} /></div>;
 }
 
 function Clip({ el, project, pps, selected, drag, onPointerDown }: { el: Element; project: Project; pps: number; selected: boolean; drag: Drag | null; onPointerDown: (e: React.PointerEvent, kind: "body" | "l" | "r") => void }) {
@@ -451,7 +476,7 @@ function Clip({ el, project, pps, selected, drag, onPointerDown }: { el: Element
       {(el.type === "video" || el.type === "image") && <TimelineFilmstrip el={el} project={project} pps={pps} />}
       {hasWaveform && (el.type === "video" || el.type === "audio") && <Waveform el={el} project={project} pps={pps} />}
       <div className="name">
-        {el.type === "video" && width >= 92 && <span className="clip-duration">{formatTime(el.duration, project.canvas.fps).slice(0, 5)}</span>}
+        {el.type === "video" && width >= 92 && <span className="clip-duration">{formatClock(el.duration)}</span>}
         {label}
         {speed}
       </div>
@@ -504,4 +529,51 @@ function Waveform({ el, project, pps }: { el: Extract<Element, { type: "video" |
     };
   }, [el.mediaId, el.sourceInSourceSeconds, el.sourceDurationSourceSeconds, el.duration, el.reversed, el.volume, el.muted, project.id, pps, (el as { audioDetached?: boolean }).audioDetached]);
   return <canvas ref={canvas} />;
+}
+
+/** Small popover under a ruler flag: rename, make it a chapter, pick a color, or remove it. */
+function MarkerEditor({ marker, left, onClose }: { marker: Marker; left: number; onClose: () => void }) {
+  const [name, setName] = useState(marker.name);
+  const box = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    box.current?.querySelector("input")?.select();
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) onClose();
+    };
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, [onClose]);
+  const update = (patch: Record<string, unknown>) => void live.run("updateMarker", { markerId: marker.id, ...patch });
+  return (
+    <form
+      ref={box}
+      className="marker-editor"
+      style={{ left }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") onClose();
+      }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim() && name !== marker.name) update({ name });
+        onClose();
+      }}
+    >
+      <input aria-label="Marker name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+      <div className="row">
+        <label className="row"><input type="checkbox" checked={marker.kind === "chapter"} onChange={(e) => update({ kind: e.target.checked ? "chapter" : "note" })} /> YouTube chapter</label>
+      </div>
+      <div className="row marker-colors" role="group" aria-label="Marker color">
+        {MARKER_COLORS.map((c) => (
+          <button key={c} type="button" aria-label={`Color ${c}`} aria-pressed={(marker.color ?? MARKER_COLORS[0]) === c} style={{ background: c }} onClick={() => update({ color: c === MARKER_COLORS[0] ? null : c })} />
+        ))}
+        <span className="spacer" />
+        <button type="button" className="icon ghost danger" aria-label="Remove marker" title="Remove marker" onClick={() => {
+          void live.run("removeMarker", { markerId: marker.id });
+          onClose();
+        }}><EditorIcon name="delete" /></button>
+      </div>
+    </form>
+  );
 }

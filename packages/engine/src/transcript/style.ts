@@ -1,4 +1,4 @@
-import { CAPTION_STYLES } from "@openedits/core";
+import { CAPTION_STYLES } from "@jamcut/core";
 
 export interface AutoEditPlan {
   removeRetakes: boolean;

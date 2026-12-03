@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { EditError, mainTrack, requireElement, sourceTimeAt, timelineTimeOfSource, type Element, type MediaAsset, type VideoElement, type ImageElement } from "@openedits/core";
+import { EditError, mainTrack, requireElement, sourceTimeAt, timelineTimeOfSource, type Element, type MediaAsset, type VideoElement, type ImageElement } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobContext } from "../jobs.js";
 import { ffmpegPath } from "../ffmpeg.js";

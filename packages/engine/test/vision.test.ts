@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { addMediaToTimeline, addSticker, addText, reframeElement, setCanvas, sourceToCanvas, stackTwoSpeakers, type VideoElement } from "@openedits/core";
+import { addMediaToTimeline, addSticker, addText, reframeElement, setCanvas, sourceToCanvas, stackTwoSpeakers, type VideoElement } from "@jamcut/core";
 import { EngineHost, primarySubject, twoSpeakerSplit, visionHelperPath, type SubjectFrame } from "../src/index.js";
 import { tempWorkspace, testMedia } from "./media.js";
 

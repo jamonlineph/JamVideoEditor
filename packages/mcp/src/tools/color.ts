@@ -16,7 +16,8 @@ import {
   setCurve,
   setHsl,
   type ColorGrade,
-} from "@openedits/core";
+} from "@jamcut/core";
+import { runFfmpeg } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
 import { element, expectedVersion, mutate, resolveElementId } from "./common.js";
 
@@ -24,6 +25,26 @@ const slider = z.number().min(-100).max(100);
 const gradeShape = Object.fromEntries(COLOR_GRADE_KEYS.map((k) => [k, (k === "fade" ? z.number().min(0).max(100) : slider).optional()])) as Record<(typeof COLOR_GRADE_KEYS)[number], z.ZodOptional<z.ZodNumber>>;
 
 export const colorTools = [
+  defineTool({
+    name: "sampleSourceColor",
+    title: "Sample source color",
+    category: "color",
+    description: "The color of a media file at a point (u, v from the top-left, 0..1) and source time, averaged over a small patch. Reads the original pixels, before any effect: use it to pick a green-screen key color.",
+    input: z.object({ mediaId: z.string(), u: z.number().min(0).max(1), v: z.number().min(0).max(1), sourceSeconds: z.number().min(0).optional() }),
+    readOnly: true,
+    handler: async (a, ctx) => {
+      const media = ctx.host.project.media[a.mediaId];
+      if (!media) throw new EditError("MEDIA_NOT_FOUND", `No media with id "${a.mediaId}"`, { mediaId: a.mediaId });
+      if (!media.hasVideo) throw new EditError("UNSUPPORTED_MEDIA", `${media.name} has no picture`);
+      const seek = media.kind === "video" && a.sourceSeconds ? ["-ss", a.sourceSeconds.toFixed(4)] : [];
+      // A patch about 1% of the short side, averaged down to one pixel.
+      const crop = `crop='max(2,min(iw,ih)/100)':'max(2,min(iw,ih)/100)':'min(iw-out_w,max(0,iw*${a.u}-out_w/2))':'min(ih-out_h,max(0,ih*${a.v}-out_h/2))',scale=1:1:flags=area`;
+      const { stdout } = await runFfmpeg([...seek, "-i", media.path, "-frames:v", "1", "-vf", crop, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], { collectStdout: true });
+      if (stdout.length < 3) throw new EditError("INTERNAL", "Could not read a frame from the media");
+      const hex = "#" + [stdout[0], stdout[1], stdout[2]].map((n) => n.toString(16).padStart(2, "0")).join("").toUpperCase();
+      return { color: hex, rgb: [stdout[0], stdout[1], stdout[2]] };
+    },
+  }),
   defineTool({
     name: "getColor",
     title: "Get color",

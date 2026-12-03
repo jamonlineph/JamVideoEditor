@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { EditError } from "@openedits/core";
+import { EditError } from "@jamcut/core";
 
 export type JobStatus = "running" | "done" | "failed" | "cancelled";
 

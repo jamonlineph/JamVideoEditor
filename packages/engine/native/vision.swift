@@ -1,4 +1,4 @@
-// openedits-vision: Apple Vision helper for OpenEdits. All boxes are normalized with a TOP-LEFT origin.
+// jamcut-vision: Apple Vision helper for JamCut. All boxes are normalized with a TOP-LEFT origin.
 //
 //   subjects  <file> --times t,...                      faces and people per frame
 //   saliency  <file> --times t,...                      attention-based salient regions per frame
@@ -42,7 +42,7 @@ func box(_ r: CGRect) -> [String: Double] {
 // MARK: - arguments
 
 var args = Array(CommandLine.arguments.dropFirst())
-guard args.count >= 2 else { fail("usage: openedits-vision <subjects|saliency|track|cutout|masks> <file> [options]") }
+guard args.count >= 2 else { fail("usage: jamcut-vision <subjects|saliency|track|cutout|masks> <file> [options]") }
 let command = args.removeFirst()
 let path = args.removeFirst()
 var options: [String: String] = [:]

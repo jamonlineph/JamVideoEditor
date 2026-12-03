@@ -1,6 +1,6 @@
 import type { CaptionElement, Element, TextStyle } from "../schema.js";
 import { EditError } from "../errors.js";
-import { EPS, cleanTime } from "../units.js";
+import { EPS, cleanTime, exactFps } from "../units.js";
 import type { EditContext } from "../ops/context.js";
 import { finalize, snapshotMain } from "../timeline/finalize.js";
 import { mainTrack } from "../timeline/query.js";
@@ -75,7 +75,7 @@ function clipToSpans(r: Range, spans: Span[]): Range[] {
  */
 export function removeMainRanges(ctx: EditContext, ranges: Range[], snap: "inward" | "outward" = "outward"): number {
   const project = ctx.draft;
-  const fps = project.canvas.fps;
+  const fps = exactFps(project.canvas.fps);
   // Inward keeps every kept word intact (silence removal); outward removes cut words completely.
   const lo = (t: number) => (snap === "inward" ? Math.ceil(t * fps - 1e-6) : Math.floor(t * fps + 1e-6)) / fps;
   const hi = (t: number) => (snap === "inward" ? Math.floor(t * fps + 1e-6) : Math.ceil(t * fps - 1e-6)) / fps;
@@ -332,7 +332,7 @@ export function applyTranscriptOps(ctx: EditContext, ops: TranscriptOp[], transc
         if (rs.length !== 1) throw new EditError("INVALID_ARGUMENT", `Words #${op.from}..#${op.to} are not contiguous on the timeline`);
         const [i, j] = rs[0];
         const r = wordRunSpan(words, i, j, spans, opts.cutPaddingSeconds);
-        const fps = ctx.draft.canvas.fps;
+        const fps = exactFps(ctx.draft.canvas.fps);
         const t0 = Math.floor(r.start * fps + 1e-6) / fps;
         const t1 = Math.ceil(r.end * fps - 1e-6) / fps;
         for (const t of [t1, t0]) {

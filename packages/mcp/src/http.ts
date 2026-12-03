@@ -4,10 +4,10 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { WebSocketServer, type WebSocket } from "ws";
-import { attachRenderPage, type AppState, type ChangeEvent, type EngineHost } from "@openedits/engine";
+import { attachRenderPage, type AppState, type ChangeEvent, type EngineHost } from "@jamcut/engine";
 import { createMcpServer, runTool } from "./server.js";
 import { allTools, VERSION } from "./registry.js";
-import { createWeb, WEB_COOKIE } from "./web.js";
+import { createWeb, LEGACY_WEB_COOKIE, WEB_COOKIE } from "./web.js";
 
 export interface EngineInfo {
   pid: number;
@@ -55,7 +55,14 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
   // the port in the Host header may differ from ours. The name must still be this machine's loopback,
   // which is what stops DNS rebinding.
   const hostOk = (hostHeader: string) => allowedHosts().includes(hostHeader) || (webMode && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(hostHeader));
-  const cookieToken = (req: http.IncomingMessage) => new RegExp(`(?:^|;\\s*)${WEB_COOKIE}=([^;]+)`).exec(req.headers.cookie ?? "")?.[1];
+  // The cookie and header were named openedits_* before the rename; both names are accepted.
+  const cookieToken = (req: http.IncomingMessage) => {
+    for (const name of [WEB_COOKIE, LEGACY_WEB_COOKIE]) {
+      const v = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(req.headers.cookie ?? "")?.[1];
+      if (v) return v;
+    }
+    return undefined;
+  };
   const authorized = (req: http.IncomingMessage, url: URL, o: { allowFileOrigin?: boolean } = {}): boolean => {
     const hostHeader = req.headers.host ?? "";
     if (!hostOk(hostHeader)) return false;
@@ -66,7 +73,7 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
     const site = req.headers["sec-fetch-site"];
     if (site && site !== "same-origin" && site !== "none") return false;
     const auth = req.headers.authorization;
-    const supplied = auth?.startsWith("Bearer ") ? auth.slice(7) : (req.headers["x-openedits-token"] as string | undefined) ?? url.searchParams.get("token") ?? (webMode ? cookieToken(req) : undefined) ?? "";
+    const supplied = auth?.startsWith("Bearer ") ? auth.slice(7) : ((req.headers["x-jamcut-token"] ?? req.headers["x-openedits-token"]) as string | undefined) ?? url.searchParams.get("token") ?? (webMode ? cookieToken(req) : undefined) ?? "";
     return safeEqual(supplied, token);
   };
   const web = opts.web ? createWeb({ ...opts.web, workspace: host.paths.root, token, authorized }) : null;
@@ -103,7 +110,7 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
     try {
       if (url.pathname === "/health" && req.method === "GET") {
         if (!hostOk(req.headers.host ?? "")) return sendJson(res, 403, { error: "forbidden host" });
-        return sendJson(res, 200, { ok: true, name: "openedits", version: VERSION, pid: process.pid });
+        return sendJson(res, 200, { ok: true, name: "jamcut", version: VERSION, pid: process.pid });
       }
       if (web && url.pathname !== "/mcp" && hostOk(req.headers.host ?? "") && (await web.handle(req, res, url))) return;
       if (url.pathname !== "/mcp") return sendJson(res, 404, { error: "not found" });
@@ -151,7 +158,7 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
   server.on("upgrade", (req, socket, head) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     if (web?.upgrade(req, socket, head, url)) return;
-    // Browser mode: the compositor page (a WebView on Android, see OPENEDITS_RENDER_HOST=web) connects here.
+    // Browser mode: the compositor page (a WebView on Android, see JAMCUT_RENDER_HOST=web) connects here.
     if (web && url.pathname === "/web/render-host") {
       if (!authorized(req, url)) {
         socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
@@ -284,7 +291,7 @@ export async function findRunningEngine(engineFile: string): Promise<EngineInfo 
   try {
     const res = await fetch(`http://127.0.0.1:${info.port}/health`, { signal: AbortSignal.timeout(1500) });
     const body = (await res.json()) as { name?: string; pid?: number };
-    if (body.name === "openedits" && body.pid === info.pid) return info;
+    if (body.name === "jamcut" && body.pid === info.pid) return info;
   } catch {
     /* not reachable */
   }

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addMediaToTimeline, compositionDuration, setSound, type Project, type Scene } from "@openedits/core";
+import { addMediaToTimeline, compositionDuration, setSound, type Project, type Scene } from "@jamcut/core";
 import { makeSession } from "../../../packages/core/test/fixtures.js";
 import { PlaybackAudio } from "../src/ui/playbackAudio.js";
 import { Player, Preview } from "../src/ui/preview.js";
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   live: { state: { project: null as Project | null }, call: vi.fn(), toast: vi.fn() },
 }));
 
-vi.mock("@openedits/renderer", () => ({
+vi.mock("@jamcut/renderer", () => ({
   Compositor: class {
     gl = { getExtension: () => null };
     render = mocks.render;
@@ -21,7 +21,7 @@ vi.mock("@openedits/renderer", () => ({
   loadSceneFonts: () => Promise.resolve(),
 }));
 
-vi.mock("@openedits/render-host/media", () => ({
+vi.mock("@jamcut/render-host/media", () => ({
   MediaManager: class {
     prepare = mocks.prepare;
     setAndroidMediaCodec() {}
@@ -75,7 +75,7 @@ describe("preview playback", () => {
     await first;
 
     expect(mocks.render.mock.calls.map(([scene]) => scene.timeSeconds)).toEqual([3]);
-    expect(performance.getEntriesByName("openedits.preview.seek")[0]).toMatchObject({ detail: { timeSeconds: 3 } });
+    expect(performance.getEntriesByName("jamcut.preview.seek")[0]).toMatchObject({ detail: { timeSeconds: 3 } });
   });
 
   it("still presents completed frames during continuous playback and measures skipped frames", async () => {
@@ -91,7 +91,7 @@ describe("preview playback", () => {
     preview.stopPlayback();
 
     expect(mocks.render.mock.calls.map(([scene]) => scene.timeSeconds)).toEqual([0, 2 / 30]);
-    expect(performance.getEntriesByName("openedits.preview.playback")[0]).toMatchObject({
+    expect(performance.getEntriesByName("jamcut.preview.playback")[0]).toMatchObject({
       detail: { framesPresented: 2, framesSkipped: 1 },
     });
   });

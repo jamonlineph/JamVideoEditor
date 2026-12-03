@@ -1,12 +1,12 @@
 import type { Canvas, Crop, Transform } from "./schema.js";
 
-export const ASPECT_RATIOS = ["9:16", "16:9", "1:1", "4:5"] as const;
+export const ASPECT_RATIOS = ["9:16", "16:9", "1:1", "4:5", "4:3", "3:4", "21:9", "2:3"] as const;
 export type AspectRatio = (typeof ASPECT_RATIOS)[number];
 
 export const RESOLUTIONS = ["720p", "1080p", "4K"] as const;
 export type Resolution = (typeof RESOLUTIONS)[number];
 
-export const FRAME_RATES = [24, 25, 30, 50, 60] as const;
+export const FRAME_RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60] as const;
 
 const SHORT_SIDE: Record<Resolution, number> = { "720p": 720, "1080p": 1080, "4K": 2160 };
 

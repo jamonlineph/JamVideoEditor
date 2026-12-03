@@ -15,11 +15,15 @@ const RECIPES: Record<string, string[]> = {
   "counter2.mp4": ["-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=2,format=yuv420p,geq=lum='16+25*if(lt(X\\,W/2)\\,mod(N\\,8)\\,floor(N/8))':cb=128:cr=128", "-f", "lavfi", "-i", "sine=frequency=500:duration=2", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "4", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"],
   // An orange 120x120 square moving right (x = 80 + 100t px) over a noisy blue background.
   "object.mp4": ["-f", "lavfi", "-i", "color=c=0x3A6B8C:s=640x360:r=30:d=3", "-f", "lavfi", "-i", "color=c=0xF0B020:s=120x120:r=30:d=3", "-filter_complex", "[0]noise=alls=12:allf=t,format=yuv420p[bg];[bg][1]overlay=x='80+t*100':y=120,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast"],
+  // A red 200x200 box (centered) on a studio-green screen with a slightly darker band at the top, like uneven lighting.
+  "greenscreen.png": ["-f", "lavfi", "-i", "color=c=0x00B140:s=640x360:d=1", "-vf", "drawbox=x=0:y=0:w=640:h=60:color=0x008A32:t=fill,drawbox=x=220:y=80:w=200:h=200:color=0xD02030:t=fill", "-frames:v", "1"],
+  // A detailed scene with handheld-style jitter: a crop window that wobbles a few pixels every frame.
+  "shaky.mp4": ["-f", "lavfi", "-i", "testsrc2=size=480x300:rate=30:duration=3", "-vf", "crop=w=400:h=240:x='40+14*sin(n*1.9)+6*sin(n*0.7)':y='30+12*cos(n*2.3)+5*sin(n*1.1)',format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12"],
   "photo.png": ["-f", "lavfi", "-i", "testsrc2=size=800x800:rate=1:duration=1", "-frames:v", "1"],
 };
 
 /** Generate (once) small synthetic media files with FFmpeg. */
-export function testMedia(): Record<"clipA" | "clipB" | "music" | "photo" | "counter" | "object", string> {
+export function testMedia(): Record<"clipA" | "clipB" | "music" | "photo" | "counter" | "object" | "greenscreen" | "shaky", string> {
   fs.mkdirSync(MEDIA_DIR, { recursive: true });
   for (const [name, args] of Object.entries(RECIPES)) {
     const out = path.join(MEDIA_DIR, name);
@@ -36,11 +40,13 @@ export function testMedia(): Record<"clipA" | "clipB" | "music" | "photo" | "cou
     photo: path.join(MEDIA_DIR, "photo.png"),
     counter: path.join(MEDIA_DIR, "counter2.mp4"),
     object: path.join(MEDIA_DIR, "object.mp4"),
+    greenscreen: path.join(MEDIA_DIR, "greenscreen.png"),
+    shaky: path.join(MEDIA_DIR, "shaky.mp4"),
   };
 }
 
 export function tempWorkspace(label: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `openedits-${label}-`));
+  return fs.mkdtempSync(path.join(os.tmpdir(), `jamcut-${label}-`));
 }
 
 export { ROOT };
@@ -106,7 +112,7 @@ function has(command: string, args: string[]): boolean {
 export const canSpeak = process.platform === "darwin" || has("espeak-ng", ["--version"]);
 
 /** The whisper.cpp CLI and model the transcript tests need. */
-export const haveWhisper = has(process.env.OPENEDITS_WHISPER ?? "whisper-cli", ["--help"]) && fs.existsSync(path.join(os.homedir(), "Movies", "OpenCut", "models", "ggml-large-v3-turbo-q5_0.bin"));
+export const haveWhisper = has(process.env.JAMCUT_WHISPER ?? "whisper-cli", ["--help"]) && fs.existsSync(path.join(os.homedir(), "Movies", "OpenCut", "models", "ggml-large-v3-turbo-q5_0.bin"));
 
 /** A talking-head style clip with real speech (macOS `say`, eSpeak NG elsewhere), generated once. */
 export function speechClip(): string {
@@ -137,4 +143,10 @@ export function speechClip(): string {
   fs.renameSync(tmp, out);
   fs.rmSync(speech, { force: true });
   return out;
+}
+
+/** RGB of one pixel of an image, at fractions of its width and height. */
+export function rgbAt(file: string, xFrac: number, yFrac: number): [number, number, number] {
+  const buf = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-frames:v", "1", "-vf", `crop=1:1:iw*${xFrac}:ih*${yFrac}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
+  return [buf[0], buf[1], buf[2]];
 }

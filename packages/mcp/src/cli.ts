@@ -6,31 +6,31 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { AutopilotWatcher, EngineHost, autoEditFiles, ffmpegEncoders, ffmpegPath, loadSettings, resolveWorkspace, speechAvailable, visionAvailable, whisperAvailable } from "@openedits/engine";
+import { AutopilotWatcher, EngineHost, autoEditFiles, ffmpegEncoders, ffmpegPath, loadSettings, resolveWorkspace, speechAvailable, visionAvailable, whisperAvailable } from "@jamcut/engine";
 import { createMcpServer } from "./server.js";
 import { findRunningEngine, startHttpServer, type HttpServerHandle } from "./http.js";
 import { runStdioProxy } from "./proxy.js";
 import { connectClient, unwrap } from "./client.js";
 import { allTools, PLANNED_TOOLS, VERSION } from "./registry.js";
 
-const log = (msg: string) => process.stderr.write(`[openedits] ${msg}\n`);
+const log = (msg: string) => process.stderr.write(`[jamcut] ${msg}\n`);
 
-const USAGE = `OpenEdits Studio ${VERSION}
+const USAGE = `JamCut Studio ${VERSION}
 
-  openedits serve [--port N] [--autopilot] [--web]   run the engine (HTTP MCP at /mcp, live WebSocket at /live;
+  jamcut serve [--port N] [--autopilot] [--web]   run the engine (HTTP MCP at /mcp, live WebSocket at /live;
                                    --web also serves the editor to a browser on this machine)
-  openedits mcp [--no-http]        stdio MCP server for AI clients (joins a running engine, or hosts one)
-  openedits call <tool> [json]     call one tool and print the result
-  openedits repl                   interactive: <tool> <json>
-  openedits tools [--json]         list tools (and tools planned for later phases)
-  openedits auto-edit FILE... [--render final|preview|none] [--name NAME]
+  jamcut mcp [--no-http]        stdio MCP server for AI clients (joins a running engine, or hosts one)
+  jamcut call <tool> [json]     call one tool and print the result
+  jamcut repl                   interactive: <tool> <json>
+  jamcut tools [--json]         list tools (and tools planned for later phases)
+  jamcut auto-edit FILE... [--render final|preview|none] [--name NAME]
                                    hands-free: new project, STYLE.md first pass, render to the outbox
-  openedits autopilot [--render final|preview|none]
+  jamcut autopilot [--render final|preview|none]
                                    watch the workspace auto-edit folder and auto-edit every dropped video
-  openedits doctor                 check ffmpeg, ffprobe, whisper.cpp and the model
-  openedits mcp-config             print setup snippets for Claude Code and other clients
+  jamcut doctor                 check ffmpeg, ffprobe, whisper.cpp and the model
+  jamcut mcp-config             print setup snippets for Claude Code and other clients
 
-  --workspace DIR                  use another workspace (default ~/Movies/OpenEdits on macOS, ~/Videos/OpenEdits elsewhere, or $OPENEDITS_WORKSPACE)`;
+  --workspace DIR                  use another workspace (default ~/Movies/JamCut on macOS, ~/Videos/JamCut elsewhere, or $JAMCUT_WORKSPACE)`;
 
 function takeFlag(args: string[], flag: string): boolean {
   const i = args.indexOf(flag);
@@ -62,7 +62,7 @@ async function startHttpWithFallback(host: EngineHost, preferred: number, opts: 
 /** The built browser UI: next to the packaged engine, or in the workspace checkout. */
 function webRoot(): string | undefined {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  return [process.env.OPENEDITS_WEB_ROOT, path.join(here, "..", "web"), path.join(here, "..", "..", "..", "apps", "desktop", "dist", "web")].find((d): d is string => !!d && fs.existsSync(path.join(d, "index.html")));
+  return [process.env.JAMCUT_WEB_ROOT, path.join(here, "..", "web"), path.join(here, "..", "..", "..", "apps", "desktop", "dist", "web")].find((d): d is string => !!d && fs.existsSync(path.join(d, "index.html")));
 }
 
 /** Whether the engine on this port was started with --web (it answers "/" with a page, not a 404). */
@@ -93,7 +93,7 @@ async function cmdServe(args: string[]) {
   const existing = await findRunningEngine(resolveWorkspace().engineFile);
   if (existing && withWeb && (await servesWeb(existing.port))) {
     // Started twice (a second Terminal tab, say): the editor is already up, so show its link again.
-    console.log(`\nOpenEdits Studio is already running. Open this link in your browser:\n\n  http://localhost:${existing.port}/?token=${existing.token}\n`);
+    console.log(`\nJamCut Studio is already running. Open this link in your browser:\n\n  http://localhost:${existing.port}/?token=${existing.token}\n`);
     return;
   }
   if (existing) {
@@ -117,7 +117,7 @@ async function cmdServe(args: string[]) {
   log(`token in ${host.paths.engineFile}`);
   if (withWeb) {
     // stdout, so a launcher script can pick the link up.
-    console.log(`\nOpenEdits Studio is running. Open this link in your browser:\n\n  http://localhost:${http.port}/?token=${http.token}\n\nKeep this window open while you edit. Press Ctrl+C to stop.\n`);
+    console.log(`\nJamCut Studio is running. Open this link in your browser:\n\n  http://localhost:${http.port}/?token=${http.token}\n\nKeep this window open while you edit. Press Ctrl+C to stop.\n`);
   }
   const watcher = withAutopilot ? new AutopilotWatcher({ workspaceRoot: host.paths.root, log }) : null;
   if (watcher) {
@@ -174,7 +174,7 @@ async function cmdMcp(args: string[]) {
 
 async function cmdCall(args: string[]) {
   const [tool, json] = args;
-  if (!tool) throw new Error("usage: openedits call <tool> [json]");
+  if (!tool) throw new Error("usage: jamcut call <tool> [json]");
   const input = json ? JSON.parse(json) : {};
   const c = await connectClient();
   try {
@@ -187,9 +187,9 @@ async function cmdCall(args: string[]) {
 }
 
 async function cmdRepl() {
-  const c = await connectClient("openedits-repl");
+  const c = await connectClient("jamcut-repl");
   log(`connected (${c.mode}). Type: <tool> <json>   e.g. appState {}   ("exit" to quit)`);
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "openedits> " });
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "jamcut> " });
   rl.prompt();
   for await (const line of rl) {
     const trimmed = line.trim();
@@ -238,7 +238,7 @@ function renderOption(args: string[]): "final" | "preview" | "none" {
 async function cmdAutoEdit(args: string[]) {
   const render = renderOption(args);
   const name = takeOption(args, "--name");
-  if (!args.length) throw new Error("usage: openedits auto-edit FILE... [--render final|preview|none] [--name NAME]");
+  if (!args.length) throw new Error("usage: jamcut auto-edit FILE... [--render final|preview|none] [--name NAME]");
   const job = await autoEditFiles(args, { render, name, onStep: (s) => log(s) });
   process.stdout.write(JSON.stringify(job, null, 2) + "\n");
   process.exitCode = job.status === "done" ? 0 : 1;
@@ -276,11 +276,11 @@ async function cmdDoctor() {
     ["node", process.version, "Node 22+"],
     // The binaries the engine will really use (bundled ones in the packaged app, else the PATH).
     ["ffmpeg", version(ffmpegPath(), ["-version"]), ffmpegFix],
-    ["ffprobe", version(process.env.OPENEDITS_FFPROBE ?? "ffprobe", ["-version"]), ffmpegFix],
+    ["ffprobe", version(process.env.JAMCUT_FFPROBE ?? "ffprobe", ["-version"]), ffmpegFix],
     ["H.264 encoder", h264, "install a full ffmpeg build (with libx264)"],
   ];
   const optional: [string, string | null, string][] = [
-    ["whisper-cli", (await whisperAvailable()) ? "installed (transcripts, captions, filler and retake removal)" : null, mac ? "brew install whisper-cpp" : "download whisper.cpp from github.com/ggml-org/whisper.cpp/releases, add whisper-cli to PATH (or set OPENEDITS_WHISPER)"],
+    ["whisper-cli", (await whisperAvailable()) ? "installed (transcripts, captions, filler and retake removal)" : null, mac ? "brew install whisper-cpp" : "download whisper.cpp from github.com/ggml-org/whisper.cpp/releases, add whisper-cli to PATH (or set JAMCUT_WHISPER)"],
     ["whisper model", fs.existsSync(settings.whisperModelPath) ? settings.whisperModelPath : null, `download ggml-large-v3-turbo-q5_0.bin from huggingface.co/ggerganov/whisper.cpp to ${settings.whisperModelPath}`],
     ["text to speech", (await speechAvailable()) ? (mac ? "macOS voices" : win ? "Windows voices" : "eSpeak NG") : null, mac || win ? "no system voice found" : "sudo apt install espeak-ng"],
     ["subject vision", visionAvailable() ? "Apple Vision" : null, mac ? "install the Xcode command line tools, then npm run build" : "macOS only (auto reframe, cutouts, tracking, subject effects)"],
@@ -296,17 +296,17 @@ function cmdMcpConfig() {
   const cli = fileURLToPath(import.meta.url);
   const node = process.execPath;
   console.log("Claude Code:");
-  console.log(`  claude mcp add openedits -- ${node} ${cli} mcp\n`);
+  console.log(`  claude mcp add jamcut -- ${node} ${cli} mcp\n`);
   console.log("JSON (Claude Desktop / other clients):");
-  console.log(JSON.stringify({ mcpServers: { openedits: { command: node, args: [cli, "mcp"] } } }, null, 2));
-  console.log(`\nWith a running engine (openedits serve), clients can also connect over HTTP at http://127.0.0.1:<port>/mcp`);
+  console.log(JSON.stringify({ mcpServers: { jamcut: { command: node, args: [cli, "mcp"] } } }, null, 2));
+  console.log(`\nWith a running engine (jamcut serve), clients can also connect over HTTP at http://127.0.0.1:<port>/mcp`);
   console.log(`using the bearer token in ${resolveWorkspace().engineFile}.`);
 }
 
 export async function main(argv = process.argv.slice(2)) {
   const args = [...argv];
   const ws = takeOption(args, "--workspace");
-  if (ws) process.env.OPENEDITS_WORKSPACE = path.resolve(ws);
+  if (ws) process.env.JAMCUT_WORKSPACE = path.resolve(ws);
   const cmd = args.shift();
   switch (cmd) {
     case "serve":

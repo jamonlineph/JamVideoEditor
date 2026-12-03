@@ -2,10 +2,10 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { EditError, applyTranscriptOps, cleanTime, isFillerWord, mainTrack, removeMainRanges, type MediaTranscript, type OpResult, type TranscriptIndex, type TranscriptOp, type TranscriptWord } from "@openedits/core";
+import { EditError, applyTranscriptOps, cleanTime, frameDuration, isFillerWord, mainTrack, removeMainRanges, type MediaTranscript, type OpResult, type TranscriptIndex, type TranscriptOp, type TranscriptWord } from "@jamcut/core";
 import { parseStyleGuide, type AutoEditPlan } from "./style.js";
 import { findRetakesWithAi } from "../ai/features.js";
-import { timelineWords } from "@openedits/core";
+import { timelineWords } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobContext, JobInfo } from "../jobs.js";
 import { decodePcm, runFfmpeg } from "../ffmpeg.js";
@@ -18,10 +18,10 @@ const VERBATIM_PROMPT = "Umm, let me think like, hmm... Okay, here's what I'm, l
 const SAMPLE_RATE = 16000;
 const CHUNK_SECONDS = 60;
 
-export const whisperPath = () => process.env.OPENEDITS_WHISPER ?? "whisper-cli";
+export const whisperPath = () => process.env.JAMCUT_WHISPER ?? "whisper-cli";
 
 const WHISPER_MISSING =
-  "Transcription needs whisper.cpp (the whisper-cli program), which is not installed. macOS: `brew install whisper-cpp`. Windows and Linux: download it from github.com/ggml-org/whisper.cpp/releases and add it to PATH, or set OPENEDITS_WHISPER to its full path.";
+  "Transcription needs whisper.cpp (the whisper-cli program), which is not installed. macOS: `brew install whisper-cpp`. Windows and Linux: download it from github.com/ggml-org/whisper.cpp/releases and add it to PATH, or set JAMCUT_WHISPER to its full path.";
 
 let whisperFound: { path: string; ok: boolean } | undefined;
 
@@ -378,7 +378,7 @@ export class TranscriptService {
         // Keep a little air next to speech, but cut silence at the clip's own edges completely.
         const start = s <= el.start + 0.02 ? el.start : s + pad;
         const end = e >= clipEnd - 0.02 ? clipEnd : e - pad;
-        if (end - start >= 1 / project.canvas.fps) ranges.push({ start, end });
+        if (end - start >= frameDuration(project.canvas.fps)) ranges.push({ start, end });
       }
     }
     const notes = ["Silences were found from the audio (no transcript; install whisper.cpp for word-accurate cuts, fillers and retakes)"];

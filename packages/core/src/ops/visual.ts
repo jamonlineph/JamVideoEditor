@@ -10,11 +10,12 @@ import type {
   Transform,
   VideoElement,
 } from "../schema.js";
-import { KEYFRAME_PROPERTIES } from "../schema.js";
+import { COLOR_GRADE_KEYS, KEYFRAME_PROPERTIES, parseEffectProperty, type ColorGradeKey, type EffectInstance } from "../schema.js";
 import { EditError } from "../errors.js";
+import { findCatalogItem } from "../catalog/index.js";
 import { EPS, cleanTime } from "../units.js";
 import { evaluateKeyframes, upsertKeyframe } from "../keyframes.js";
-import { aspectValue, canvasPixelSize, centerCropToAspect } from "../canvas.js";
+import { aspectValue, baselineFit, canvasPixelSize, centerCropToAspect, croppedSize } from "../canvas.js";
 import { assertUnlocked, isOnMain, requireElement, requireMedia } from "../timeline/query.js";
 import { attachToTrack, findOrCreateLane } from "../timeline/tracks.js";
 import { defaultColor, defaultMask, defaultTransform } from "../defaults.js";
@@ -26,24 +27,46 @@ import { trimEndTo } from "./edit.js";
 const TRANSFORM_PROPS = ["x", "y", "scale", "rotationDegrees"] as const;
 type TransformProp = (typeof TRANSFORM_PROPS)[number];
 
-/** Keyframeable properties for an element type. */
+/** Keyframeable properties for an element: transform, mask and volume, plus its color sliders and effect settings. */
 export function keyframeableProperties(el: Element): KeyframeProperty[] {
-  switch (el.type) {
-    case "audio":
-      return ["volume"];
-    case "adjustment":
-      return ["opacity"];
-    case "video":
-      return [...KEYFRAME_PROPERTIES];
-    default:
-      return KEYFRAME_PROPERTIES.filter((p) => p !== "volume");
-  }
+  const base: KeyframeProperty[] =
+    el.type === "audio" ? ["volume"]
+    : el.type === "adjustment" ? ["opacity"]
+    : el.type === "video" ? [...KEYFRAME_PROPERTIES]
+    : KEYFRAME_PROPERTIES.filter((p) => p !== "volume");
+  if ("color" in el) base.push(...COLOR_GRADE_KEYS.map((k) => `grade.${k}` as const));
+  if ("effects" in el) for (const fx of el.effects) base.push(...effectKeyframeParams(fx).map((param) => `effect.${fx.instanceId}.${param}` as const));
+  return base;
+}
+
+/** The catalog's numeric parameters for an effect, with their defaults. */
+function effectNumberParams(effectId: string): Map<string, number> {
+  const params = (findCatalogItem("effects", effectId)?.data as { params?: { name: string; type: string; default: unknown }[] } | undefined)?.params ?? [];
+  return new Map(params.filter((p) => p.type === "number").map((p) => [p.name, Number(p.default)]));
+}
+
+/** An effect's settings that can change over time: its intensity and numeric parameters (set or defaulted). */
+export function effectKeyframeParams(fx: EffectInstance): string[] {
+  const set = Object.keys(fx.params).filter((k) => typeof fx.params[k] === "number" && k !== "maskStartSourceSeconds");
+  return [...new Set(["intensity", ...effectNumberParams(fx.effectId).keys(), ...set])];
+}
+
+function effectOf(el: Element, instanceId: string): EffectInstance | undefined {
+  return "effects" in el ? el.effects.find((fx) => fx.instanceId === instanceId) : undefined;
 }
 
 /** Static (non-animated) value of a property; used as the keyframe fallback. */
 export function keyframeFallback(el: Element, prop: KeyframeProperty): number {
   if (prop === "volume") return "volume" in el ? el.volume : 1;
   if (prop === "opacity") return "opacity" in el ? el.opacity : 1;
+  if (prop.startsWith("grade.")) return "color" in el ? el.color.grade[prop.slice(6) as ColorGradeKey] : 0;
+  const effect = parseEffectProperty(prop);
+  if (effect) {
+    const fx = effectOf(el, effect.instanceId);
+    if (!fx) return 0;
+    const v = effect.param === "intensity" ? fx.intensity : (fx.params[effect.param] ?? effectNumberParams(fx.effectId).get(effect.param));
+    return typeof v === "number" ? v : 0;
+  }
   if (prop.startsWith("mask.")) {
     if (!("mask" in el)) return 0;
     const key = prop.slice(5) as keyof Mask;
@@ -63,6 +86,10 @@ function requireVisual(el: Element): asserts el is Extract<Element, { transform:
 }
 
 function requireKeyframeable(el: Element, prop: KeyframeProperty) {
+  const effect = parseEffectProperty(prop);
+  if (effect && !effectOf(el, effect.instanceId)) {
+    throw new EditError("INVALID_ARGUMENT", `No effect instance ${effect.instanceId} on ${el.id}`, { effects: "effects" in el ? el.effects.map((fx) => ({ instanceId: fx.instanceId, effectId: fx.effectId })) : [] });
+  }
   if (!keyframeableProperties(el).includes(prop)) {
     throw new EditError("INVALID_ARGUMENT", `Property "${prop}" cannot be keyframed on a ${el.type} element`, {
       allowed: keyframeableProperties(el),
@@ -160,7 +187,15 @@ export function removeKeyframe(ctx: EditContext, el: Element, property: Keyframe
 }
 
 function writeStatic(el: Element, prop: KeyframeProperty, value: number) {
-  if (prop === "volume" && "volume" in el) el.volume = value;
+  const effect = parseEffectProperty(prop);
+  if (effect) {
+    const fx = effectOf(el, effect.instanceId);
+    if (fx && effect.param === "intensity") fx.intensity = Math.max(0, Math.min(100, value));
+    else if (fx) fx.params[effect.param] = value;
+  } else if (prop.startsWith("grade.") && "color" in el) {
+    const key = prop.slice(6) as ColorGradeKey;
+    el.color.grade[key] = Math.max(key === "fade" ? 0 : -100, Math.min(100, value));
+  } else if (prop === "volume" && "volume" in el) el.volume = value;
   else if (prop === "opacity" && "opacity" in el) el.opacity = value;
   else if (prop.startsWith("mask.") && "mask" in el) (el.mask as Record<string, unknown>)[prop.slice(5)] = value;
   else if ("transform" in el) el.transform[prop as TransformProp] = value;
@@ -195,6 +230,45 @@ export function setCrop(ctx: EditContext, el: Element, crop: Crop | undefined) {
     el.crop = crop;
   } else delete el.crop;
   ctx.touch(el.id);
+}
+
+/**
+ * Crop without moving what stays: the kept part of the picture stays exactly where it is on the
+ * canvas (same size and place), as when cropping in a photo editor. Without this, a new crop is
+ * re-fitted to the canvas around the clip's center. Position and scale keyframes are left alone.
+ */
+export function cropInPlace(ctx: EditContext, el: Element, crop: Crop | undefined) {
+  requireCroppable(el);
+  const before = el.crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  setCrop(ctx, el, crop);
+  const after = crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  const media = ctx.draft.media[el.mediaId];
+  if (!media?.width || !media.height) return;
+  const size = { width: media.width, height: media.height };
+  const canvas = canvasPixelSize(ctx.draft.canvas);
+  const t = el.transform;
+  const keyed = (p: string) => (el.keyframes as Record<string, unknown[] | undefined>)[p]?.length;
+  // The whole (uncropped) frame as it is drawn now.
+  const shown = baselineFit(canvas, croppedSize(size, before), t.fit);
+  const fullW = (shown.width * t.scale) / Math.max(0.01, 1 - before.left - before.right);
+  const fullH = (shown.height * t.scale) / Math.max(0.01, 1 - before.top - before.bottom);
+  // Center of a crop window relative to the frame's center, before rotation (flips mirror it).
+  const offset = (c: Crop) => ({
+    x: ((c.left - c.right) / 2) * fullW * (el.flip.horizontal ? -1 : 1),
+    y: ((c.top - c.bottom) / 2) * fullH * (el.flip.vertical ? -1 : 1),
+  });
+  const o0 = offset(before);
+  const o1 = offset(after);
+  const a = (t.rotationDegrees * Math.PI) / 180;
+  const dx = o1.x - o0.x;
+  const dy = o1.y - o0.y;
+  if (!keyed("x")) t.x = cleanTime(t.x + (dx * Math.cos(a) - dy * Math.sin(a)) / canvas.width);
+  if (!keyed("y")) t.y = cleanTime(t.y + (dx * Math.sin(a) + dy * Math.cos(a)) / canvas.height);
+  if (!keyed("scale")) {
+    const base = baselineFit(canvas, croppedSize(size, after), t.fit);
+    const want = fullW * Math.max(0.01, 1 - after.left - after.right);
+    if (base.width > 0) t.scale = Math.min(50, Math.max(0.01, want / base.width));
+  }
 }
 
 export function setFlip(ctx: EditContext, el: Element, flip: Partial<Flip>) {

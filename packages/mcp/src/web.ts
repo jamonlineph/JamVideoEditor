@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { WebSocketServer, type WebSocket } from "ws";
 
 /**
- * Browser mode (`openedits serve --web`): the editor's UI is served over loopback HTTP instead of
+ * Browser mode (`jamcut serve --web`): the editor's UI is served over loopback HTTP instead of
  * running in an Electron window. Used where there is no desktop to open a window on but a browser
  * can reach the machine's localhost: a Googlebook's Linux Terminal, a headless box behind an SSH
  * tunnel. The page is the same UI; the things it did with Node (running ffmpeg to decode frames,
@@ -24,7 +24,9 @@ export interface WebOptions {
   authorized: (req: http.IncomingMessage, url: URL) => boolean;
 }
 
-export const WEB_COOKIE = "openedits_token";
+export const WEB_COOKIE = "jamcut_token";
+/** The cookie's name before the app was renamed from OpenEdits Studio; still accepted. */
+export const LEGACY_WEB_COOKIE = "openedits_token";
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -56,11 +58,11 @@ const TYPES: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>OpenEdits Studio</title>
-<body style="font:16px system-ui;background:#0d0e11;color:#e9ebef;display:grid;place-items:center;height:100vh;margin:0">
-<div style="max-width:520px;padding:24px;line-height:1.5"><h2>OpenEdits Studio</h2>
+const SIGN_IN_PAGE = `<!doctype html><meta charset="utf-8"><title>JamCut Studio</title>
+<body style="font:16px system-ui;background:#0f0d10;color:#f1ebed;display:grid;place-items:center;height:100vh;margin:0">
+<div style="max-width:520px;padding:24px;line-height:1.5"><h2>JamCut Studio</h2>
 <p>This browser is not signed in to the editor yet. Open the full link that the Terminal printed when you started
-<code>openedits-web</code> (it ends in <code>?token=…</code>). You only need to do that once per browser.</p></div>`;
+<code>jamcut-web</code> (it ends in <code>?token=…</code>). You only need to do that once per browser.</p></div>`;
 
 export function createWeb(opts: WebOptions) {
   const uploads = path.join(opts.workspace, "uploads");
@@ -146,7 +148,7 @@ export function createWeb(opts: WebOptions) {
       const port = req.socket.localPort;
       json(res, 200, {
         port,
-        config: { mcpServers: { jamvideoeditor: {
+        config: { mcpServers: { jamcut: {
           serverUrl: `http://127.0.0.1:${port}/mcp`,
           headers: { Authorization: `Bearer ${opts.token}` },
         } } },
@@ -155,7 +157,7 @@ export function createWeb(opts: WebOptions) {
     }
     if (p === "/web/config.js" && req.method === "GET") {
       res.writeHead(200, { "content-type": TYPES[".js"], "cache-control": "no-store" });
-      res.end(`window.__openedits = ${JSON.stringify({ workspace: opts.workspace, home: os.homedir(), android: process.env.OPENEDITS_ANDROID === "1" })};\n`);
+      res.end(`window.__jamcut = ${JSON.stringify({ workspace: opts.workspace, home: os.homedir(), android: process.env.JAMCUT_ANDROID === "1" })};\n`);
       return true;
     }
     if (p === "/web/file" && (req.method === "GET" || req.method === "HEAD")) {

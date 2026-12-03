@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { EditError, compositionDuration, fpsExpression, frameTimes, renderContextFor, renderSizeFor, type Project } from "@openedits/core";
+import { listUserFonts } from "../fonts.js";
+import { EditError, compositionDuration, exactFps, fpsExpression, fpsRational, frameTimes, renderContextFor, renderSizeFor, type Project } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobInfo } from "../jobs.js";
 import { expandHome, ffmpegEncoders, ffmpegPath, runFfmpeg, videoEncoderArgs, writeWav } from "../ffmpeg.js";
@@ -35,16 +36,16 @@ const BITRATE_1080P30 = { low: 5e6, medium: 8e6, high: 12e6, max: 24e6 } as cons
 const FAST_PRESET_HEIGHT = { "fast-720p": 720, "fast-1080p": 1080 } as const;
 
 async function androidFastEncoder(width: number, height: number, fps: number, bitrate: number, signal: AbortSignal) {
-  const names = process.env.OPENEDITS_ANDROID_AVC_ENCODERS?.split(",").filter(Boolean);
+  const names = process.env.JAMCUT_ANDROID_AVC_ENCODERS?.split(",").filter(Boolean);
   const encoder = "h264_mediacodec";
-  if (!names?.length || process.env.OPENEDITS_NO_HWACCEL || !ffmpegEncoders().has(encoder)) return;
+  if (!names?.length || process.env.JAMCUT_NO_HWACCEL || !ffmpegEncoders().has(encoder)) return;
   // The device may expose an encoder that rejects this resolution, rotation or buffer format.
   const probeSignal = AbortSignal.any([signal, AbortSignal.timeout(4_000)]);
   for (const name of names) {
     if (probeSignal.aborted) break;
     const args = ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=nv12", "-c:v", encoder, "-ndk_codec", "1", "-codec_name", name, "-b:v", String(bitrate)];
     try {
-      const probe = await runFfmpeg(["-v", "error", "-f", "lavfi", "-i", `color=s=${width}x${height}:r=${fps}`, "-frames:v", "2", ...args, "-f", "h264", "-"], { signal: probeSignal, collectStdout: true });
+      const probe = await runFfmpeg(["-v", "error", "-f", "lavfi", "-i", `color=s=${width}x${height}:r=${fpsRational(fps)}`, "-frames:v", "2", ...args, "-f", "h264", "-"], { signal: probeSignal, collectStdout: true });
       if (probe.stdout.length) return { encoder, args };
     } catch {
       signal.throwIfAborted();
@@ -52,7 +53,54 @@ async function androidFastEncoder(width: number, height: number, fps: number, bi
   }
 }
 
-function uniquePath(dir: string, base: string, ext: string): string {
+/** `<dir>/<base>.<ext>`, or `<base> (2).<ext>` and so on: exports never overwrite a file. */
+/** GIFs are capped so they stay shareable: at most 15 fps and 720 px on the long side. */
+export const GIF_MAX_FPS = 15;
+export const GIF_MAX_LONG_SIDE = 720;
+
+function gifShortSide(project: Project, shortSide: number): number {
+  const [w, h] = project.canvas.aspectRatio.split(":").map(Number);
+  const ratio = Math.max(w, h) / Math.min(w, h);
+  return Math.min(shortSide, Math.floor(GIF_MAX_LONG_SIDE / ratio));
+}
+
+function hasEncoder(name: string): boolean {
+  const available = ffmpegEncoders();
+  return available.size === 0 || available.has(name);
+}
+
+/** One pass: build a palette from the whole clip, then map frames onto it (needs all frames, fine at GIF sizes). */
+function gifEncoderArgs(): { encoder: string; args: string[] } {
+  return {
+    encoder: "gif",
+    args: ["-filter_complex", "[0:v]split[a][b];[a]palettegen=stats_mode=diff:max_colors=256[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle[gif]", "-map", "[gif]", "-loop", "0"],
+  };
+}
+
+function webmVideoArgs(bitrate: number): { encoder: string; args: string[] } {
+  const encoder = hasEncoder("libvpx-vp9") ? "libvpx-vp9" : hasEncoder("libvpx") ? "libvpx" : "";
+  if (!encoder) throw new EditError("INTERNAL", "This ffmpeg has no VP9 or VP8 encoder (libvpx). Export as MP4 instead, or install a full ffmpeg build.");
+  const b = String(Math.round(bitrate));
+  const vp9 = encoder === "libvpx-vp9" ? ["-row-mt", "1", "-tile-columns", "2"] : [];
+  return { encoder, args: ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", encoder, "-b:v", b, "-deadline", "good", "-cpu-used", "4", ...vp9] };
+}
+
+function webmAudioArgs(): string[] {
+  if (hasEncoder("libopus")) return ["-c:a", "libopus", "-b:a", "160k"];
+  if (hasEncoder("libvorbis")) return ["-c:a", "libvorbis", "-q:a", "5"];
+  throw new EditError("INTERNAL", "This ffmpeg has no Opus or Vorbis encoder for WebM audio. Export as MP4 instead.");
+}
+
+function exportBaseName(project: Project): string {
+  return (project.exportSettings.fileName ?? project.name).replace(/[\\/:*?"<>|]+/g, " ").trim() || "export";
+}
+
+function frameStamp(seconds: number): string {
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
+}
+
+export function uniquePath(dir: string, base: string, ext: string): string {
   let candidate = path.join(dir, `${base}.${ext}`);
   for (let n = 2; fs.existsSync(candidate); n++) candidate = path.join(dir, `${base} (${n}).${ext}`);
   return candidate;
@@ -89,12 +137,12 @@ export class RenderService {
 
   /** Everything the render host needs to draw this project, plus warnings about sources it cannot show faithfully. */
   private context(project: Project, opts: { hideCaptions?: boolean } = {}) {
-    return renderContextFor(project, { ffmpeg: ffmpegPath(), hideCaptions: opts.hideCaptions, ...(process.env.OPENEDITS_NO_HWACCEL ? { hwaccel: false } : {}) });
+    return renderContextFor(project, { ffmpeg: ffmpegPath(), hideCaptions: opts.hideCaptions, fonts: listUserFonts(this.host.paths.fonts), ...(process.env.JAMCUT_NO_HWACCEL ? { hwaccel: false } : {}) });
   }
 
   private clampTime(project: Project, t: number): number {
     const duration = compositionDuration(project);
-    return Math.max(0, Math.min(t, Math.max(0, duration - 0.5 / project.canvas.fps)));
+    return Math.max(0, Math.min(t, Math.max(0, duration - 0.5 / exactFps(project.canvas.fps))));
   }
 
   /** Render one composited frame of the timeline to an image file. */
@@ -185,33 +233,36 @@ export class RenderService {
     return { path: out, width: r.width, height: r.height, columns, times, warnings: [], name, kind, ...(duration !== undefined ? { durationSourceSeconds: duration } : {}) };
   }
 
-  /** Start rendering the timeline to a video file. Returns a job to poll or wait on. */
+  /**
+   * Start rendering the timeline. Previews and fast presets are H.264 MP4; exports follow the
+   * project's export format (video, GIF, WebM, audio only, or a still of the playhead frame).
+   * Returns a job to poll or wait on.
+   */
   startRender(opts: { mode: "preview" | "export"; preset?: keyof typeof FAST_PRESET_HEIGHT; startSeconds?: number; endSeconds?: number; shortSide?: number; fps?: number; outputPath?: string }): JobInfo {
     const host = this.host;
     const project = host.project; // immutable snapshot: later edits do not affect this render
     const settings = project.exportSettings;
     const preview = opts.mode === "preview";
     const preset = preview ? undefined : opts.preset;
-    const fps = preset ? 30 : opts.fps ?? (preview ? Math.min(project.canvas.fps, 30) : settings.fps);
+    const format = preview || preset ? "video" : settings.format;
+    if (format === "audio") return this.startAudioExport(project, opts);
+    if (format === "still") return this.startStillExport(project, opts);
+    const gif = format === "gif";
+    const webm = format === "webm";
+    // A frame rate label (29.97) and its exact value (30000/1001), which all frame math uses.
+    const fpsLabel = preset ? 30 : opts.fps ?? (preview ? Math.min(project.canvas.fps, 30) : gif ? Math.min(settings.fps, GIF_MAX_FPS) : settings.fps);
+    const fps = exactFps(fpsLabel);
     const times = frameTimes(project, { startSeconds: opts.startSeconds, endSeconds: opts.endSeconds }, fps);
     if (!times.length) throw new EditError("INVALID_RANGE", "Nothing to render: the timeline (or the requested range) is empty");
-    const size = renderSizeFor(project, preset ? FAST_PRESET_HEIGHT[preset] : opts.shortSide ?? (preview ? 540 : SHORT_SIDE[settings.resolution]));
-    const codec = preview || preset ? "h264" : settings.codec;
-    const container = codec === "prores" ? "mov" : preview || preset ? "mp4" : settings.container;
+    const shortSide = preset ? FAST_PRESET_HEIGHT[preset] : opts.shortSide ?? (preview ? 540 : gif ? gifShortSide(project, SHORT_SIDE[settings.resolution]) : SHORT_SIDE[settings.resolution]);
+    const size = renderSizeFor(project, shortSide);
+    const codec = preview || preset ? "h264" : webm ? "vp9" : gif ? "gif" : settings.codec;
+    const container = gif ? "gif" : webm ? "webm" : codec === "prores" ? "mov" : preview || preset ? "mp4" : settings.container;
     const quality = preview ? "low" : settings.quality;
     const scale = ((size.width * size.height) / (1080 * 1920)) * Math.pow(fps / 30, 0.75);
-    const bitrate = Math.round(Math.max(600e3, BITRATE_1080P30[quality] * scale * (codec === "hevc" ? 0.65 : 1) * (preview ? 1.6 : 1)));
-    const safeName = (settings.fileName ?? project.name).replace(/[\\/:*?"<>|]+/g, " ").trim() || "export";
-    let out = opts.outputPath;
-    if (!out) {
-      if (preview) out = path.join(this.cacheDir("previews"), `preview-${this.stamp()}.mp4`);
-      else {
-        const dir = settings.outputDir ?? host.paths.outbox;
-        fs.mkdirSync(dir, { recursive: true });
-        out = uniquePath(dir, safeName, container);
-      }
-    }
-    const output = out;
+    const bitrate = Math.round(Math.max(600e3, BITRATE_1080P30[quality] * scale * (codec === "hevc" ? 0.65 : codec === "vp9" ? 0.7 : 1) * (preview ? 1.6 : 1)));
+    const safeName = exportBaseName(project);
+    const output = opts.outputPath ?? (preview ? path.join(this.cacheDir("previews"), `preview-${this.stamp()}.mp4`) : uniquePath(this.exportDir(project), safeName, container));
     const start = times[0];
     const durationSeconds = times.length / fps;
     const audioDir = this.cacheDir("audio");
@@ -221,25 +272,25 @@ export class RenderService {
       const wav = path.join(audioDir, `mix-${this.stamp()}.wav`);
       // Write the partial render to a private directory so cancellation or a failed encoder
       // cannot remove or replace an existing export.
-      const staging = fs.mkdtempSync(path.join(path.dirname(output), ".openedits-render-"));
+      const staging = fs.mkdtempSync(path.join(path.dirname(output), ".jamcut-render-"));
       try {
-        job.progress(0.01, "Mixing audio");
-        {
+        if (!gif) {
+          job.progress(0.01, "Mixing audio");
           const mix = await renderAudioMix(project, { startSeconds: start, endSeconds: start + durationSeconds, signal: job.signal });
           job.signal.throwIfAborted();
           writeWav(wav, mix.samples, mix.sampleRate, 2);
           warnings.push(...mix.warnings);
         }
         const partial = path.join(staging, `video.${container}`);
-        const audio = codec === "prores" ? ["-c:a", "pcm_s16le"] : ["-c:a", "aac", "-b:a", `${preview ? 128 : settings.audioBitrateKbps}k`];
+        const audio = gif ? [] : webm ? webmAudioArgs() : codec === "prores" ? ["-c:a", "pcm_s16le"] : ["-c:a", "aac", "-b:a", `${preview ? 128 : settings.audioBitrateKbps}k`];
         const render = (video: { encoder: string; args: string[] }) => {
           const ffmpegArgs = [
             "-v", "error", "-y", "-nostdin",
-            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${size.width}x${size.height}`, "-r", String(fps), "-i", "-",
-            "-i", wav,
-            "-map", "0:v", "-map", "1:a",
+            "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${size.width}x${size.height}`, "-r", fpsRational(fps), "-i", "-",
+            // The GIF filter graph is mapped by its own output label.
+            ...(gif ? [] : ["-i", wav, "-map", "0:v", "-map", "1:a"]),
             ...video.args,
-            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+            ...(gif ? [] : ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"]),
             ...audio,
             "-t", durationSeconds.toFixed(6),
             ...(container === "mp4" ? ["-movflags", "+faststart"] : []),
@@ -255,7 +306,7 @@ export class RenderService {
           );
         };
         const hardware = preset ? await androidFastEncoder(size.width, size.height, fps, bitrate, job.signal) : undefined;
-        const software = () => videoEncoderArgs(codec, bitrate, { fast: preview || !!preset });
+        const software = () => (gif ? gifEncoderArgs() : webm ? webmVideoArgs(bitrate) : videoEncoderArgs(codec as "h264" | "hevc" | "prores", bitrate, { fast: preview || !!preset }));
         let video = hardware ?? software();
         const r = await render(video).catch((error: unknown) => {
           job.signal.throwIfAborted();
@@ -272,7 +323,7 @@ export class RenderService {
         const result: RenderOutput = {
           path: destination,
           ...size,
-          fps,
+          fps: fpsLabel,
           frames: r.frames,
           durationSeconds,
           sizeBytes,
@@ -287,6 +338,72 @@ export class RenderService {
         fs.rmSync(wav, { force: true });
       }
     }, { projectId: host.projectId });
+  }
+
+  private exportDir(project: Project): string {
+    const dir = path.resolve(expandHome(project.exportSettings.outputDir ?? this.host.paths.outbox));
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  /** The audio mix alone, as MP3 (WAV when asked, or when this ffmpeg has no MP3 encoder). */
+  private startAudioExport(project: Project, opts: { startSeconds?: number; endSeconds?: number; outputPath?: string }): JobInfo {
+    const settings = project.exportSettings;
+    const end = Math.min(opts.endSeconds ?? Infinity, compositionDuration(project));
+    const start = Math.max(0, opts.startSeconds ?? 0);
+    if (end - start <= 0) throw new EditError("INVALID_RANGE", "Nothing to export: the timeline (or the requested range) is empty");
+    const warnings: string[] = [];
+    let ext: "mp3" | "wav" = settings.audioFormat;
+    if (ext === "mp3" && !hasEncoder("libmp3lame")) {
+      ext = "wav";
+      warnings.push("This ffmpeg has no MP3 encoder, so the audio was saved as WAV.");
+    }
+    const safeName = exportBaseName(project);
+    const dir = opts.outputPath ? path.dirname(opts.outputPath) : this.exportDir(project);
+    return this.host.jobs.start("export", async (job) => {
+      const t0 = Date.now();
+      const staging = fs.mkdtempSync(path.join(dir, ".jamcut-render-"));
+      try {
+        job.progress(0.05, "Mixing audio");
+        const mix = await renderAudioMix(project, { startSeconds: start, endSeconds: end, signal: job.signal });
+        job.signal.throwIfAborted();
+        warnings.push(...mix.warnings);
+        const wav = path.join(staging, "mix.wav");
+        writeWav(wav, mix.samples, mix.sampleRate, 2);
+        let partial = wav;
+        if (ext === "mp3") {
+          job.progress(0.7, "Encoding MP3");
+          partial = path.join(staging, "mix.mp3");
+          await runFfmpeg(["-y", "-i", wav, "-c:a", "libmp3lame", "-b:a", `${Math.min(320, settings.audioBitrateKbps)}k`, partial], { signal: job.signal });
+        }
+        const destination = opts.outputPath ?? uniquePath(dir, safeName, ext);
+        const sizeBytes = fs.statSync(partial).size;
+        fs.renameSync(partial, destination);
+        const result: RenderOutput = { path: destination, width: 0, height: 0, fps: 0, frames: 0, durationSeconds: end - start, sizeBytes, renderSeconds: Math.round((Date.now() - t0) / 10) / 100, codec: ext, encoder: ext === "mp3" ? "libmp3lame" : "pcm_s16le", warnings };
+        return result;
+      } finally {
+        fs.rmSync(staging, { recursive: true, force: true });
+      }
+    }, { projectId: this.host.projectId });
+  }
+
+  /** A PNG of the frame under the playhead (or `startSeconds`) at the export resolution. */
+  private startStillExport(project: Project, opts: { startSeconds?: number; outputPath?: string }): JobInfo {
+    if (compositionDuration(project) <= 0) throw new EditError("INVALID_RANGE", "Nothing to export: the timeline is empty");
+    const time = opts.startSeconds ?? this.host.appState.playheadSeconds;
+    const safeName = exportBaseName(project);
+    const dir = opts.outputPath ? path.dirname(opts.outputPath) : this.exportDir(project);
+    return this.host.jobs.start("export", async (job) => {
+      const t0 = Date.now();
+      job.progress(0.1, "Rendering frame");
+      const frame = await this.captureFrame({ timeSeconds: time, shortSide: SHORT_SIDE[project.exportSettings.resolution], format: "png" });
+      job.signal.throwIfAborted();
+      const destination = opts.outputPath ?? uniquePath(dir, `${safeName} ${frameStamp(frame.timeSeconds)}`, "png");
+      fs.copyFileSync(frame.path, destination);
+      fs.rmSync(frame.path, { force: true });
+      const result: RenderOutput = { path: destination, width: frame.width, height: frame.height, fps: 0, frames: 1, durationSeconds: 0, sizeBytes: fs.statSync(destination).size, renderSeconds: Math.round((Date.now() - t0) / 10) / 100, codec: "png", encoder: "png", warnings: frame.warnings };
+      return result;
+    }, { projectId: this.host.projectId });
   }
 
   async ping() {
