@@ -22,6 +22,11 @@ const ABIS = { "arm64-v8a": "aarch64", x86_64: "x86_64" };
 /** Packages to install, and the programs from them that the engine runs. */
 const ROOTS = ["nodejs-lts", "ffmpeg", "espeak"];
 const PROGRAMS = { node: "node", ffmpeg: "ffmpeg", ffprobe: "ffprobe", "espeak-ng": "espeak-ng" };
+/**
+ * Packages some root needs but does not declare. Termux's ffmpeg 9.1 links libavformat against
+ * libcurl without listing it in Depends.
+ */
+const UNDECLARED = ["libcurl"];
 /** Libraries every Android device has (the NDK's stable system libraries): never bundled. */
 const SYSTEM_LIBS = new Set([
   "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libz.so", "libmediandk.so", "libEGL.so", "libGLESv1_CM.so", "libGLESv2.so",
@@ -124,7 +129,7 @@ for (const abi of abis) {
   const arch = ABIS[abi];
   console.log(`== ${abi} (${arch})`);
   const index = await packageIndex(arch);
-  const pkgs = closure(index, ROOTS);
+  const pkgs = closure(index, [...ROOTS, ...UNDECLARED.filter((p) => index.has(p))]);
   console.log(`  ${pkgs.length} packages: ${pkgs.map((p) => p.name).join(" ")}`);
   for (const r of ROOTS) console.log(`  ${r} ${index.get(r).version}`);
 
