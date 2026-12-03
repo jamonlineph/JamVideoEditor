@@ -72,7 +72,7 @@ function MediaTab() {
   const [sort, setSort] = useState<"date_imported" | "name" | "duration" | "type">("date_imported");
   const used = useMemo(() => new Set(Object.values(project.elements).flatMap((e) => ("mediaId" in e ? [e.mediaId] : []))), [s.revision]);
   const items = Object.values(project.media)
-    .filter((m) => !m.name.startsWith("Subject mask") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)))
+    .filter((m) => !m.name.startsWith("Subject mask") && !m.name.startsWith("Stabilized: ") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "duration" ? (a.durationSourceSeconds ?? 0) - (b.durationSourceSeconds ?? 0) : sort === "type" ? a.kind.localeCompare(b.kind) : a.importedAt - b.importedAt));
   const add = (m: MediaAsset, overlay = false) => void live.run("addMedia", overlay ? { mediaId: m.id, asOverlay: true, start: ui.get().playhead } : m.kind === "audio" ? { mediaId: m.id, start: ui.get().playhead, role: "music" } : { mediaId: m.id });
   return (

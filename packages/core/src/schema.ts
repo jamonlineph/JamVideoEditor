@@ -390,6 +390,11 @@ export const VideoElementSchema = z.object({
   audioDetached: z.boolean(),
   linkedAudioId: Id.optional(),
   reverseStatus: z.enum(["none", "pending", "ready"]),
+  /**
+   * A stabilized copy of the source (same timing) drawn instead of `mediaId`, and the strength
+   * (0..100) it was made with. Audio and thumbnails still come from the original.
+   */
+  stabilization: z.object({ strength: z.number().min(0).max(100), mediaId: Id }).optional(),
 });
 
 export const ImageElementSchema = z.object({

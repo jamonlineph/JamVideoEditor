@@ -6,6 +6,7 @@ export * from "./lock.js";
 export * from "./media/probe.js";
 export * from "./media/editingCache.js";
 export * from "./media/projectThumbnail.js";
+export * from "./media/stabilize.js";
 export * from "./inbox.js";
 export * from "./host.js";
 export * from "./ffmpeg.js";

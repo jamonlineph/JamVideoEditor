@@ -41,6 +41,7 @@ export function copyElements(project: Project, ids: string[]): Clipboard {
   for (const el of els) {
     const mediaId = "mediaId" in el ? el.mediaId : el.type === "caption" ? el.sourceMediaId : undefined;
     if (mediaId && project.media[mediaId]) media.set(mediaId, plainClone(project.media[mediaId]));
+    if (el.type === "video" && el.stabilization && project.media[el.stabilization.mediaId]) media.set(el.stabilization.mediaId, plainClone(project.media[el.stabilization.mediaId]));
   }
   const copied = new Set(unique);
   return {

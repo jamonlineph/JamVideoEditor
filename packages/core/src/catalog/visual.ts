@@ -220,7 +220,7 @@ const MEDIA: ElementType[] = ["video", "image"];
 const SRC: ElementType[] = ["video", "audio"];
 const COLORABLE: ElementType[] = ["video", "image", "adjustment", "sticker"];
 
-/** The 42 inspector tool panels and the element types they apply to. */
+/** The 43 inspector tool panels and the element types they apply to. */
 const PANELS: [string, string, string, ElementType[], string[]][] = [
   ["transform", "Transform", "layout", VIS, ["setTransform", "getTransform"]],
   ["crop", "Crop", "layout", MEDIA, ["setCrop", "clearCrop"]],
@@ -230,6 +230,7 @@ const PANELS: [string, string, string, ElementType[], string[]][] = [
   ["blend", "Blend", "layout", VIS, ["setBlendMode"]],
   ["splitScreen", "Split Screen", "layout", MEDIA, ["splitScreen"]],
   ["autoReframe", "Auto Reframe", "layout", MEDIA, ["autoReframe"]],
+  ["stabilize", "Stabilize", "layout", ["video"], ["stabilizeClip"]],
   ["speed", "Speed", "time", SRC, ["setSpeed"]],
   ["speedCurve", "Speed Ramp", "time", SRC, ["setSpeedCurve"]],
   ["reverse", "Reverse", "time", SRC, ["setReversed"]],

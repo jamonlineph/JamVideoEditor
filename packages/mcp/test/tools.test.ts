@@ -257,6 +257,24 @@ describe("MCP tool surface", () => {
       expect(host.project.tracks[0].elementIds.length).toBe(before);
     }
     {
+      const target = host.project.tracks[0].elementIds.map((id) => host.project.elements[id]).find((e) => e.type === "video")!;
+      const job = await call("stabilizeClip", { elementId: target.id, strength: 30, waitSeconds: 300 });
+      expect(job.status, JSON.stringify(job.error)).toBe("done");
+      const stab = (host.project.elements[target.id] as { stabilization?: { mediaId: string; strength: number } }).stabilization!;
+      expect(stab.strength).toBe(30);
+      const copy = host.project.media[stab.mediaId];
+      expect(copy.name).toMatch(/^Stabilized: /);
+      expect(copy.durationSourceSeconds).toBeCloseTo(host.project.media[(target as { mediaId: string }).mediaId].durationSourceSeconds!, 1);
+      // A second run with the same strength reuses the cached copy.
+      await call("stabilizeClip", { elementId: target.id, off: true });
+      expect((host.project.elements[target.id] as { stabilization?: unknown }).stabilization).toBeUndefined();
+      const started = await call("stabilizeClip", { elementId: target.id, strength: 30, waitSeconds: 0 });
+      const again = await call("jobStatus", { jobId: started.jobId, waitSeconds: 300 });
+      expect(again.result.cached).toBe(true);
+      expect(again.result.stabilizedMediaId).toBe(stab.mediaId);
+      await call("undo");
+    }
+    {
       const mainBefore = host.project.tracks[0].elementIds.length;
       const copied = await call("copyElements", { elementIds: [clipB, overlay] });
       expect(copied.count).toBe(2);

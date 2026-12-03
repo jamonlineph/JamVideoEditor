@@ -17,11 +17,13 @@ const RECIPES: Record<string, string[]> = {
   "object.mp4": ["-f", "lavfi", "-i", "color=c=0x3A6B8C:s=640x360:r=30:d=3", "-f", "lavfi", "-i", "color=c=0xF0B020:s=120x120:r=30:d=3", "-filter_complex", "[0]noise=alls=12:allf=t,format=yuv420p[bg];[bg][1]overlay=x='80+t*100':y=120,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast"],
   // A red 200x200 box (centered) on a studio-green screen with a slightly darker band at the top, like uneven lighting.
   "greenscreen.png": ["-f", "lavfi", "-i", "color=c=0x00B140:s=640x360:d=1", "-vf", "drawbox=x=0:y=0:w=640:h=60:color=0x008A32:t=fill,drawbox=x=220:y=80:w=200:h=200:color=0xD02030:t=fill", "-frames:v", "1"],
+  // A detailed scene with handheld-style jitter: a crop window that wobbles a few pixels every frame.
+  "shaky.mp4": ["-f", "lavfi", "-i", "testsrc2=size=480x300:rate=30:duration=3", "-vf", "crop=w=400:h=240:x='40+14*sin(n*1.9)+6*sin(n*0.7)':y='30+12*cos(n*2.3)+5*sin(n*1.1)',format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12"],
   "photo.png": ["-f", "lavfi", "-i", "testsrc2=size=800x800:rate=1:duration=1", "-frames:v", "1"],
 };
 
 /** Generate (once) small synthetic media files with FFmpeg. */
-export function testMedia(): Record<"clipA" | "clipB" | "music" | "photo" | "counter" | "object" | "greenscreen", string> {
+export function testMedia(): Record<"clipA" | "clipB" | "music" | "photo" | "counter" | "object" | "greenscreen" | "shaky", string> {
   fs.mkdirSync(MEDIA_DIR, { recursive: true });
   for (const [name, args] of Object.entries(RECIPES)) {
     const out = path.join(MEDIA_DIR, name);
@@ -39,6 +41,7 @@ export function testMedia(): Record<"clipA" | "clipB" | "music" | "photo" | "cou
     counter: path.join(MEDIA_DIR, "counter2.mp4"),
     object: path.join(MEDIA_DIR, "object.mp4"),
     greenscreen: path.join(MEDIA_DIR, "greenscreen.png"),
+    shaky: path.join(MEDIA_DIR, "shaky.mp4"),
   };
 }
 

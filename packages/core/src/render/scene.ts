@@ -25,6 +25,7 @@ import { findCatalogItem } from "../catalog/index.js";
 import { defaultTextStyle } from "../defaults.js";
 import type { CaptionStyleData } from "../catalog/text.js";
 import { sourceTimeAt } from "./timeMap.js";
+import { pictureMediaId } from "../ops/stabilize.js";
 
 export interface RenderSize {
   width: number;
@@ -212,7 +213,7 @@ function mediaLayer(project: Project, el: VideoElement | ImageElement, t: number
     ...base,
     kind: "media",
     mediaKind: el.type,
-    mediaId: el.mediaId,
+    mediaId: el.type === "video" ? pictureMediaId(el) : el.mediaId,
     width: fitted.width * scale,
     height: fitted.height * scale,
     crop,

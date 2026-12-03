@@ -17,6 +17,8 @@ import {
   requireElement,
   setCanvas,
   setKeyframe,
+  setStabilization,
+  DEFAULT_STABILIZE_STRENGTH,
   sourceToCanvas,
   splitAt,
   stackTwoSpeakers,
@@ -26,7 +28,7 @@ import {
   type MediaAsset,
   type VideoElement,
 } from "@jamcut/core";
-import { describeClip, detectBoundaries, visionHelperPath, frameSignatures, listVoices, locateObject, runFfmpeg, shotsFrom, synthesize, transcriptText, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@jamcut/engine";
+import { describeClip, detectBoundaries, visionHelperPath, frameSignatures, listVoices, locateObject, runFfmpeg, shotsFrom, stabilizeVideo, synthesize, transcriptText, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { expectedVersion, hexColor, mutate, round, transformInput } from "./common.js";
 
@@ -374,6 +376,51 @@ export const visionTools = [
       }, { projectId: host.projectId });
       return jobView(await host.jobs.wait(job.id, (a.waitSeconds ?? 120) * 1000));
     },
+  }),
+  defineTool({
+    name: "stabilizeClip",
+    title: "Stabilize clip",
+    category: "color",
+    description: "Smooth out camera shake in a video clip. Runs FFmpeg's two-pass vid.stab (deshake where vid.stab is missing) on the clip's source as a background job, then draws the clip from the stabilized copy (one undo step; audio and timing are unchanged). strength 0..100 (default 50) trades smoothness for crop. off: true goes back to the original.",
+    input: z.object({
+      elementId: z.string().optional(),
+      strength: z.number().min(0).max(100).optional(),
+      off: z.boolean().optional(),
+      waitSeconds: z.number().min(0).max(1800).optional(),
+      expectedVersion,
+    }),
+    handler: async (a, ctx) => {
+      const host = ctx.host;
+      const id = a.elementId ?? host.appState.selection.elementIds[0];
+      if (!id) throw new EditError("INVALID_ARGUMENT", "Select a video clip or pass elementId");
+      const el = requireElement(host.project, id);
+      if (el.type !== "video") throw new EditError("INVALID_ELEMENT_TYPE", `${el.id} is a ${el.type}; stabilization needs a video clip`);
+      if (a.off) return mutate(ctx, "Stabilize off", (c) => setStabilization(c, c.draft.elements[id], undefined), { expectedVersion: a.expectedVersion }, () => ({ elementId: id, stabilized: false }));
+      if (a.expectedVersion !== undefined && a.expectedVersion !== host.session.version) throw new EditError("VERSION_CONFLICT", `Project changed (version ${host.session.version}, expected ${a.expectedVersion}); re-read and retry`, { currentVersion: host.session.version });
+      const strength = a.strength ?? DEFAULT_STABILIZE_STRENGTH;
+      const media = host.project.media[el.mediaId];
+      const job = host.jobs.start("stabilize", async (j) => {
+        const out = await stabilizeVideo(media, strength, path.join(host.projectDirPath, "cache", "stabilized"), j);
+        const { asset, isNew } = await generatedAsset(ctx, out.path, `Stabilized: ${media.name}`);
+        const current = host.project.elements[id];
+        if (!current || current.type !== "video") throw new EditError("ELEMENT_NOT_FOUND", `The clip ${id} was deleted while it was being stabilized`);
+        const res = host.mutate(`Stabilize ${media.name}`, ctx.source, (c) => {
+          if (isNew) addMediaAssets(c, [asset]);
+          setStabilization(c, c.draft.elements[id], { strength, mediaId: asset.id });
+        });
+        return { elementId: id, stabilizedMediaId: asset.id, strength, method: out.method, cached: out.cached, version: res.version, undoLabel: res.label };
+      }, { projectId: host.projectId });
+      return jobView(await host.jobs.wait(job.id, (a.waitSeconds ?? 120) * 1000));
+    },
+  }),
+  defineTool({
+    name: "jobStatus",
+    title: "Job status",
+    category: "project",
+    description: "Status, progress and result of any background job by id (stabilizeClip, applySubjectEffect, ...). waitSeconds blocks until it finishes or the wait elapses.",
+    input: z.object({ jobId: z.string(), waitSeconds: z.number().min(0).max(600).optional() }),
+    readOnly: true,
+    handler: async (a, ctx) => jobView(a.waitSeconds ? await ctx.host.jobs.wait(a.jobId, a.waitSeconds * 1000) : ctx.host.jobs.get(a.jobId)),
   }),
   defineTool({
     name: "describeClip",

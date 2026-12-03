@@ -45,6 +45,7 @@ export function renderContextFor(project: Project, opts: { ffmpeg: string; hideC
   const luts: Record<string, string> = {};
   for (const el of Object.values(project.elements)) {
     if (el.type === "video" || el.type === "image") used.add(el.mediaId);
+    if (el.type === "video" && el.stabilization) used.add(el.stabilization.mediaId);
     if (el.type === "sticker" && el.cutoutMaskId) used.add(el.cutoutMaskId);
     if ("effects" in el) for (const fx of el.effects) if (fx.subjectMaskId) used.add(fx.subjectMaskId);
     if ("color" in el && el.color.lut) {

@@ -2555,3 +2555,10 @@ kbd {
 }
 .crop-bar .segmented button { padding: 4px 9px; font-size: 12px; }
 .crop-bar > button { padding: 5px 12px; font-size: 12px; }
+
+.stabilize-progress {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.stabilize-progress progress { width: 100%; accent-color: var(--accent); }
