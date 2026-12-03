@@ -422,6 +422,8 @@ export const VideoElementSchema = z.object({
    * (0..100) it was made with. Audio and thumbnails still come from the original.
    */
   stabilization: z.object({ strength: z.number().min(0).max(100), mediaId: Id }).optional(),
+  /** Part of a multicam clip: which group, and which camera angle this piece shows. */
+  multicam: z.object({ groupId: Id, angle: z.number().int().min(0) }).optional(),
 });
 
 export const ImageElementSchema = z.object({
@@ -501,6 +503,23 @@ export const AdjustmentElementSchema = z.object({
   effects: z.array(EffectInstanceSchema),
 });
 
+/**
+ * A compound clip: a stretch of a nested sequence (Project.sequences) drawn as one clip. Every
+ * instance of the same sequence shows the same contents; its own transform, look and volume apply
+ * to the whole group.
+ */
+export const CompoundElementSchema = z.object({
+  type: z.literal("compound"),
+  ...timedBase,
+  ...visualProps,
+  sequenceId: Id,
+  /** Where in the sequence this clip starts (seconds of sequence time). */
+  sourceInSourceSeconds: z.number().min(0),
+  /** Gain applied to all the sound inside (1 = as mixed inside). */
+  volume: z.number().min(0).max(4),
+  muted: z.boolean(),
+});
+
 export const ElementSchema = z.discriminatedUnion("type", [
   VideoElementSchema,
   ImageElementSchema,
@@ -510,6 +529,7 @@ export const ElementSchema = z.discriminatedUnion("type", [
   ShapeElementSchema,
   StickerElementSchema,
   AdjustmentElementSchema,
+  CompoundElementSchema,
 ]);
 
 export type VideoElement = z.infer<typeof VideoElementSchema>;
@@ -520,9 +540,10 @@ export type CaptionElement = z.infer<typeof CaptionElementSchema>;
 export type ShapeElement = z.infer<typeof ShapeElementSchema>;
 export type StickerElement = z.infer<typeof StickerElementSchema>;
 export type AdjustmentElement = z.infer<typeof AdjustmentElementSchema>;
+export type CompoundElement = z.infer<typeof CompoundElementSchema>;
 export type Element = z.infer<typeof ElementSchema>;
 export type ElementType = Element["type"];
-export const ELEMENT_TYPES: ElementType[] = ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment"];
+export const ELEMENT_TYPES: ElementType[] = ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment", "compound"];
 
 export type VisualElement = Exclude<Element, AudioElement | AdjustmentElement>;
 export type SourcedElement = VideoElement | AudioElement;
@@ -579,6 +600,8 @@ export const MediaAssetSchema = z.object({
   colorSpace: z.string().optional(),
   /** Transfer characteristic (e.g. bt709, arib-std-b67 for HLG, smpte2084 for PQ). */
   colorTransfer: z.string().optional(),
+  /** HDR peak brightness from the file (MaxCLL, else the mastering display), in nits. */
+  hdrPeakNits: z.number().positive().optional(),
   /** Presentation time of the first video frame. */
   videoStartSourceSeconds: z.number().optional(),
   audioChannels: z.number().int().optional(),
@@ -661,6 +684,35 @@ export const ExportSettingsSchema = z.object({
 });
 export type ExportSettings = z.infer<typeof ExportSettingsSchema>;
 
+export const MulticamGroupSchema = z.object({
+  id: Id,
+  name: z.string(),
+  /**
+   * Camera angles on a shared clock: `offsetSeconds` is the clock time of each file's first frame
+   * (angle 0 sits at 0). Found by matching the recordings' audio.
+   */
+  angles: z.array(z.object({ mediaId: Id, offsetSeconds: z.number(), label: z.string() })).min(2).max(16),
+  /** The recording heard throughout (an angle's own audio or a separate recorder), on the same clock. */
+  audio: z.object({ mediaId: Id, offsetSeconds: z.number() }),
+});
+export type MulticamGroup = z.infer<typeof MulticamGroupSchema>;
+
+/**
+ * A nested sequence: its own tracks, elements and transitions on a clock that starts at 0. Its
+ * elements live only here (not in Project.elements); compound elements show it on the timeline.
+ */
+export const SequenceSchema = z.object({
+  id: Id,
+  name: z.string(),
+  /** Index 0 is the sequence's main track. */
+  tracks: z.array(TrackSchema).min(1),
+  elements: z.record(Id, ElementSchema),
+  transitions: z.array(TransitionSchema),
+  /** Length of the sequence: the end of its last element. */
+  durationSeconds: z.number().positive(),
+});
+export type Sequence = z.infer<typeof SequenceSchema>;
+
 export const ProjectSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   id: Id,
@@ -682,5 +734,9 @@ export const ProjectSchema = z.object({
   exportSettings: ExportSettingsSchema,
   /** Creator brief / notes recorded by agents (OpenCut `brief` op). */
   brief: z.string(),
+  /** Multicam groups by id (see VideoElement.multicam). */
+  multicams: z.record(Id, MulticamGroupSchema).optional(),
+  /** Nested sequences shown by compound clips, by id. */
+  sequences: z.record(Id, SequenceSchema).optional(),
 });
 export type Project = z.infer<typeof ProjectSchema>;

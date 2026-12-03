@@ -8,10 +8,12 @@ import { Viewport, type ViewportApi } from "./Viewport.js";
 import { Inspector } from "./Inspector.js";
 import { Timeline } from "./Timeline.js";
 import { actionFor, type ShortcutMapId } from "./shortcuts.js";
+import { cutToAngle, multicamPieceAt } from "./multicam.js";
 import { ShortcutsDialog } from "./ShortcutsDialog.js";
 import { recorder } from "./recorder.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { EditingCacheDialog } from "./EditingCacheDialog.js";
+import { t } from "./i18n.js";
 
 const compactEditor = "(max-width: 1000px)";
 type SidePanel = "library" | "inspector";
@@ -124,6 +126,15 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       if (e.key === "Escape") setCompactPanel(null);
       if (t?.closest("input, textarea, select, [contenteditable=true]")) return;
       if ((e.key === " " || e.key === "Enter") && t?.closest("button, summary")) return;
+      // 1-9 cut a multicam clip to that angle at the playhead (live switching while playing).
+      if (/^[1-9]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && live.state.project) {
+        const piece = multicamPieceAt(live.state.project, ui.get().playhead);
+        if (piece) {
+          e.preventDefault();
+          void cutToAngle(Number(e.key) - 1, piece);
+          return;
+        }
+      }
       const action = actionFor(shortcutMap, e);
       if (!action) return;
       e.preventDefault();
@@ -256,8 +267,8 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           <button className="ghost back-projects" disabled={recorderBusy} onClick={() => {
             viewport.current?.player?.pause();
             onHome();
-          }} aria-label="Home · Projects" title={recorderBusy ? "Finish the voiceover to return to Home" : "Home · Projects"}>
-            <EditorIcon name="home" /><span>Home</span>
+          }} aria-label={t("Home · Projects")} title={recorderBusy ? "Finish the voiceover to return to Home" : "Home · Projects"}>
+            <EditorIcon name="home" /><span>{t("Home")}</span>
           </button>
           <div className="project-heading">
             <span className="name" title={project.name}>{project.name}</span>
@@ -270,10 +281,10 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           </span>
           <div className="editor-header-actions">
             <div className="editor-layout-actions">
-              <button ref={libraryToggle} className={libraryOpen ? "on" : "ghost"} title="Library" aria-label="Library" aria-pressed={libraryOpen} aria-controls="editor-library" onClick={() => showPanel("library", !libraryOpen)}><EditorIcon name="library" /><span>Library</span></button>
-              <button ref={inspectorToggle} className={inspectorOpen ? "on" : "ghost"} title="Inspector" aria-label="Inspector" aria-pressed={inspectorOpen} aria-controls="editor-inspector" onClick={() => showPanel("inspector", !inspectorOpen)}><EditorIcon name="inspector" /><span>Inspector</span></button>
+              <button ref={libraryToggle} className={libraryOpen ? "on" : "ghost"} title={t("Library")} aria-label={t("Library")} aria-pressed={libraryOpen} aria-controls="editor-library" onClick={() => showPanel("library", !libraryOpen)}><EditorIcon name="library" /><span>{t("Library")}</span></button>
+              <button ref={inspectorToggle} className={inspectorOpen ? "on" : "ghost"} title={t("Inspector")} aria-label={t("Inspector")} aria-pressed={inspectorOpen} aria-controls="editor-inspector" onClick={() => showPanel("inspector", !inspectorOpen)}><EditorIcon name="inspector" /><span>{t("Inspector")}</span></button>
             </div>
-            <button className="ghost editor-mcp" aria-haspopup="dialog" aria-label="MCP settings" title="MCP settings" onClick={onOpenMcp}><EditorIcon name="plug" /><span>MCP</span></button>
+            <button className="ghost editor-mcp" aria-haspopup="dialog" aria-label={t("MCP settings")} title={t("MCP settings")} onClick={onOpenMcp}><EditorIcon name="plug" /><span>{t("MCP")}</span></button>
             <details className="editor-more" onBlur={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
             }} onKeyDown={(e) => {
@@ -282,55 +293,55 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
               e.currentTarget.open = false;
               e.currentTarget.querySelector("summary")?.focus();
             }}>
-              <summary title="Editor tools" aria-label="Editor tools"><EditorIcon name="more" /></summary>
+              <summary title={t("Editor tools")} aria-label={t("Editor tools")}><EditorIcon name="more" /></summary>
               <div className="editor-menu">
                 <label className="editor-format">Canvas aspect ratio
                   <select value={project.canvas.aspectRatio} onChange={(e) => void live.run("setCanvas", { aspectRatio: e.target.value })}>
                     {ASPECT_RATIOS.map((a) => <option key={a}>{a}</option>)}
                   </select>
                 </label>
-                <button aria-pressed={showGuides} onClick={() => ui.set({ showGuides: !showGuides })}>Grid guides</button>
+                <button aria-pressed={showGuides} onClick={() => ui.set({ showGuides: !showGuides })}>{t("Grid guides")}</button>
                 <button aria-pressed={Boolean(s.appState?.teleprompterOpen)} onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setCompactPanel(null);
                   void live.run("openTeleprompter", { open: !s.appState?.teleprompterOpen });
-                }}>Teleprompter</button>
+                }}>{t("Teleprompter")}</button>
                 <button onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setCacheOpen(true);
-                }}>Editing cache</button>
+                }}>{t("Editing cache")}</button>
                 <button onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setShortcutsOpen(true);
-                }}>Keyboard shortcuts <kbd>?</kbd></button>
+                }}>{t("Keyboard shortcuts")} <kbd>?</kbd></button>
               </div>
             </details>
             <button className="primary editor-export" onClick={() => ui.set({ exportOpen: true })}>
-              <EditorIcon name="export" /> {exportActive ? `Export ${Math.round(job.progress * 100)}%` : "Export"}
+              <EditorIcon name="export" /> {exportActive ? `${t("Export")} ${Math.round(job.progress * 100)}%` : t("Export")}
             </button>
           </div>
         </header>
         <div className="editor-tools">
-          <button className="import-media" disabled={!s.connected} onClick={importMedia} title="Import media" aria-label="Import media"><EditorIcon name="import" /><span>Import media</span></button>
-          <nav className="tool-rail" aria-label="Media and effects">
+          <button className="import-media" disabled={!s.connected} onClick={importMedia} title={t("Import media")} aria-label={t("Import media")}><EditorIcon name="import" /><span>{t("Import media")}</span></button>
+          <nav className="tool-rail" aria-label={t("Media and effects")}>
             {DOCK_RAIL.map((tool) => {
               const active = libraryOpen && (dockTab === tool || (tool === "filters" && dockTab === "luts"));
-              return <button key={tool} className={active ? "selected-tool" : "ghost"} title={DOCK_LABEL[tool]} aria-label={DOCK_LABEL[tool]} aria-pressed={active} aria-controls="editor-library" onClick={() => openTool(tool, true)}><EditorIcon name={tool} /><span>{DOCK_LABEL[tool]}</span></button>;
+              return <button key={tool} className={active ? "selected-tool" : "ghost"} title={t(DOCK_LABEL[tool])} aria-label={t(DOCK_LABEL[tool])} aria-pressed={active} aria-controls="editor-library" onClick={() => openTool(tool, true)}><EditorIcon name={tool} /><span>{t(DOCK_LABEL[tool])}</span></button>;
             })}
-            <button className={recordingTools ? "selected-tool" : "ghost"} title="Voiceover" aria-label="Voiceover" aria-pressed={recordingTools} onClick={() => {
+            <button className={recordingTools ? "selected-tool" : "ghost"} title={t("Voiceover")} aria-label={t("Voiceover")} aria-pressed={recordingTools} onClick={() => {
               setCompactPanel(null);
               ui.set({ recorder: !recordingTools });
-            }}><EditorIcon name="voice" /><span>Voiceover</span></button>
+            }}><EditorIcon name="voice" /><span>{t("Voiceover")}</span></button>
           </nav>
           <ToolSearch onOpen={openTool} />
         </div>
         <div className={`editor${libraryOpen ? " with-library" : ""}${inspectorOpen ? " with-inspector" : ""}`}>
-          <aside id="editor-library" className="editor-library" aria-label="Library" hidden={!libraryOpen}>
+          <aside id="editor-library" className="editor-library" aria-label={t("Library")} hidden={!libraryOpen}>
             {libraryOpen && <Dock onClose={() => { showPanel("library", false); libraryToggle.current?.focus(); }} />}
           </aside>
           <Viewport ref={viewport} blocked={compact && compactPanel !== null} onOpenEditingCache={() => setCacheOpen(true)} onImportMedia={importMedia} />
-          <aside id="editor-inspector" className="editor-inspector" aria-label="Inspector" hidden={!inspectorOpen}>
-            {compact && inspectorOpen && <button className="icon ghost close-inspector" aria-label="Close inspector" title="Close inspector" onClick={() => {
+          <aside id="editor-inspector" className="editor-inspector" aria-label={t("Inspector")} hidden={!inspectorOpen}>
+            {compact && inspectorOpen && <button className="icon ghost close-inspector" aria-label={t("Close inspector")} title={t("Close inspector")} onClick={() => {
               showPanel("inspector", false);
               inspectorToggle.current?.focus();
             }}><EditorIcon name="close" /></button>}
@@ -350,7 +361,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
 function ToolSearch({ onOpen }: { onOpen: (tab: UiState["dockTab"]) => void }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const available = [...DOCK_RAIL, "luts" as const].filter((tool) => DOCK_LABEL[tool].toLowerCase().includes(query.toLowerCase().trim()));
+  const available = [...DOCK_RAIL, "luts" as const].filter((tool) => t(DOCK_LABEL[tool]).toLowerCase().includes(query.toLowerCase().trim()));
   function pick(tab: UiState["dockTab"]) {
     onOpen(tab);
     setQuery("");
@@ -363,8 +374,8 @@ function ToolSearch({ onOpen }: { onOpen: (tab: UiState["dockTab"]) => void }) {
       <EditorIcon name="search" />
       <input
         type="search"
-        placeholder="Find a tool"
-        aria-label="Find a tool"
+        placeholder={t("Find a tool")}
+        aria-label={t("Find a tool")}
         aria-expanded={open}
         aria-controls="editor-tool-results"
         value={query}
@@ -376,8 +387,8 @@ function ToolSearch({ onOpen }: { onOpen: (tab: UiState["dockTab"]) => void }) {
         }}
       />
       <div id="editor-tool-results" className="editor-menu" hidden={!open}>
-        {available.map((tool) => <button key={tool} onClick={() => pick(tool)}><EditorIcon name={tool === "luts" ? "filters" : tool} /> {DOCK_LABEL[tool]}</button>)}
-        {!available.length && <div className="muted small">No tools found</div>}
+        {available.map((tool) => <button key={tool} onClick={() => pick(tool)}><EditorIcon name={tool === "luts" ? "filters" : tool} /> {t(DOCK_LABEL[tool])}</button>)}
+        {!available.length && <div className="muted small">{t("No tools found")}</div>}
       </div>
     </div>
   );
@@ -435,11 +446,11 @@ function ExportDialog({ job, pending, runJob, onClose }: {
   const reveal = (file: string) => void import("electron").then(({ ipcRenderer }) => ipcRenderer.invoke("reveal", file)).catch((error: Error) => live.toast("error", error.message));
   return (
     <dialog className="dialog export-dialog" ref={dialog} onClose={onClose} aria-labelledby="export-title">
-      <h3 id="export-title">Export</h3>
+      <h3 id="export-title">{t("Export")}</h3>
       <fieldset disabled={working || pending}>
         <div className="field wide">
-          <span>Format</span>
-          <div className="segmented export-formats" role="radiogroup" aria-label="Export format">
+          <span>{t("Format")}</span>
+          <div className="segmented export-formats" role="radiogroup" aria-label={t("Export format")}>
             {EXPORT_FORMATS.map((f) => (
               <button key={f.id} type="button" role="radio" aria-checked={format === f.id} title={f.hint} onClick={() => set({ format: f.id })}>{f.label}</button>
             ))}
@@ -447,18 +458,18 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         </div>
         {format === "video" && (
           <label className="field wide">
-            <span>Preset</span>
+            <span>{t("Preset")}</span>
             <select value={preset} onChange={(e) => setPreset(e.target.value as typeof preset)}>
-              <option value="custom">Project settings</option>
-              <option value="fast-720p">Fast Export · 720p</option>
-              <option value="fast-1080p">Fast Export · 1080p</option>
+              <option value="custom">{t("Project settings")}</option>
+              <option value="fast-720p">{t("Fast Export · 720p")}</option>
+              <option value="fast-1080p">{t("Fast Export · 1080p")}</option>
             </select>
           </label>
         )}
-        {format === "video" && preset !== "custom" ? <p className="muted small">H.264 MP4 at 30 fps with faster encoding.</p> : <>
+        {format === "video" && preset !== "custom" ? <p className="muted small">{t("H.264 MP4 at 30 fps with faster encoding.")}</p> : <>
         {format !== "audio" && (
         <label className="field wide">
-          <span>Resolution</span>
+          <span>{t("Resolution")}</span>
           <select value={settings.resolution} onChange={(e) => set({ resolution: e.target.value })}>
             {["720p", "1080p", "4K"].map((r) => (
               <option key={r}>{r}</option>
@@ -468,7 +479,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         )}
         {(format === "video" || format === "webm" || format === "gif") && (
         <label className="field wide">
-          <span>Frame rate</span>
+          <span>{t("Frame rate")}</span>
           <select value={format === "gif" ? Math.min(settings.fps, 15) : settings.fps} onChange={(e) => set({ fps: Number(e.target.value) })}>
             {(format === "gif" ? [10, 12, 15] : FRAME_RATES).map((r) => (
               <option key={r}>{r}</option>
@@ -478,17 +489,17 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         )}
         {format === "video" && (
         <label className="field wide">
-          <span>Codec</span>
+          <span>{t("Codec")}</span>
           <select value={settings.codec} onChange={(e) => set({ codec: e.target.value })}>
             <option value="h264">H.264</option>
-            <option value="hevc">HEVC</option>
-            <option value="prores">ProRes</option>
+            <option value="hevc">{t("HEVC")}</option>
+            <option value="prores">{t("ProRes")}</option>
           </select>
         </label>
         )}
         {(format === "video" || format === "webm") && (
         <label className="field wide">
-          <span>Quality</span>
+          <span>{t("Quality")}</span>
           <select value={settings.quality} onChange={(e) => set({ quality: e.target.value })}>
             {["low", "medium", "high", "max"].map((r) => (
               <option key={r}>{r}</option>
@@ -498,17 +509,17 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         )}
         {format === "audio" && (
           <label className="field wide">
-            <span>File type</span>
+            <span>{t("File type")}</span>
             <select value={settings.audioFormat} onChange={(e) => set({ audioFormat: e.target.value })}>
-              <option value="mp3">MP3</option>
-              <option value="wav">WAV (uncompressed)</option>
+              <option value="mp3">{t("MP3")}</option>
+              <option value="wav">{t("WAV (uncompressed)")}</option>
             </select>
           </label>
         )}
         <p className="muted small export-format-note">{EXPORT_FORMATS.find((f) => f.id === format)!.note}</p>
         </>}
         <div className="field wide">
-          <span>Captions</span>
+          <span>{t("Captions")}</span>
           <div className="row export-captions">
             {format !== "audio" && (
               <label className="row">
@@ -516,22 +527,22 @@ function ExportDialog({ job, pending, runJob, onClose }: {
               </label>
             )}
             <span className="spacer" />
-            <button type="button" disabled={!captionCount} title={captionCount ? "Save the captions as a SubRip file (YouTube, Facebook, most players)" : "Add captions first"} onClick={() => saveSubtitles("srt")}>Save .srt</button>
-            <button type="button" disabled={!captionCount} title={captionCount ? "Save the captions as a WebVTT file (web players)" : "Add captions first"} onClick={() => saveSubtitles("vtt")}>Save .vtt</button>
+            <button type="button" disabled={!captionCount} title={captionCount ? "Save the captions as a SubRip file (YouTube, Facebook, most players)" : "Add captions first"} onClick={() => saveSubtitles("srt")}>{t("Save .srt")}</button>
+            <button type="button" disabled={!captionCount} title={captionCount ? "Save the captions as a WebVTT file (web players)" : "Add captions first"} onClick={() => saveSubtitles("vtt")}>{t("Save .vtt")}</button>
           </div>
         </div>
         {chapterCount > 0 && (
           <div className="field wide">
-            <span>Chapters</span>
+            <span>{t("Chapters")}</span>
             <div className="row export-captions">
               <span className="muted small">{chapterCount} chapter marker{chapterCount === 1 ? "" : "s"}</span>
               <span className="spacer" />
-              <button type="button" title="Copy chapter timestamps to paste into a YouTube description" onClick={copyChapters}>Copy for YouTube</button>
+              <button type="button" title={t("Copy chapter timestamps to paste into a YouTube description")} onClick={copyChapters}>{t("Copy for YouTube")}</button>
             </div>
           </div>
         )}
         {chaptersText !== null && (
-          <textarea className="export-chapters-text" aria-label="Chapter text" readOnly value={chaptersText} onFocus={(e) => e.currentTarget.select()} />
+          <textarea className="export-chapters-text" aria-label={t("Chapter text")} readOnly value={chaptersText} onFocus={(e) => e.currentTarget.select()} />
         )}
         {chapterWarnings.length > 0 && (
           <ul className="export-warnings small" role="status">
@@ -547,16 +558,16 @@ function ExportDialog({ job, pending, runJob, onClose }: {
       </fieldset>
       {job && (
         <div className="export-status">
-          {working && <progress aria-label="Export progress" max={1} value={job.progress} />}
+          {working && <progress aria-label={t("Export progress")} max={1} value={job.progress} />}
           <span role="status">
             {job.status === "done" ? `${EXPORT_FORMATS.find((f) => f.id === format)?.ready ?? "Export"} ready` : job.status === "failed" ? job.error?.message ?? "Export failed" : job.status === "cancelled" ? "Export cancelled" : job.message ?? "Preparing export…"}
           </span>
         </div>
       )}
       <div className="row export-actions">
-        <button onClick={() => dialog.current?.close()}>{working ? "Hide" : "Close"}</button>
-        {working && <button className="danger" disabled={pending} onClick={() => void runJob("cancelRender", { jobId: job.jobId })}>Cancel export</button>}
-        {!working && <button className={job?.status === "done" ? "" : "primary"} disabled={pending} onClick={() => void runJob("export", preset === "custom" || format !== "video" ? {} : { preset })}>Export</button>}
+        <button onClick={() => dialog.current?.close()}>{working ? t("Hide") : t("Close")}</button>
+        {working && <button className="danger" disabled={pending} onClick={() => void runJob("cancelRender", { jobId: job.jobId })}>{t("Cancel export")}</button>}
+        {!working && <button className={job?.status === "done" ? "" : "primary"} disabled={pending} onClick={() => void runJob("export", preset === "custom" || format !== "video" ? {} : { preset })}>{t("Export")}</button>}
         {job?.status === "done" && job.output && <button className="primary" onClick={() => reveal(job.output!.path)}>{WEB ? "Download" : `Show in ${FILE_MANAGER}`}</button>}
       </div>
     </dialog>

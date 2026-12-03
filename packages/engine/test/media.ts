@@ -150,3 +150,69 @@ export function rgbAt(file: string, xFrac: number, yFrac: number): [number, numb
   const buf = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-frames:v", "1", "-vf", `crop=1:1:iw*${xFrac}:ih*${yFrac}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]);
   return [buf[0], buf[1], buf[2]];
 }
+
+/**
+ * The speaker-embedding model and a real two-person recording (16 s: one speaker, then the
+ * other), downloaded once into .test-media. Null when they cannot be fetched (offline).
+ */
+export async function speakerFixtures(): Promise<{ modelDir: string; twoSpeakers: string } | null> {
+  const { MODELS, ensureModel } = await import("../src/models.js");
+  const modelDir = path.join(MEDIA_DIR, "models");
+  const twoSpeakers = path.join(MEDIA_DIR, "two-speakers-en.wav");
+  try {
+    await ensureModel(modelDir, MODELS.speaker);
+    if (!fs.existsSync(twoSpeakers)) {
+      const res = await fetch("https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/1-two-speakers-en.wav");
+      if (!res.ok) return null;
+      const tmp = `${twoSpeakers}.${process.pid}`;
+      fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+      fs.renameSync(tmp, twoSpeakers);
+    }
+    return { modelDir, twoSpeakers };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The ONNX vision models and a real portrait photo, downloaded once into .test-media. Null when
+ * they cannot be fetched (offline). Tests point JAMCUT_MODEL_DIR at `modelDir`.
+ */
+export async function visionFixtures(): Promise<{ modelDir: string; portrait: string } | null> {
+  const { MODELS, ensureModel } = await import("../src/models.js");
+  const modelDir = path.join(MEDIA_DIR, "models");
+  const portrait = path.join(MEDIA_DIR, "portrait.jpg");
+  try {
+    for (const spec of [MODELS.faces, MODELS.people, MODELS.subjectMask, MODELS.personMask]) await ensureModel(modelDir, spec);
+    if (!fs.existsSync(portrait)) {
+      const res = await fetch("https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/portrait-of-woman_small.jpg");
+      if (!res.ok) return null;
+      const tmp = `${portrait}.${process.pid}`;
+      fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+      fs.renameSync(tmp, portrait);
+    }
+    return { modelDir, portrait };
+  } catch {
+    return null;
+  }
+}
+
+/** Whisper base as ONNX, downloaded once into .test-media/models. Null offline. */
+export async function whisperFixtures(): Promise<{ modelDir: string } | null> {
+  const { MODELS, ensureModel } = await import("../src/models.js");
+  const modelDir = path.join(MEDIA_DIR, "models");
+  try {
+    for (const spec of [MODELS.whisperEncoder, MODELS.whisperDecoder, MODELS.whisperVocab, MODELS.whisperAddedTokens]) await ensureModel(modelDir, spec);
+    return { modelDir };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether transcripts can be made here: whisper.cpp, or the ONNX model (fetched once and pointed at). */
+export async function transcriptionReady(): Promise<boolean> {
+  if (haveWhisper) return true;
+  const w = await whisperFixtures();
+  if (w) process.env.JAMCUT_MODEL_DIR = w.modelDir;
+  return !!w;
+}

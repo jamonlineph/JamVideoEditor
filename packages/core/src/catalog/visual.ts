@@ -215,10 +215,10 @@ export const BEAT_DENSITIES: CatalogItem<{ beatsPerBar: number }>[] = [
   ["extreme", 4],
 ].map(([id, beatsPerBar]) => ({ id: id as string, name: String(id).charAt(0).toUpperCase() + String(id).slice(1), category: "beats", data: { beatsPerBar: beatsPerBar as number } }));
 
-const VIS: ElementType[] = ["video", "image", "text", "caption", "shape", "sticker"];
+const VIS: ElementType[] = ["video", "image", "text", "caption", "shape", "sticker", "compound"];
 const MEDIA: ElementType[] = ["video", "image"];
 const SRC: ElementType[] = ["video", "audio"];
-const COLORABLE: ElementType[] = ["video", "image", "adjustment", "sticker"];
+const COLORABLE: ElementType[] = ["video", "image", "adjustment", "sticker", "compound"];
 
 /** The 43 inspector tool panels and the element types they apply to. */
 const PANELS: [string, string, string, ElementType[], string[]][] = [
@@ -234,11 +234,11 @@ const PANELS: [string, string, string, ElementType[], string[]][] = [
   ["speed", "Speed", "time", SRC, ["setSpeed"]],
   ["speedCurve", "Speed Ramp", "time", SRC, ["setSpeedCurve"]],
   ["reverse", "Reverse", "time", SRC, ["setReversed"]],
-  ["split", "Split", "edit", ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment"], ["split", "splitAt"]],
-  ["duplicate", "Duplicate", "edit", ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment"], ["duplicate"]],
-  ["delete", "Delete", "edit", ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment"], ["delete"]],
+  ["split", "Split", "edit", ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment", "compound"], ["split", "splitAt"]],
+  ["duplicate", "Duplicate", "edit", ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment", "compound"], ["duplicate"]],
+  ["delete", "Delete", "edit", ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment", "compound"], ["delete"]],
   ["replace", "Replace", "edit", ["video", "image", "audio"], ["replaceElementMedia"]],
-  ["keyframeEasing", "Keyframes", "edit", ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment"], ["setTransformKeyframe", "setKeyframeEasing", "removeTransformKeyframe"]],
+  ["keyframeEasing", "Keyframes", "edit", ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment", "compound"], ["setTransformKeyframe", "setKeyframeEasing", "removeTransformKeyframe"]],
   ["volume", "Volume", "audio", SRC, ["setSound"]],
   ["voiceEnhance", "Voice Enhance", "audio", SRC, ["setVoiceEnhance"]],
   ["noiseReduction", "Noise Reduction", "audio", SRC, ["setVoiceEnhance"]],
@@ -253,7 +253,7 @@ const PANELS: [string, string, string, ElementType[], string[]][] = [
   ["curves", "Curves", "color", COLORABLE, ["setCurve"]],
   ["filters", "Filters", "color", COLORABLE, ["applyFilter"]],
   ["lut", "Camera LUT", "color", COLORABLE, ["applyLUT"]],
-  ["effects", "Effects", "effects", ["video", "image", "text", "caption", "shape", "sticker", "adjustment"], ["applyEffect"]],
+  ["effects", "Effects", "effects", ["video", "image", "text", "caption", "shape", "sticker", "adjustment", "compound"], ["applyEffect"]],
   ["transitions", "Transitions", "effects", MEDIA, ["addTransition"]],
   ["cutout", "Cutout", "effects", MEDIA, ["trackObject", "addStickerFromCutout"]],
   ["subjectEffect", "Subject Effects", "effects", MEDIA, ["applySubjectEffect"]],

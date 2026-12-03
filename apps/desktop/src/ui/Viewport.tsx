@@ -8,6 +8,7 @@ import { live, useLive, WEB } from "./live.js";
 import { Player, Preview } from "./preview.js";
 import { formatTime, ui, useUi, capturePointer, type UiState } from "./uiStore.js";
 import { recorder } from "./recorder.js";
+import { t } from "./i18n.js";
 
 export interface ViewportApi {
   player: Player | null;
@@ -373,28 +374,28 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
     engine?.player.seek(target);
   }
   return (
-    <section className="stage" aria-label="Preview" inert={blocked}>
+    <section className="stage" aria-label={t("Preview")} inert={blocked}>
       <div className="preview-bar">
-        <strong>Preview</strong>
+        <strong>{t("Preview")}</strong>
         <div className="preview-controls">
-          {ANDROID_PREVIEW && <label title="Experimental Android hardware preview decoding. Unsupported clips fall back to software.">
+          {ANDROID_PREVIEW && <label title={t("Experimental Android hardware preview decoding. Unsupported clips fall back to software.")}>
             <input type="checkbox" checked={androidMediaCodec} onChange={(e) => setAndroidMediaCodec(e.target.checked)} />
-            <span className="muted">Try MediaCodec</span>
+            <span className="muted">{t("Try MediaCodec")}</span>
           </label>}
           <label>
-            <span className="muted preview-quality-label">Quality</span>
-            <select aria-label="Preview quality" title={reducedQuality ? "Auto lowered the preview resolution to keep playback smooth" : "Affects preview playback only"} value={quality} onChange={(e) => {
+            <span className="muted preview-quality-label">{t("Quality")}</span>
+            <select aria-label={t("Preview quality")} title={reducedQuality ? t("Auto lowered the preview resolution to keep playback smooth") : t("Affects preview playback only")} value={quality} onChange={(e) => {
               const value = e.target.value;
               if (value === "auto" || value === "draft" || value === "high") ui.set({ previewQuality: value });
             }}>
               <option value="auto">{reducedQuality ? `Auto · ${drawnShortSide}p` : "Auto"}</option>
-              <option value="draft">Draft</option>
-              <option value="high">High</option>
+              <option value="draft">{t("Draft")}</option>
+              <option value="high">{t("High")}</option>
             </select>
           </label>
-          <button className="ghost icon preview-proxies" aria-label="Editing proxies" aria-haspopup="dialog" title="Manage smaller video copies for smoother playback" onClick={onOpenEditingCache}>
+          <button className="ghost icon preview-proxies" aria-label={t("Editing proxies")} aria-haspopup="dialog" title={t("Manage smaller video copies for smoother playback")} onClick={onOpenEditingCache}>
             <EditorIcon name="storage" />
-            <span>Proxies</span>
+            <span>{t("Proxies")}</span>
           </button>
         </div>
       </div>
@@ -402,13 +403,13 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
         <canvas ref={canvasRef} className="preview" style={{ width: box.w, height: box.h }} onMouseDown={pick} />
         {!duration && !showRecorder && !s.appState?.teleprompterOpen && (
           <div className="preview-empty">
-            <span>Your timeline is empty</span>
-            <button className="ghost" disabled={!s.connected} onClick={onImportMedia}>Import media</button>
+            <span>{t("Your timeline is empty")}</span>
+            <button className="ghost" disabled={!s.connected} onClick={onImportMedia}>{t("Import media")}</button>
           </div>
         )}
         {eyedropper && (
           <div className="eyedropper-overlay" style={{ width: box.w, height: box.h }} onMouseDown={sampleColor}>
-            <span className="eyedropper-hint" role="status">Click the background color to key it out · Esc to cancel</span>
+            <span className="eyedropper-hint" role="status">{t("Click the background color to key it out · Esc to cancel")}</span>
           </div>
         )}
         {showGuides && <div className="guides" style={{ width: box.w, height: box.h, backgroundSize: `${box.w / 10}px ${box.h / 10}px` }} />}
@@ -452,14 +453,14 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
                   ))}
                 </div>
               </div>
-              <div className="crop-bar" role="toolbar" aria-label="Crop">
-                <div className="segmented" role="radiogroup" aria-label="Crop aspect">
+              <div className="crop-bar" role="toolbar" aria-label={t("Crop")}>
+                <div className="segmented" role="radiogroup" aria-label={t("Crop aspect")}>
                   {CROP_ASPECTS.map((a) => (
                     <button key={a.id} role="radio" aria-checked={cropAspect === a.id} onClick={() => chooseAspect(a.id)}>{a.label}</button>
                   ))}
                 </div>
-                <button className="ghost" onClick={() => void commitCrop(NO_CROP)}>Reset</button>
-                <button className="primary" onClick={() => ui.set({ cropping: null })}>Done</button>
+                <button className="ghost" onClick={() => void commitCrop(NO_CROP)}>{t("Reset")}</button>
+                <button className="primary" onClick={() => ui.set({ cropping: null })}>{t("Done")}</button>
               </div>
             </>
           );
@@ -469,24 +470,24 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
       </div>
       <div className="transport">
         <div className="left">
-          <button className={loop ? "on icon" : "icon"} aria-label="Loop" aria-pressed={loop} onClick={() => ui.set({ loop: !loop })} title="Loop">
+          <button className={loop ? "on icon" : "icon"} aria-label={t("Loop")} aria-pressed={loop} onClick={() => ui.set({ loop: !loop })} title={t("Loop")}>
             ⟲
           </button>
         </div>
         <div className="center">
-          <button className="icon ghost jump-edit" aria-label="Previous edit" title="Previous edit" onClick={() => jumpToEdit(-1)}>
+          <button className="icon ghost jump-edit" aria-label={t("Previous edit")} title={t("Previous edit")} onClick={() => jumpToEdit(-1)}>
             <span className="transport-glyph previous-edit" aria-hidden="true" />
           </button>
-          <button className="icon ghost" aria-label="Back one frame" title="Back one frame" onClick={() => engine?.player.seek(ui.get().playhead - frameDuration(project.canvas.fps))}>
+          <button className="icon ghost" aria-label={t("Back one frame")} title={t("Back one frame")} onClick={() => engine?.player.seek(ui.get().playhead - frameDuration(project.canvas.fps))}>
             <span className="transport-glyph back-frame" aria-hidden="true" />
           </button>
-          <button className="icon play" disabled={!duration} onClick={() => engine?.player.toggle()} aria-label={playing ? "Pause" : "Play"} title="Play / pause (Space)">
+          <button className="icon play" disabled={!duration} onClick={() => engine?.player.toggle()} aria-label={playing ? "Pause" : "Play"} title={t("Play / pause (Space)")}>
             <span className={`transport-glyph ${playing ? "pause-glyph" : "play-glyph"}`} aria-hidden="true" />
           </button>
-          <button className="icon ghost" aria-label="Forward one frame" title="Forward one frame" onClick={() => engine?.player.seek(ui.get().playhead + frameDuration(project.canvas.fps))}>
+          <button className="icon ghost" aria-label={t("Forward one frame")} title={t("Forward one frame")} onClick={() => engine?.player.seek(ui.get().playhead + frameDuration(project.canvas.fps))}>
             <span className="transport-glyph forward-frame" aria-hidden="true" />
           </button>
-          <button className="icon ghost jump-edit" aria-label="Next edit" title="Next edit" onClick={() => jumpToEdit(1)}>
+          <button className="icon ghost jump-edit" aria-label={t("Next edit")} title={t("Next edit")} onClick={() => jumpToEdit(1)}>
             <span className="transport-glyph next-edit" aria-hidden="true" />
           </button>
         </div>
@@ -498,7 +499,7 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
 
 function Timecode({ duration, fps }: { duration: number; fps: number }) {
   const playhead = useUi("playhead");
-  return <span className="time" title="Playhead and total duration"><strong>{formatTime(playhead, fps)}</strong><span> / {formatTime(duration, fps)}</span></span>;
+  return <span className="time" title={t("Playhead and total duration")}><strong>{formatTime(playhead, fps)}</strong><span> / {formatTime(duration, fps)}</span></span>;
 }
 
 function Teleprompter() {
@@ -532,7 +533,7 @@ function Teleprompter() {
         <button className="icon" onClick={() => setRunning(!running)}>
           {running ? "❚❚" : "▶"}
         </button>
-        <button className="icon" onClick={() => setOffset(0)} title="Back to the top">
+        <button className="icon" onClick={() => setOffset(0)} title={t("Back to the top")}>
           ⤒
         </button>
         <button className="icon" onClick={() => void live.run("openTeleprompter", { fontSize: Math.max(12, tp.fontSize - 4) })}>
@@ -541,7 +542,7 @@ function Teleprompter() {
         <button className="icon" onClick={() => void live.run("openTeleprompter", { fontSize: Math.min(160, tp.fontSize + 4) })}>
           A+
         </button>
-        <select value={tp.scrollSpeed} onChange={(e) => void live.run("openTeleprompter", { scrollSpeed: Number(e.target.value) })} title="Words per minute">
+        <select value={tp.scrollSpeed} onChange={(e) => void live.run("openTeleprompter", { scrollSpeed: Number(e.target.value) })} title={t("Words per minute")}>
           {[100, 120, 140, 160, 180, 200].map((v) => (
             <option key={v} value={v}>
               {v} wpm
@@ -558,7 +559,7 @@ function Teleprompter() {
       {editing ? (
         <textarea
           defaultValue={tp.text}
-          placeholder="Paste your script…"
+          placeholder={t("Paste your script…")}
           style={{ position: "absolute", inset: 0, height: "100%", fontSize: 16, background: "rgba(0,0,0,0.6)", border: "none", padding: 40 }}
           onBlur={(e) => {
             setEditing(false);
@@ -603,11 +604,11 @@ function RecorderPanel() {
         </span>
         {r.phase === "recording" ? (
           <button className="primary" onClick={() => void recorder.stop().catch((e) => live.toast("error", (e as Error).message))}>
-            Stop
+            {t("Stop")}
           </button>
         ) : (
           <button className="primary" disabled={r.phase !== "idle"} onClick={() => void recorder.start({ start: ui.get().playhead }).catch((e) => live.toast("error", (e as Error).message))}>
-            Record
+            {t("Record")}
           </button>
         )}
         <button className="ghost icon" onClick={() => ui.set({ recorder: false })} disabled={r.phase !== "idle"}>

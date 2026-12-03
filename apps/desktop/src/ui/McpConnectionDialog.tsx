@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ipcRenderer } from "electron";
 import { EditorIcon } from "./EditorIcon.js";
 import { useLive, WEB } from "./live.js";
+import { t } from "./i18n.js";
 
 interface McpConnection {
   port: number;
@@ -100,41 +101,41 @@ export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
       <div className="dialog-heading">
         <div className="mcp-symbol"><EditorIcon name="plug" /></div>
         <div>
-          <h3 id="mcp-title">MCP settings</h3>
+          <h3 id="mcp-title">{t("MCP settings")}</h3>
           <span className="muted small">Streamable HTTP · {connected ? "Engine online" : "Reconnecting"}</span>
         </div>
-        <button className="icon ghost" autoFocus aria-label="Close MCP settings" onClick={() => dialog.current?.close()}><EditorIcon name="close" /></button>
+        <button className="icon ghost" autoFocus aria-label={t("Close MCP settings")} onClick={() => dialog.current?.close()}><EditorIcon name="close" /></button>
       </div>
 
       {server && <>
-        <label className="setup-field" htmlFor="mcp-url">Server URL</label>
+        <label className="setup-field" htmlFor="mcp-url">{t("Server URL")}</label>
         <div className="mcp-copy-row">
           <input id="mcp-url" ref={urlField} readOnly value={server.serverUrl} />
-          <button onClick={() => void copy(server.serverUrl, "URL", urlField.current)}><EditorIcon name="copy" />Copy URL</button>
+          <button onClick={() => void copy(server.serverUrl, "URL", urlField.current)}><EditorIcon name="copy" />{t("Copy URL")}</button>
         </div>
         <div className="mcp-instructions">
-          <h4>Antigravity configuration</h4>
-          <p>Open <strong>MCP Servers → Manage MCP Servers → View raw config</strong>. Paste the <code>jamcut</code> entry under <code>mcpServers</code> and refresh the server list.</p>
+          <h4>{t("Antigravity configuration")}</h4>
+          <p>{t("Open")} <strong>{t("MCP Servers → Manage MCP Servers → View raw config")}</strong>{t(". Paste the")} <code>jamcut</code> {t("entry under")} <code>mcpServers</code> {t("and refresh the server list.")}</p>
         </div>
-        <textarea className="mcp-config" ref={configField} aria-label="Antigravity MCP configuration" readOnly value={displayed} wrap="off" rows={9} />
+        <textarea className="mcp-config" ref={configField} aria-label={t("Antigravity MCP configuration")} readOnly value={displayed} wrap="off" rows={9} />
         <div className="mcp-config-actions">
-          <button className="primary" onClick={() => void copy(config, "Configuration", configField.current)}><EditorIcon name="copy" />Copy configuration</button>
-          <button aria-pressed={showToken} onClick={() => { setShowToken((shown) => !shown); setStatus(""); }}><EditorIcon name={showToken ? "eyeOff" : "eye"} />{showToken ? "Hide token" : "Show token"}</button>
+          <button className="primary" onClick={() => void copy(config, "Configuration", configField.current)}><EditorIcon name="copy" />{t("Copy configuration")}</button>
+          <button aria-pressed={showToken} onClick={() => { setShowToken((shown) => !shown); setStatus(""); }}><EditorIcon name={showToken ? "eyeOff" : "eye"} />{showToken ? t("Hide token") : t("Show token")}</button>
         </div>
-        <p className="muted small">The copied configuration includes the private token. Other MCP clients can use the server URL and the same Authorization header. Keep JamCut Studio running while connected.</p>
+        <p className="muted small">{t("The copied configuration includes the private token. Other MCP clients can use the server URL and the same Authorization header. Keep JamCut Studio running while connected.")}</p>
         {android && <details className="mcp-forward">
-          <summary>Antigravity in a separate Linux environment</summary>
-          <p className="muted small">With ADB connected to Android, run this command in the Linux environment before connecting.</p>
+          <summary>{t("Antigravity in a separate Linux environment")}</summary>
+          <p className="muted small">{t("With ADB connected to Android, run this command in the Linux environment before connecting.")}</p>
           <div className="mcp-copy-row">
-            <input ref={adbField} aria-label="ADB port forwarding command" readOnly value={adb} />
-            <button onClick={() => void copy(adb, "ADB command", adbField.current)}>Copy command</button>
+            <input ref={adbField} aria-label={t("ADB port forwarding command")} readOnly value={adb} />
+            <button onClick={() => void copy(adb, "ADB command", adbField.current)}>{t("Copy command")}</button>
           </div>
         </details>}
       </>}
 
       {!server && <div className="mcp-unavailable" role="status">
         <span>{!connected ? "Waiting for the engine to reconnect…" : failed ? "Couldn’t load connection settings." : "Loading connection settings…"}</span>
-        {connected && failed && <button onClick={() => setAttempt((value) => value + 1)}>Retry</button>}
+        {connected && failed && <button onClick={() => setAttempt((value) => value + 1)}>{t("Retry")}</button>}
       </div>}
       <div className="mcp-copy-status small" role="status">{status}</div>
     </dialog>

@@ -12,6 +12,47 @@ export interface TranscriptWord {
   /** 0..1 */
   confidence: number;
   isFiller: boolean;
+  /** Who said it (speaker number from diarizeSpeakers), when known. */
+  speaker?: number;
+}
+
+/** One stretch of a recording where one person speaks (source seconds). */
+export interface SpeakerTurn {
+  start: number;
+  end: number;
+  speaker: number;
+}
+
+/** Who speaks when in one media file (diarizeSpeakers). Speaker numbers are shared by files diarized together. */
+export interface SpeakerMap {
+  mediaId: string;
+  model: string;
+  createdAt: number;
+  turns: SpeakerTurn[];
+}
+
+/** The speaker whose turn holds source time `t`, else the nearest turn within `maxGap` seconds. */
+export function speakerAt(turns: SpeakerTurn[], t: number, maxGap = 1): number | undefined {
+  let best: SpeakerTurn | undefined;
+  let bestGap = maxGap;
+  for (const turn of turns) {
+    if (t >= turn.start && t < turn.end) return turn.speaker;
+    const gap = t < turn.start ? turn.start - t : t - turn.end;
+    if (gap <= bestGap) {
+      bestGap = gap;
+      best = turn;
+    }
+  }
+  return best?.speaker;
+}
+
+/** Label each word with the speaker talking at its midpoint. */
+export function labelWordSpeakers(words: TranscriptWord[], turns: SpeakerTurn[]): TranscriptWord[] {
+  return words.map((w) => {
+    const speaker = speakerAt(turns, (w.startSourceSeconds + w.endSourceSeconds) / 2);
+    const { speaker: _old, ...rest } = w;
+    return speaker === undefined ? rest : { ...rest, speaker };
+  });
 }
 
 export interface MediaTranscript {
@@ -35,6 +76,7 @@ export interface TimelineWord {
   mediaId: string;
   isFiller: boolean;
   confidence: number;
+  speaker?: number;
 }
 
 export const FILLER_WORDS = new Set(["um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "ahh", "hmm", "hm", "mm", "mhm", "eh"]);
@@ -82,7 +124,7 @@ export function timelineWords(project: Project, transcripts: TranscriptIndex): {
       const a = timelineTimeOfSource(el, Math.max(inPoint, w.startSourceSeconds));
       const b = timelineTimeOfSource(el, Math.min(outPoint, w.endSourceSeconds));
       if (a === null || b === null) continue;
-      words.push({ id: w.id, text: w.text, start: cleanTime(Math.min(a, b)), end: cleanTime(Math.max(a, b)), elementId: el.id, mediaId: el.mediaId, isFiller: w.isFiller, confidence: w.confidence });
+      words.push({ id: w.id, text: w.text, start: cleanTime(Math.min(a, b)), end: cleanTime(Math.max(a, b)), elementId: el.id, mediaId: el.mediaId, isFiller: w.isFiller, confidence: w.confidence, ...(w.speaker !== undefined ? { speaker: w.speaker } : {}) });
     }
   }
   words.sort((x, y) => x.start - y.start || x.id - y.id);
@@ -96,8 +138,13 @@ export function transcribedSpans(project: Project, transcripts: TranscriptIndex)
     .map((el) => ({ start: el.start, end: el.start + el.duration, elementId: el.id }));
 }
 
-/** Plain-text transcript with #ids, pauses and filler markers (what agents read). */
-export function formatTranscript(words: TimelineWord[], opts: { pauseSeconds?: number } = {}): string {
+/** Display name of a speaker number ("Speaker 2" unless renamed). */
+export function speakerName(names: Record<string, string> | undefined, speaker: number): string {
+  return names?.[String(speaker)] ?? `Speaker ${speaker}`;
+}
+
+/** Plain-text transcript with #ids, pauses, filler markers and speaker changes (what agents read). */
+export function formatTranscript(words: TimelineWord[], opts: { pauseSeconds?: number; speakerNames?: Record<string, string> } = {}): string {
   const pause = opts.pauseSeconds ?? 0.35;
   const out: string[] = [];
   let line: string[] = [];
@@ -105,9 +152,14 @@ export function formatTranscript(words: TimelineWord[], opts: { pauseSeconds?: n
     if (line.length) out.push(line.join(" "));
     line = [];
   };
+  let speaker: number | undefined;
   words.forEach((w, i) => {
     const prev = words[i - 1];
-    if (prev) {
+    if (w.speaker !== undefined && w.speaker !== speaker) {
+      flush();
+      out.push(`[${speakerName(opts.speakerNames, w.speaker)}]`);
+      speaker = w.speaker;
+    } else if (prev) {
       const gap = w.start - prev.end;
       if (gap >= pause) {
         flush();

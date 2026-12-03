@@ -1,7 +1,7 @@
 import { openDatabase, transaction, type Database } from "./sqlite.js";
 import fs from "node:fs";
 import path from "node:path";
-import type { HistoryEntry, MediaTranscript, Project, TranscriptIndex } from "@jamcut/core";
+import type { HistoryEntry, MediaTranscript, Project, SpeakerMap, TranscriptIndex } from "@jamcut/core";
 import { migrateProject } from "@jamcut/core";
 
 export interface RevisionInfo {
@@ -41,6 +41,7 @@ export class ProjectStore {
       CREATE TABLE IF NOT EXISTS revisions (number INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, source TEXT NOT NULL, created_at INTEGER NOT NULL, version INTEGER NOT NULL, json TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS history (seq INTEGER PRIMARY KEY AUTOINCREMENT, stack TEXT NOT NULL, label TEXT NOT NULL, source TEXT NOT NULL, at INTEGER NOT NULL, patches TEXT NOT NULL, inverse TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS transcripts (media_id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, json TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS speakers (media_id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, json TEXT NOT NULL);
     `);
   }
 
@@ -102,6 +103,27 @@ export class ProjectStore {
   saveTranscript(t: MediaTranscript) {
     this.db.prepare("INSERT OR REPLACE INTO transcripts (media_id, created_at, json) VALUES (?, ?, ?)").run(t.mediaId, t.createdAt, JSON.stringify(t));
     this.transcriptCache = { ...this.loadTranscripts(), [t.mediaId]: t };
+  }
+
+  // ---- speakers (diarization: who speaks when, per media; names shared by the project)
+
+  loadSpeakerMaps(): Record<string, SpeakerMap> {
+    const rows = this.db.prepare("SELECT media_id, json FROM speakers").all() as { media_id: string; json: string }[];
+    return Object.fromEntries(rows.map((r) => [r.media_id, JSON.parse(r.json) as SpeakerMap]));
+  }
+
+  saveSpeakerMap(m: SpeakerMap) {
+    this.db.prepare("INSERT OR REPLACE INTO speakers (media_id, created_at, json) VALUES (?, ?, ?)").run(m.mediaId, m.createdAt, JSON.stringify(m));
+  }
+
+  /** Speaker names by number ("2" -> "Maria"); unnamed speakers read as "Speaker n". */
+  loadSpeakerNames(): Record<string, string> {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'speakerNames'").get() as { value: string } | undefined;
+    return row ? (JSON.parse(row.value) as Record<string, string>) : {};
+  }
+
+  saveSpeakerNames(names: Record<string, string>) {
+    this.db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('speakerNames', ?)").run(JSON.stringify(names));
   }
 
   /** Reserve `count` consecutive word ids. Ids are never reused, so edits that name them stay unambiguous. */

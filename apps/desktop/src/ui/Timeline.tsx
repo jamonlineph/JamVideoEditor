@@ -5,6 +5,7 @@ import { droppedPaths } from "./Dock.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { formatClock, formatTime, ui, useUi, capturePointer, seek } from "./uiStore.js";
 import { TimelineFilmstrip } from "./TimelineFilmstrip.js";
+import { t } from "./i18n.js";
 
 const LANE_H: Record<string, number> = { main: 80, audio: 44, default: 38 };
 const COLORS: Record<string, string> = {
@@ -16,6 +17,7 @@ const COLORS: Record<string, string> = {
   shape: "var(--shape)",
   sticker: "var(--sticker)",
   adjustment: "var(--adjust)",
+  compound: "repeating-linear-gradient(135deg, var(--compound) 0 10px, #93294d 10px 20px)",
 };
 const SNAP_PX = 8;
 const MIN_ZOOM = 0.05;
@@ -259,57 +261,57 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   for (let n = Math.ceil(range.left / (pps * step)); n <= right / (pps * step); n++) ticks.push(n * step);
 
   return (
-    <section className="timeline" aria-label="Timeline">
+    <section className="timeline" aria-label={t("Timeline")}>
       <div className="bar">
         <div className="timeline-edit">
-          <strong><EditorIcon name="timeline" />Timeline</strong>
-          <button className="icon ghost" title="Split at playhead" aria-label="Split at playhead" disabled={!duration} onClick={() => void live.run("splitAt", { times: [ui.get().playhead], elementIds: selection.size ? [...selection] : mainTrack(project).elementIds })}>
+          <strong><EditorIcon name="timeline" />{t("Timeline")}</strong>
+          <button className="icon ghost" title={t("Split at playhead")} aria-label={t("Split at playhead")} disabled={!duration} onClick={() => void live.run("splitAt", { times: [ui.get().playhead], elementIds: selection.size ? [...selection] : mainTrack(project).elementIds })}>
             <EditorIcon name="split" />
           </button>
-          <button className="icon ghost" title="Delete selection" aria-label="Delete selection" disabled={!selection.size} onClick={() => void live.run("delete", { elementIds: [...selection] })}>
+          <button className="icon ghost" title={t("Delete selection")} aria-label={t("Delete selection")} disabled={!selection.size} onClick={() => void live.run("delete", { elementIds: [...selection] })}>
             <EditorIcon name="delete" />
           </button>
-          <button className="icon ghost" aria-label="Undo" title="Undo" onClick={() => void live.run("undo")}><EditorIcon name="undo" /></button>
-          <button className="icon ghost" aria-label="Redo" title="Redo" onClick={() => void live.run("redo")}><EditorIcon name="redo" /></button>
-          <button className="icon ghost" aria-label="Add marker" title="Add marker at playhead (M). Double-click a flag to rename it or make it a chapter." onClick={() => void live.run("addMarker", { timeSeconds: ui.get().playhead })}><EditorIcon name="marker" /></button>
+          <button className="icon ghost" aria-label={t("Undo")} title={t("Undo")} onClick={() => void live.run("undo")}><EditorIcon name="undo" /></button>
+          <button className="icon ghost" aria-label={t("Redo")} title={t("Redo")} onClick={() => void live.run("redo")}><EditorIcon name="redo" /></button>
+          <button className="icon ghost" aria-label={t("Add marker")} title={t("Add marker at playhead (M). Double-click a flag to rename it or make it a chapter.")} onClick={() => void live.run("addMarker", { timeSeconds: ui.get().playhead })}><EditorIcon name="marker" /></button>
           <span className="sep" />
-          <button className={rs.magnetEnabled ? "on" : ""} aria-pressed={rs.magnetEnabled} title="Magnetic main track (no gaps)" onClick={() => void live.run("setRippleTiers", { magnetEnabled: !rs.magnetEnabled })}>
-            Magnet
+          <button className={rs.magnetEnabled ? "on" : ""} aria-pressed={rs.magnetEnabled} title={t("Magnetic main track (no gaps)")} onClick={() => void live.run("setRippleTiers", { magnetEnabled: !rs.magnetEnabled })}>
+            {t("Magnet")}
           </button>
-          <button className={rs.snappingEnabled ? "on" : ""} aria-pressed={rs.snappingEnabled} title="Snap to edges, playhead and beats" onClick={() => void live.run("setRippleTiers", { snappingEnabled: !rs.snappingEnabled })}>
-            Snap
+          <button className={rs.snappingEnabled ? "on" : ""} aria-pressed={rs.snappingEnabled} title={t("Snap to edges, playhead and beats")} onClick={() => void live.run("setRippleTiers", { snappingEnabled: !rs.snappingEnabled })}>
+            {t("Snap")}
           </button>
-          <button className={rs.tier1RippleEnabled ? "on ripple" : "ripple"} aria-pressed={rs.tier1RippleEnabled} title="Overlays follow the main clip they sit on" onClick={() => void live.run("setRippleTiers", { tier1RippleEnabled: !rs.tier1RippleEnabled })}>
-            Ripple linked
+          <button className={rs.tier1RippleEnabled ? "on ripple" : "ripple"} aria-pressed={rs.tier1RippleEnabled} title={t("Overlays follow the main clip they sit on")} onClick={() => void live.run("setRippleTiers", { tier1RippleEnabled: !rs.tier1RippleEnabled })}>
+            {t("Ripple linked")}
           </button>
-          <button className={rs.tier2RippleEnabled ? "on ripple" : "ripple"} aria-pressed={rs.tier2RippleEnabled} title="Everything after an edit shifts with it" onClick={() => void live.run("setRippleTiers", { tier2RippleEnabled: !rs.tier2RippleEnabled })}>
-            Ripple all
+          <button className={rs.tier2RippleEnabled ? "on ripple" : "ripple"} aria-pressed={rs.tier2RippleEnabled} title={t("Everything after an edit shifts with it")} onClick={() => void live.run("setRippleTiers", { tier2RippleEnabled: !rs.tier2RippleEnabled })}>
+            {t("Ripple all")}
           </button>
         </div>
         <div className="timeline-zoom">
-          <button className="icon ghost" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(pps / 1.5)}>
+          <button className="icon ghost" aria-label={t("Zoom out")} title={t("Zoom out")} onClick={() => zoom(pps / 1.5)}>
             −
           </button>
-          <input type="range" aria-label="Timeline zoom" min={Math.log(MIN_ZOOM)} max={Math.log(MAX_ZOOM)} step={0.01} value={Math.log(pps)} onChange={(e) => zoom(Math.exp(Number(e.target.value)))} />
-          <button className="icon ghost" aria-label="Zoom in" title="Zoom in" onClick={() => zoom(pps * 1.5)}>
+          <input type="range" aria-label={t("Timeline zoom")} min={Math.log(MIN_ZOOM)} max={Math.log(MAX_ZOOM)} step={0.01} value={Math.log(pps)} onChange={(e) => zoom(Math.exp(Number(e.target.value)))} />
+          <button className="icon ghost" aria-label={t("Zoom in")} title={t("Zoom in")} onClick={() => zoom(pps * 1.5)}>
             ＋
           </button>
           <button
             className="ghost"
-            title="Fit the whole timeline"
+            title={t("Fit the whole timeline")}
             onClick={() => {
               const w = scroller.current?.clientWidth ?? 800;
               ui.set({ pxPerSecond: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (w - 32) / Math.max(1, duration))) });
               if (scroller.current) scroller.current.scrollLeft = 0;
             }}
           >
-            Fit
+            {t("Fit")}
           </button>
         </div>
       </div>
       <div className="body">
         <div className="track-heads">
-          <div className="track-head-caption">Tracks</div>
+          <div className="track-head-caption">{t("Tracks")}</div>
           <div className="track-head-scroll">
             <div ref={trackHeads}>
               {lanes.map((t) => (
@@ -560,16 +562,16 @@ function MarkerEditor({ marker, left, onClose }: { marker: Marker; left: number;
         onClose();
       }}
     >
-      <input aria-label="Marker name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+      <input aria-label={t("Marker name")} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
       <div className="row">
-        <label className="row"><input type="checkbox" checked={marker.kind === "chapter"} onChange={(e) => update({ kind: e.target.checked ? "chapter" : "note" })} /> YouTube chapter</label>
+        <label className="row"><input type="checkbox" checked={marker.kind === "chapter"} onChange={(e) => update({ kind: e.target.checked ? "chapter" : "note" })} /> {t("YouTube chapter")}</label>
       </div>
-      <div className="row marker-colors" role="group" aria-label="Marker color">
+      <div className="row marker-colors" role="group" aria-label={t("Marker color")}>
         {MARKER_COLORS.map((c) => (
           <button key={c} type="button" aria-label={`Color ${c}`} aria-pressed={(marker.color ?? MARKER_COLORS[0]) === c} style={{ background: c }} onClick={() => update({ color: c === MARKER_COLORS[0] ? null : c })} />
         ))}
         <span className="spacer" />
-        <button type="button" className="icon ghost danger" aria-label="Remove marker" title="Remove marker" onClick={() => {
+        <button type="button" className="icon ghost danger" aria-label={t("Remove marker")} title={t("Remove marker")} onClick={() => {
           void live.run("removeMarker", { markerId: marker.id });
           onClose();
         }}><EditorIcon name="delete" /></button>

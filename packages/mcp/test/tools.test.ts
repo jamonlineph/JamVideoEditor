@@ -4,10 +4,11 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { EngineHost, visionHelperPath } from "@jamcut/engine";
+import { EngineHost, visionBackend } from "@jamcut/engine";
 import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
-import { canSpeak, haveWhisper, speechClip, tempWorkspace, testMedia } from "../../engine/test/media.js";
+import { MEDIA_DIR, canSpeak, haveWhisper, transcriptionReady, rgbAt, speakerFixtures, speechClip, tempWorkspace, testMedia, visionFixtures } from "../../engine/test/media.js";
+import { execFileSync } from "node:child_process";
 import { FakeAi } from "../../engine/test/fakeAi.js";
 
 /** Canned model answers so describeClip, AI retakes and prompt tracking run without the real API. */
@@ -26,9 +27,15 @@ const fakeAi = new FakeAi((req) => {
 });
 
 /** Transcription needs whisper.cpp and its model; subject detection needs the Apple Vision helper (macOS). */
-const haveVision = process.platform === "darwin" && (() => { try { return !!visionHelperPath(); } catch { return false; } })();
-const fullStack = haveWhisper && canSpeak && haveVision;
-const NEEDS_FULL_STACK = ["transcribeClip", "get_transcript", "edit", "auto_edit", "generateCaptions", "detectSubjects", "trackObject", "addStickerFromCutout", "applySubjectEffect", "autoReframe", "describeClip"];
+// Apple Vision on a Mac with the helper built, else the ONNX models (cached in .test-media; null offline).
+const visionModels = visionBackend() === "apple" ? null : await visionFixtures();
+if (visionModels) process.env.JAMCUT_MODEL_DIR = visionModels.modelDir;
+const haveVision = visionBackend() === "apple" || !!visionModels;
+// whisper.cpp, or Whisper base as ONNX (same JAMCUT_MODEL_DIR).
+const canTranscribe = await transcriptionReady();
+const fullStack = canTranscribe && canSpeak && haveVision;
+const NEEDS_FULL_STACK = ["transcribeClip", "get_transcript", "edit", "auto_edit", "generateCaptions"];
+const NEEDS_VISION = ["detectSubjects", "trackObject", "addStickerFromCutout", "applySubjectEffect", "autoReframe", "describeClip"];
 
 let host: EngineHost;
 let client: Client;
@@ -477,30 +484,10 @@ describe("MCP tool surface", () => {
 
   });
 
-  it.runIf(fullStack)("drives the transcript, vision, speech and autopilot tools", { timeout: 300_000 }, async () => {
-    const speech = speechClip();
+  it.runIf(haveVision)("drives the vision tools on a moving object", { timeout: 300_000 }, async () => {
     const m = testMedia();
-    await call("newProject", { name: "Phase 4", canvas: { aspectRatio: "16:9", resolution: "720p" } });
-    const imp = await call("importToMediaPanel", { paths: [speech, m.object] });
-    const [medSpeech, medObject] = imp.addedIds as string[];
-    await call("addMediaPanelItemsToTimeline", { mediaIds: [medSpeech] });
-
-    // Transcript workflow.
-    const tr = await call("transcribeClip", { waitSeconds: 110 });
-    expect(tr.status, JSON.stringify(tr.error)).toBe("done");
-    const text = await call("get_transcript");
-    expect(text.transcript).toMatch(/#1 Here/);
-    expect(text.fillers.length).toBe(2);
-    const edited = await call("edit", { ops: [{ op: "remove_retakes" }, { op: "remove_fillers" }, { op: "remove_silences" }] });
-    expect(edited.notes.join(" ")).toMatch(/chosen by fake-model/);
-    expect(edited.revisionBefore).toBeGreaterThan(0);
-    const caps = await call("generateCaptions", { style: "bold", maxWords: 3 });
-    expect(caps.captions).toBeGreaterThan(5);
-    const auto = await call("auto_edit", { zoomScale: 1.1, wait_seconds: 120 });
-    expect(auto.status, JSON.stringify(auto.error)).toBe("done");
-    expect(auto.result.ops.map((o: Json) => o.op)).toContain("auto_zoom");
-
-    // Vision on the moving-object clip.
+    await call("newProject", { name: "Vision", canvas: { aspectRatio: "16:9", resolution: "720p" } });
+    const medObject = (await call("importToMediaPanel", { paths: [m.object] })).media[0].id;
     const obj = (await call("addMedia", { mediaId: medObject })).elementId;
     expect((await call("detectShots", { elementId: obj })).shotCount).toBe(1);
     expect((await call("detectCuts", { mediaId: medObject })).cuts).toEqual([]);
@@ -518,6 +505,31 @@ describe("MCP tool surface", () => {
     expect(reframed.canvas.aspectRatio).toBe("9:16");
     const described = await call("describeClip", { elementId: obj });
     expect(described.summary).toBe("An orange square slides across a blue screen.");
+
+  });
+
+  it.runIf(fullStack)("drives the transcript, speech and autopilot tools", { timeout: 300_000 }, async () => {
+    const speech = speechClip();
+    const m = testMedia();
+    await call("newProject", { name: "Phase 4", canvas: { aspectRatio: "16:9", resolution: "720p" } });
+    const imp = await call("importToMediaPanel", { paths: [speech, m.object] });
+    const [medSpeech] = imp.addedIds as string[];
+    await call("addMediaPanelItemsToTimeline", { mediaIds: [medSpeech] });
+
+    // Transcript workflow.
+    const tr = await call("transcribeClip", { waitSeconds: 110 });
+    expect(tr.status, JSON.stringify(tr.error)).toBe("done");
+    const text = await call("get_transcript");
+    expect(text.transcript).toMatch(/#1 Here/);
+    expect(text.fillers.length).toBe(haveWhisper ? 2 : 1); // the ONNX base model drops the "uh"
+    const edited = await call("edit", { ops: [{ op: "remove_retakes" }, { op: "remove_fillers" }, { op: "remove_silences" }] });
+    expect(edited.notes.join(" ")).toMatch(/chosen by fake-model/);
+    expect(edited.revisionBefore).toBeGreaterThan(0);
+    const caps = await call("generateCaptions", { style: "bold", maxWords: 3 });
+    expect(caps.captions).toBeGreaterThan(5);
+    const auto = await call("auto_edit", { zoomScale: 1.1, wait_seconds: 120 });
+    expect(auto.status, JSON.stringify(auto.error)).toBe("done");
+    expect(auto.result.ops.map((o: Json) => o.op)).toContain("auto_zoom");
 
     // Speech and autopilot.
     expect((await call("ttsVoices", { locale: "en" })).count).toBeGreaterThan(0);
@@ -547,13 +559,6 @@ describe("MCP tool surface", () => {
       expect(JSON.stringify(await callError("applyTextToSpeech", { text: "Hello" }))).toMatch(/not available/i);
     }
     // Tools that need software this machine lacks answer with a clear error, never a hang.
-    if (!haveVision) expect(JSON.stringify(await callError("detectSubjects", { elementId: obj }))).toMatch(/Vision/);
-    if (!haveWhisper) {
-      await call("addMedia", { mediaId: (imp.addedIds as string[])[1] });
-      const tr = await call("transcribeClip", { waitSeconds: 30 });
-      expect(tr.status).toBe("failed");
-      expect(tr.error.message).toMatch(/whisper/i);
-    }
   });
 
   it("drives the desktop-app support tools", { timeout: 120_000 }, async () => {
@@ -571,7 +576,7 @@ describe("MCP tool surface", () => {
     const settings = await call("getSettings");
     expect(settings.shortcutMap).toBe("edits");
     // What this computer can do, so the app can grey out the rest.
-    expect(settings.features).toEqual({ transcription: haveWhisper && fs.existsSync(host.settings.whisperModelPath), speech: canSpeak, vision: haveVision });
+    expect(settings.features).toEqual({ transcription: true, speech: canSpeak, vision: true });
     expect((await call("updateSettings", { shortcutMap: "premiere", minSilenceSeconds: 0.4 })).shortcutMap).toBe("premiere");
     expect((await call("getSettings")).minSilenceSeconds).toBe(0.4);
     // Voiceover recording needs the desktop app (tested end to end in apps/desktop/test).
@@ -608,8 +613,140 @@ describe("MCP tool surface", () => {
     expect(JSON.stringify(await callError("importSubtitles", { path: path.join(outDir, "missing.srt") }))).toContain("No subtitle file");
   });
 
+  it("finds who speaks when and names the speakers", { timeout: 180_000 }, async () => {
+    const fx = await speakerFixtures();
+    await call("newProject", { name: "Interview" });
+    const photo = (await call("importToMediaPanel", { paths: [testMedia().photo] })).media[0].id;
+    // Media without sound fails inside the job, before any model is needed.
+    const bad = await call("diarizeSpeakers", { mediaIds: [photo], waitSeconds: 30 });
+    expect(bad.status).toBe("failed");
+    expect(bad.error.message).toContain("no audio");
+    expect(await call("getSpeakers")).toEqual({ speakers: [], media: [] });
+    expect(await call("renameSpeaker", { speaker: 1, name: "Host" })).toEqual({ speaker: 1, name: "Host" });
+    if (!fx) return; // offline: the model and the recording cannot be fetched
+    process.env.JAMCUT_MODEL_DIR = fx.modelDir;
+    const talk = (await call("importToMediaPanel", { paths: [fx.twoSpeakers] })).media[0].id;
+    await call("addMedia", { mediaId: talk });
+    const job = await call("diarizeSpeakers", { waitSeconds: 120 });
+    expect(job.status).toBe("done");
+    expect(job.result).toEqual([{ mediaId: talk, speakers: [1, 2], turns: expect.any(Number) }]);
+    const got = await call("getSpeakers", { mediaId: talk });
+    expect(got.speakers.map((x: Json) => x.name)).toEqual(["Host", "Speaker 2"]);
+    expect(got.turns[0]).toMatchObject({ speaker: 1, name: "Host" });
+    expect(got.turns[got.turns.length - 1].speaker).toBe(2);
+    expect((await call("renameSpeaker", { speaker: 1, name: "" })).name).toBe("Speaker 1");
+  });
+
+  it("syncs camera angles by sound and cuts between them", { timeout: 120_000 }, async () => {
+    const [wide, close] = multicamAngles();
+    await call("newProject", { name: "Multicam", canvas: { aspectRatio: "16:9", resolution: "720p" } });
+    const imp = await call("importToMediaPanel", { paths: [wide, close] });
+    const [medWide, medClose] = imp.addedIds as string[];
+    const synced = await call("syncByAudio", { mediaIds: [medWide, medClose], waitSeconds: 60 });
+    expect(synced.status).toBe("done");
+    expect(synced.result.files[0].offsetSeconds).toBe(0);
+    expect(Math.abs(synced.result.files[1].offsetSeconds - 3.2)).toBeLessThan(0.02);
+    expect(synced.result.files[1].reliable).toBe(true);
+    expect(synced.result.warnings).toEqual([]);
+
+    // Two clips on the timeline become one multicam clip, synced by sound inside the job.
+    const a = (await call("addMedia", { mediaId: medWide })).elementId;
+    const b = (await call("addMedia", { mediaId: medClose })).elementId;
+    const job = await call("createMulticam", { elementIds: [a, b], name: "Talk", waitSeconds: 60 });
+    expect(job.status).toBe("done");
+    const mc = job.result;
+    expect(host.project.elements[a]).toBeUndefined();
+    expect(host.project.elements[b]).toBeUndefined();
+    const group = host.project.multicams![mc.groupId];
+    expect(group.angles.map((x) => x.mediaId)).toEqual([medWide, medClose]);
+    const video = host.project.elements[mc.videoElementId];
+    // Overlap on the clock: 3.2 .. 10 (close runs 3.2 .. 13.2).
+    expect(video.duration).toBeCloseTo(6.8, 1);
+    await call("setPlayhead", { seconds: 2 });
+    const cut = await call("switchAngle", { angle: 1 });
+    expect(cut.elementIds).toHaveLength(1);
+    const right = host.project.elements[cut.elementIds[0]] as Extract<typeof video, { type: "video" }>;
+    expect(right.mediaId).toBe(medClose);
+    // Wide shows clock 3.2 + 2 at timeline 2; close shows the same clock moment.
+    expect(right.sourceInSourceSeconds + group.angles[1].offsetSeconds).toBeCloseTo(3.2 + 2, 3);
+    expect(JSON.stringify(await callError("switchAngle", { angle: 7, timeSeconds: 1 }))).toMatch(/does not exist/);
+
+    // Known offsets skip the sync and apply at once.
+    const direct = await call("createMulticam", { angles: [{ mediaId: medWide, offsetSeconds: 0, label: "Wide" }, { mediaId: medClose, offsetSeconds: 3.2, label: "Close" }] });
+    expect(host.project.multicams![direct.groupId].angles[1].label).toBe("Close");
+    expect(JSON.stringify(await callError("createMulticam", { angles: [{ mediaId: medWide, offsetSeconds: 0 }, { mediaId: medClose }] }))).toMatch(/every angle or for none/);
+  });
+
+  it("groups clips into a compound clip and breaks it apart", async () => {
+    const m = testMedia();
+    await call("newProject", { name: "Compound", canvas: { aspectRatio: "9:16", resolution: "720p" } });
+    const imp = await call("importToMediaPanel", { paths: [m.clipA, m.clipB] });
+    const [medA, medB] = imp.addedIds as string[];
+    const a = (await call("addMedia", { mediaId: medA })).elementId;
+    const b = (await call("addMedia", { mediaId: medB })).elementId;
+    const title = (await call("addText", { text: "Part one", start: 1, duration: 3 })).elementId;
+    const probe = async () => {
+      const f = await call("captureFrame", { time: 2, shortSide: 180, format: "png" });
+      expect(f.warnings ?? []).toEqual([]);
+      return [[0.3, 0.2], [0.5, 0.5], [0.7, 0.8]].map(([x, y]) => rgbAt(f.path, x, y));
+    };
+    const before = await probe();
+    await call("setSelection", { elementIds: [a, title] });
+    const made = await call("createCompoundClip", { name: "Part one" });
+    expect(made.groupedIds).toEqual(expect.arrayContaining([a, title]));
+    const info = await call("getCompoundClip", { elementId: made.elementId });
+    expect(info.name).toBe("Part one");
+    expect(info.tracks.map((t: Json) => t.kind)).toEqual(["main", "text"]);
+    expect(info.shows).toEqual({ fromSeconds: 0, toSeconds: 6 });
+    // Renders the same as the clips it holds.
+    const after = await probe();
+    after.forEach((px, i) => px.forEach((c, k) => expect(Math.abs(c - before[i][k]), `probe ${i}`).toBeLessThanOrEqual(3)));
+    // Its own transform applies to the whole group: at half size the corner shows the background.
+    await call("setTransform", { elementId: made.elementId, scale: 0.5 });
+    const f = await call("captureFrame", { time: 2, shortSide: 180, format: "png" });
+    expect(rgbAt(f.path, 0.05, 0.05).every((c) => c < 10)).toBe(true);
+    await call("undo");
+    const broken = await call("breakApartCompoundClip", { elementId: made.elementId });
+    expect(broken.elementIds).toHaveLength(2);
+    expect(host.project.sequences ?? {}).toEqual({});
+    expect(host.project.tracks[0].elementIds.map((id) => host.project.elements[id].type)).toEqual(["video", "video"]);
+    expect(host.project.tracks[0].elementIds[1]).toBe(b);
+    expect(JSON.stringify(await callError("getCompoundClip", { elementId: b }))).toMatch(/not a compound clip/);
+  });
+
   it("covers every registered tool", () => {
-    const missing = allTools().map((t) => t.name).filter((n) => !called.has(n) && (fullStack || !NEEDS_FULL_STACK.includes(n)));
+    const missing = allTools().map((t) => t.name).filter((n) => !called.has(n) && (fullStack || !NEEDS_FULL_STACK.includes(n)) && (haveVision || !NEEDS_VISION.includes(n)));
     expect(missing).toEqual([]);
   });
 });
+
+/** Two "cameras" filming one event: their sound is the same random bursts, the second started 3.2 s later. */
+function multicamAngles(): [string, string] {
+  const out = [path.join(MEDIA_DIR, "mc_wide.mp4"), path.join(MEDIA_DIR, "mc_close.mp4")] as [string, string];
+  if (out.every((f) => fs.existsSync(f))) return out;
+  fs.mkdirSync(MEDIA_DIR, { recursive: true });
+  const SR = 48000;
+  const pcm = new Float32Array(SR * 14);
+  let seed = 7;
+  const rng = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let t = 0.2; t < 13.8; t += 0.15 + rng() * 0.6) {
+    const at = Math.floor(t * SR);
+    const len = Math.floor((0.03 + rng() * 0.1) * SR);
+    const f = 200 + rng() * 1800;
+    for (let i = 0; i < len && at + i < pcm.length; i++) pcm[at + i] += 0.6 * Math.exp(-i / (len / 3)) * Math.sin((2 * Math.PI * f * i) / SR);
+  }
+  for (let i = 0; i < pcm.length; i++) pcm[i] += (rng() - 0.5) * 0.01;
+  const raw = path.join(MEDIA_DIR, `${process.pid}-event.f32`);
+  fs.writeFileSync(raw, Buffer.from(pcm.buffer));
+  const make = (file: string, from: number, length: number, video: string) => {
+    const tmp = path.join(MEDIA_DIR, `${process.pid}-${path.basename(file)}`);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `${video}=size=640x360:rate=30`, "-f", "f32le", "-ar", String(SR), "-ac", "1", "-i", raw,
+      "-filter_complex", `[1:a]atrim=${from}:${from + length},asetpts=N/SR/TB[a]`, "-map", "0:v", "-map", "[a]", "-t", String(length),
+      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", tmp]);
+    fs.renameSync(tmp, file);
+  };
+  make(out[0], 0, 10, "testsrc2");
+  make(out[1], 3.2, 10, "smptebars");
+  fs.rmSync(raw);
+  return out;
+}

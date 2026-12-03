@@ -2,6 +2,8 @@ import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { live } from "./live.js";
+import { ui } from "./uiStore.js";
+import { t } from "./i18n.js";
 
 /** Shows a render error instead of a blank window (and keeps the engine connection alive). */
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -13,10 +15,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
     if (!this.state.error) return this.props.children;
     return (
       <div className="crash">
-        <h3>Something went wrong in this view</h3>
+        <h3>{t("Something went wrong in this view")}</h3>
         <pre>{String(this.state.error.stack ?? this.state.error.message)}</pre>
         <button className="primary" onClick={() => this.setState({ error: null })}>
-          Try again
+          {t("Try again")}
         </button>
       </div>
     );
@@ -34,4 +36,4 @@ createRoot(document.getElementById("root")!).render(
   </ErrorBoundary>,
 );
 void live.connect().catch((e: Error) => live.toast("error", e.message));
-(window as unknown as { jamcut: unknown }).jamcut = { live };
+(window as unknown as { jamcut: unknown }).jamcut = { live, ui };

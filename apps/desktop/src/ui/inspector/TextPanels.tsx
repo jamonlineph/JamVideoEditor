@@ -1,0 +1,56 @@
+import { type Element } from "@jamcut/core";
+import { useEffect, useState } from "react";
+import { t } from "../i18n.js";
+import { live } from "../live.js";
+import { run, Slider, Select, Title } from "./controls.js";
+
+// Text editing, text-to-speech and caption word controls.
+
+export function TextEdit({ text, onCommit }: { text: string; onCommit: (t: string) => void }) {
+  const [v, setV] = useState(text);
+  return <textarea rows={4} style={{ width: "100%" }} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== text && v.trim() && onCommit(v)} />;
+}
+
+export function TtsPanel({ onSpeak }: { onSpeak: (voice: string, rate: number) => void }) {
+  const [voices, setVoices] = useState<{ name: string; locale: string }[]>([]);
+  const [voice, setVoice] = useState("");
+  const [rate, setRate] = useState(180);
+  useEffect(() => {
+    void live.call<{ voices: { name: string; locale: string }[] }>("ttsVoices", { locale: "en" }).then((r) => setVoices(r.voices)).catch(() => {});
+  }, []);
+  return (
+    <>
+      <Select label={t("Voice")} value={voice} options={[["", "System default"], ...voices.map((v) => [v.name, `${v.name} (${v.locale})`] as [string, string])]} onChange={setVoice} />
+      <Slider reset={180} label={t("Rate (wpm)")} value={rate} min={90} max={360} step={5} onCommit={setRate} />
+      <button className="primary" onClick={() => onSpeak(voice, rate)}>
+        {t("Generate voice")}
+      </button>
+    </>
+  );
+}
+
+export function CaptionWords({ el }: { el: Extract<Element, { type: "caption" }> }) {
+  const [text, setText] = useState(el.words.map((w) => w.text).join(" "));
+  return (
+    <>
+      <div className="row" style={{ flexWrap: "wrap", gap: 4 }}>
+        {el.words.map((w) => (
+          <span
+            key={String(w.id)}
+            className={`word${w.highlighted ? " on" : ""}`}
+            title={t("Click to highlight · double-click to split before this word")}
+            onClick={() => run("setCaptionHighlights", { elementId: el.id, wordIds: [w.id], highlighted: !w.highlighted })}
+            onDoubleClick={() => run("splitCaption", { elementId: el.id, beforeWordId: w.id })}
+          >
+            {w.text}
+          </span>
+        ))}
+      </div>
+      <Title>{t("Edit text")}</Title>
+      <textarea rows={3} style={{ width: "100%" }} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== el.words.map((w) => w.text).join(" ") && run("editCaption", { elementId: el.id, text })} />
+      <button style={{ marginTop: 8 }} onClick={() => run("generateCaptions", {})}>
+        {t("Regenerate all captions")}
+      </button>
+    </>
+  );
+}

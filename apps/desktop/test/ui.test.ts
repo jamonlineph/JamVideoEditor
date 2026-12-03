@@ -1,8 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { tempWorkspace, testMedia } from "../../../packages/engine/test/media.js";
+import { speakerFixtures, tempWorkspace, testMedia } from "../../../packages/engine/test/media.js";
 import { AppHarness, clickButton, connectAgent, setSlider } from "./harness.js";
+
+// The speaker model and a two-person recording, cached in .test-media (null offline). The engine
+// the app starts inherits JAMCUT_MODEL_DIR, so it finds the model there instead of downloading.
+const speakers = await speakerFixtures();
+if (speakers) process.env.JAMCUT_MODEL_DIR = speakers.modelDir;
 
 /**
  * End-to-end tests of the desktop app: a hidden Electron window driven over the test IPC channel,
@@ -243,4 +248,93 @@ describe("desktop app", () => {
     await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].style.fontSizeNorm === 0.1`);
     expect(await app.eval<number>("window.jamcut.live.state.version")).toBe(before + 1);
   });
+
+  it("cuts a multicam clip between angles from the inspector and the number keys", async () => {
+    const imp = await agent.call<{ media: { id: string }[] }>("importToMediaPanel", { paths: [media.clipA, media.clipB] });
+    const [a, b] = imp.media.map((m) => m.id);
+    const mc = await agent.call<{ groupId: string; videoElementId: string }>("createMulticam", { name: "Talk", angles: [{ mediaId: a, offsetSeconds: 0, label: "Wide" }, { mediaId: b, offsetSeconds: 0.5, label: "Close" }] });
+    // The agent's call returns before the window has the change: wait for it there.
+    await app.waitFor(`!!window.jamcut.live.state.project.elements[${JSON.stringify(mc.videoElementId)}]`);
+    const el = (await project()).elements[mc.videoElementId] as { start: number; duration: number };
+    await app.call("setSelection", { elementIds: [mc.videoElementId] });
+    await app.waitFor(`document.querySelectorAll(".angle-buttons button").length === 2`);
+    expect(await app.eval(`document.querySelector(".angle-buttons button.on .angle-label").textContent`)).toBe("Wide");
+    const count = (await mainIds()).length;
+    await app.call("setPlayhead", { seconds: el.start + 1 });
+    await app.waitFor(`Math.abs(window.jamcut.ui.get().playhead - ${el.start + 1}) < 1e-3`);
+    await app.eval(`document.querySelectorAll(".angle-buttons button")[1].click()`);
+    await app.waitFor(`window.jamcut.live.state.project.tracks.find((t) => t.kind === "main").elementIds.length === ${count + 1}`);
+    await app.waitFor(`document.querySelector(".angle-buttons button.on .angle-label")?.textContent === "Close"`);
+    await shot("multicam-inspector");
+    // Number keys cut back while playing through.
+    await app.call("setPlayhead", { seconds: el.start + 2 });
+    await app.waitFor(`Math.abs(window.jamcut.ui.get().playhead - ${el.start + 2}) < 1e-3`);
+    await app.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "1" }))`);
+    await app.waitFor(`window.jamcut.live.state.project.tracks.find((t) => t.kind === "main").elementIds.length === ${count + 2}`);
+    const angles = await app.eval<number[]>(`window.jamcut.live.state.project.tracks.find((t) => t.kind === "main").elementIds.map((id) => window.jamcut.live.state.project.elements[id]).filter((e) => e.multicam?.groupId === ${JSON.stringify(mc.groupId)}).map((e) => e.multicam.angle)`);
+    expect(angles).toEqual([0, 1, 0]);
+  });
+
+  it("groups clips into a compound clip and breaks it apart from the inspector", async () => {
+    const [first] = await mainIds();
+    const title = (await agent.call<{ elementId: string }>("addText", { text: "Grouped", start: 0, duration: 1.5 })).elementId;
+    await app.call("setSelection", { elementIds: [first, title] });
+    await app.waitFor(`!!document.querySelector(".inspector .kind")?.textContent.startsWith("Selection")`);
+    expect(await app.eval(clickButton("Group into compound clip", ".inspector"))).toBe(true);
+    await app.waitFor(`window.jamcut.live.state.project.elements[window.jamcut.live.state.project.tracks[0].elementIds[0]]?.type === "compound"`);
+    await app.waitFor(`!!document.querySelector(".compound-strip")`);
+    expect(await app.eval(`document.querySelector(".compound-strip .muted").textContent`)).toMatch(/^2 clips inside/);
+    expect(await app.eval(`!!document.querySelector(".lane.main .clip-compound")`)).toBe(true);
+    await shot("compound-inspector");
+    expect(await app.eval(clickButton("Break apart", ".compound-strip"))).toBe(true);
+    await app.waitFor(`window.jamcut.live.state.project.elements[window.jamcut.live.state.project.tracks[0].elementIds[0]]?.type === "video"`);
+    expect(await app.eval(`Object.keys(window.jamcut.live.state.project.sequences ?? {}).length`)).toBe(0);
+  });
+
+  it.runIf(speakers)("finds two speakers from project settings and renames one", async () => {
+    await app.call("importToMediaPanel", { paths: [speakers!.twoSpeakers] });
+    const mediaId = await app.eval<string>(`Object.values(window.jamcut.live.state.project.media).find((m) => m.name.startsWith("two-speakers")).id`);
+    await agent.call("addMedia", { mediaId });
+    await app.call("setSelection", { elementIds: [] });
+    await app.waitFor(`!!document.querySelector(".inspector-empty")`);
+    expect(await app.eval(clickButton("Project settings", ".inspector-empty"))).toBe(true);
+    await app.waitFor(`document.querySelector(".inspector .pane")?.textContent.includes("Speakers")`);
+    await app.eval(`(() => { const s = document.querySelector('select[aria-label="Number of speakers"]'); s.value = "2"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    expect(await app.eval(clickButton("Find speakers", ".inspector"))).toBe(true);
+    await app.waitFor(`document.querySelectorAll(".speaker-row").length === 2`, 120_000);
+    await app.eval(`(() => { const i = document.querySelector('input[aria-label="Name of speaker 2"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, "Guest"); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); })()`);
+    await app.waitFor(`document.querySelector('input[aria-label="Name of speaker 2"]')?.value === "Guest"`);
+    expect((await agent.call<{ speakers: { name: string }[] }>("getSpeakers")).speakers.map((s) => s.name)).toEqual(["Speaker 1", "Guest"]);
+    await app.eval(`document.querySelector(".speaker-list").scrollIntoView()`);
+    await shot("speakers");
+  }, 150_000);
+  it("switches the interface to Spanish from Home settings and back", async () => {
+    const pick = (value: string) =>
+      app.eval(`(() => { const s = document.querySelector('select[aria-label="${value === "en" ? "Idioma" : "Language"}"]'); s.value = "${value}"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    expect(await app.eval(clickButton("Home", ".editor-titlebar"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".home-nav")`);
+    expect(await app.eval(clickButton("Settings", ".home-nav"))).toBe(true);
+    await app.waitFor(`!!document.querySelector('select[aria-label="Language"]')`);
+    await pick("es");
+    // The page reloads in Spanish; the engine and the open project stay as they were.
+    await app.waitFor(`document.documentElement.lang === "es" && !!document.querySelector(".home-nav")?.textContent.includes("Ajustes")`, 30_000);
+    expect(await app.eval(clickButton("Ajustes", ".home-nav"))).toBe(true);
+    await app.waitFor(`document.querySelector(".home-heading h1")?.textContent === "Ajustes"`);
+    expect(await app.eval(`document.querySelector('select[aria-label="Idioma"]').value`)).toBe("es");
+    await shot("settings-es");
+    expect(await app.eval(clickButton("Proyectos", ".home-nav"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".resume-project")`);
+    await shot("home-es");
+    expect(await app.eval(clickButton("Seguir editando", ".resume-project"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".editor .timeline")`);
+    expect(await app.eval(`document.querySelector(".inspector-empty strong")?.textContent`)).toBe("Selecciona un clip");
+    await shot("editor-es");
+    expect(await app.eval(clickButton("Inicio", ".editor-titlebar"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".home-nav")`);
+    expect(await app.eval(clickButton("Ajustes", ".home-nav"))).toBe(true);
+    await app.waitFor(`!!document.querySelector('select[aria-label="Idioma"]')`);
+    await pick("en");
+    await app.waitFor(`document.documentElement.lang === "en" && !!document.querySelector(".home-nav")?.textContent.includes("Settings")`, 30_000);
+    expect(await app.eval(`document.querySelector(".home-nav").textContent`)).toContain("Settings");
+  }, 90_000);
 });

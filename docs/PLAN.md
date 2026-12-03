@@ -28,7 +28,14 @@ Written 2 December 2026. A working plan for the next round of features, a crimso
 | 3.5 Custom fonts | Done: fonts live in `<workspace>/brand/fonts` (the existing brand folder, not `<workspace>/fonts`). .ttf, .otf, .woff, .woff2; WOFF2 families come from the file name. Renders warn when a project uses a font this machine lacks |
 | 3.6 Keyframed color and effects | Done: `grade.<key>` and `effect.<instanceId>.<intensity or param>` through the existing keyframe tools; ◆ on the Adjust and Effects sliders (now real buttons). Wheels, HSL and curves are not keyframeable yet |
 | 3.7 Blur text | Done: Blur In and Blur Out draw a real blur |
-| Phase 4 | Not started |
+| 4.1 HDR tone mapping | Done: HLG and PQ decoded at 16 bits and tone-mapped on the GPU (BT.2390 onto 203-nit white, BT.2020 to BT.709), peak from the file's metadata (1000 nits by default). Thumbnails use a 3D LUT of the same math |
+| 4.2 Multicam | Done: angles synced by sound, one multicam clip with a shared audio track, cut at the playhead from the Inspector or keys 1–9. Tools `syncByAudio`, `createMulticam`, `switchAngle` |
+| 4.3 Compound clips | Done: clips move into a nested sequence that renders into its own layer; the clip moves, trims, grades and takes effects like any other; compound clips can nest. Tools `createCompoundClip`, `breakApartCompoundClip`, `getCompoundClip`. Not yet: editing inside a compound clip in place (break it apart first), and exporting captions that sit inside one |
+| 4.4 Speaker diarization | Done: CAM++ speaker embeddings (ONNX, 29 MB on first use) with clustering; words get a `speaker`, captions break on speaker changes, speakers can be named in Project settings. Tools `diarizeSpeakers`, `getSpeakers`, `renameSpeaker`. Automatic counting can over-split; giving the number of speakers fixes it |
+| 4.5 Vision off macOS | Done: UltraFace, SSD MobileNet, U²-Net (small) and MODNet through onnxruntime-web (WASM), behind the same `vision/helper.ts` calls. Apple Vision is still used on macOS. Tracking follows position, not size; masks are keyframed (about 8–15 per second) and blended |
+| 4.6 Transcripts on Android | Done differently from the plan: Whisper base as ONNX (78 MB on first use) running in the engine's WASM runtime, used wherever whisper.cpp is missing, so Android needs no native build. Less accurate than whisper.cpp. The emulator check transcribes a spoken sentence; it runs in CI, not here |
+| 4.7 UI translations | Done: `t()` and a catalog per language (`apps/desktop/src/ui/i18n.ts`), English and Spanish, a Language setting on Home. A test fails when a label has no Spanish. Engine messages, toasts and tool descriptions stay English |
+| 4.8 Split large files | Done: `Inspector.tsx` is now 126 lines plus `src/ui/inspector/` (11 files); `MainActivity.java` 389 lines plus `SplashScreen.java` and `SharedFiles.java` |
 
 ## Where things stand (when this plan was written)
 

@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { EditError } from "@jamcut/core";
-import { runFfmpeg } from "@jamcut/engine";
+import { runFfmpeg, sdrStillFilters } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
 
 const pending = new Map<string, Promise<void>>();
@@ -29,7 +29,7 @@ export const thumbnailTools = [
       const stat = await fs.stat(media.path).catch(() => { throw new EditError("FILE_NOT_FOUND", `Cannot read ${media.name}`); });
       const lastTime = Math.max(0, (media.durationSourceSeconds ?? 0) - 1 / (media.fps ?? 30));
       const sourceSeconds = media.kind === "image" ? 0 : Math.min(lastTime, Math.floor((args.sourceSeconds ?? 0) * 4) / 4);
-      const key = createHash("sha256").update(JSON.stringify([media.path, stat.size, stat.mtimeMs, sourceSeconds])).digest("hex").slice(0, 24);
+      const key = createHash("sha256").update(JSON.stringify([media.path, stat.size, stat.mtimeMs, sourceSeconds, sdrStillFilters(media)])).digest("hex").slice(0, 24);
       const output = path.join(dir, `${key}.jpg`);
       if (!(await exists(output))) {
         let work = pending.get(output);
@@ -41,7 +41,7 @@ export const thumbnailTools = [
             try {
               const capture = (at: number) => runFfmpeg([
                 "-v", "error", "-threads", "1", "-filter_threads", "1", "-ss", String(at), "-i", media.path,
-                "-map", "0:V:0", "-an", "-frames:v", "1", "-vf", "scale=160:96:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                "-map", "0:V:0", "-an", "-frames:v", "1", "-vf", `${sdrStillFilters(media)}scale=160:96:force_original_aspect_ratio=decrease:force_divisible_by=2`,
                 "-threads", "1", "-q:v", "5", temp,
               ]);
               await capture(sourceSeconds);

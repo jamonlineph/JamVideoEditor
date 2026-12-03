@@ -2,7 +2,11 @@ import fs from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { addMediaToTimeline, applyTranscriptOps, mainTrack, normalizeWord, timelineWords } from "@jamcut/core";
 import { EngineHost, alignWords, chunkBoundaries, dtwPreset, findPauses, levelStats, parseWhisperJson, refineWordBounds, rmsEnvelope, toMono, renderAudioMix } from "../src/index.js";
-import { canSpeak, haveWhisper, speechClip, tempWorkspace, testMedia } from "./media.js";
+import { canSpeak, haveWhisper, speechClip, tempWorkspace, testMedia, whisperFixtures } from "./media.js";
+
+// Without whisper.cpp, transcripts come from Whisper base as ONNX (cached in .test-media).
+const onnx = haveWhisper ? null : await whisperFixtures();
+if (onnx) process.env.JAMCUT_MODEL_DIR = onnx.modelDir;
 
 let host: EngineHost;
 let mediaId: string;
@@ -121,5 +125,35 @@ describe.runIf(haveWhisper && canSpeak)("transcription with whisper.cpp", () => 
     expect(pauses.map((p) => `${p.start.toFixed(2)}-${p.end.toFixed(2)}: ${near(p)}`)).toEqual([]);
     const captions = Object.values(host.project.elements).filter((e) => e.type === "caption");
     expect(captions.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe.runIf(!haveWhisper && !!onnx && canSpeak)("transcription with Whisper base (ONNX)", () => {
+  it("transcribes speech with stable ids, a filler and real pauses", { timeout: 180_000 }, async () => {
+    const job = host.transcripts.start([mediaId]);
+    const done = await host.jobs.wait(job.id, 170_000);
+    expect(done.status, JSON.stringify(done.error)).toBe("done");
+    const t = host.transcripts.get(mediaId)!;
+    expect(t.model).toBe("whisper-base (onnx)");
+    expect(t.language).toBe("en");
+    expect(t.words.map((w) => w.id)).toEqual(t.words.map((_, i) => i + 1));
+    const text = t.words.map((w) => normalizeWord(w.text)).join(" ");
+    // The small model hears "three" as "free" in eSpeak's voice; the rest comes through.
+    expect(text).toContain("tips for better videos");
+    expect(text).toContain("first keep your hook short");
+    expect(text).toContain("second cut every single silence");
+    expect(text).toContain("add captions");
+    expect(t.words.filter((w) => w.isFiller).map((w) => normalizeWord(w.text))).toEqual([expect.stringMatching(/^umm?$/)]);
+    // Word times follow the audio: the 1.2 s pause after "videos." shows between the words.
+    const iVideos = t.words.findIndex((w) => normalizeWord(w.text) === "videos");
+    expect(t.words[iVideos + 1].startSourceSeconds - t.words[iVideos].endSourceSeconds).toBeGreaterThan(0.8);
+  });
+
+  it("cleans up the edit from those words", { timeout: 60_000 }, async () => {
+    const opts = { cutPaddingSeconds: 0.08, minSilenceSeconds: 0.35, defaultCaptionStyle: "bold" };
+    host.mutate("clean", "t", (c) => applyTranscriptOps(c, [{ op: "remove_retakes" }, { op: "remove_fillers" }, { op: "remove_silences" }, { op: "captions", maxWords: 3 }], host.transcripts.all(), opts), { skipFinalize: true });
+    // The retake ("second, cut the silence") and the filler are gone.
+    expect(plain()).toMatch(/tips for better videos first keep your hook short second cut every single silence third add captions$/);
+    expect(Object.values(host.project.elements).filter((e) => e.type === "caption").length).toBeGreaterThanOrEqual(6);
   });
 });

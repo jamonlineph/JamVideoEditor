@@ -108,6 +108,7 @@ export function defaultKindFor(el: Element): TrackKind {
   switch (el.type) {
     case "video":
     case "image":
+    case "compound":
       return "overlay";
     case "audio":
       return el.role === "music" ? "music" : el.role === "sfx" ? "sfx" : el.role === "extracted" ? "audio" : "voiceover";
@@ -121,6 +122,7 @@ export function compatibleKinds(el: Element): TrackKind[] {
   switch (el.type) {
     case "video":
     case "image":
+    case "compound":
       return ["main", "overlay"];
     case "audio":
       return AUDIO_TRACK_KINDS;

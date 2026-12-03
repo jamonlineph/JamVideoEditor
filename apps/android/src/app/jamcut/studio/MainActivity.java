@@ -1,30 +1,16 @@
 package app.jamcut.studio;
 
 import android.Manifest;
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
-import android.database.Cursor;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
-import android.provider.OpenableColumns;
 import android.util.Log;
-import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -37,22 +23,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import android.widget.Toast;
 
-import org.json.JSONArray;
-
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -66,21 +38,13 @@ public class MainActivity extends Activity implements Engine.Listener {
     private static final String TAG = Engine.TAG;
     private static final int PICK_FILES = 1;
     private static final int ASK_MICROPHONE = 2;
-    private static final int BG = Color.parseColor("#0f0d10");
-    private static final int TEXT = Color.parseColor("#f4eef0");
-    private static final int MUTED = Color.parseColor("#b8acb1");
-    private static final int ACCENT = Color.parseColor("#bc243c");
+    private static final int BG = SplashScreen.BG;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FrameLayout root;
     private WebView web;
     private WebView renderer;
-    private View splash;
-    private TextView status;
-    private ProgressBar spinner;
-    private View errorPanel;
-    private TextView errorText;
-    private TextView errorLog;
+    private SplashScreen splash;
     private ValueCallback<Uri[]> chooser;
     private PermissionRequest microphoneRequest;
     private Engine engine;
@@ -100,8 +64,8 @@ public class MainActivity extends Activity implements Engine.Listener {
         root.setFitsSystemWindows(true);
         root.setBackgroundColor(BG);
         createWebViews();
-        splash = buildSplash();
-        root.addView(splash, match());
+        splash = new SplashScreen(this, this::restart);
+        root.addView(splash.view(), match());
         setContentView(root);
 
         collectShares(getIntent());
@@ -146,14 +110,14 @@ public class MainActivity extends Activity implements Engine.Listener {
 
     @Override
     public void onStatus(String text) {
-        if (!editorShown) status.setText(text);
+        if (!editorShown) splash.setStatus(text);
     }
 
     @Override
     public void onReady(int p, String t) {
         port = p;
         token = t;
-        status.setText("Opening the editor…");
+        splash.setStatus("Opening the editor…");
         probes = 0;
         web.loadUrl(base() + "?token=" + t);
     }
@@ -241,8 +205,8 @@ public class MainActivity extends Activity implements Engine.Listener {
         destroyWebViews();
         createWebViews();
         editorShown = false;
-        splash.setVisibility(View.VISIBLE);
-        splash.setAlpha(1f);
+        splash.view().setVisibility(View.VISIBLE);
+        splash.view().setAlpha(1f);
         if (engine.isReady()) onReady(engine.port(), engine.token());
         return true;
     }
@@ -375,18 +339,7 @@ public class MainActivity extends Activity implements Engine.Listener {
     // ---- Files shared to the app ("Open with" / "Share") ---------------------------------------
 
     private void collectShares(Intent intent) {
-        if (intent == null) return;
-        String action = intent.getAction();
-        if (Intent.ACTION_SEND.equals(action)) {
-            Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-            if (u != null) pendingShares.add(u);
-        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
-            ArrayList<Uri> list = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
-            if (list != null) pendingShares.addAll(list);
-        } else if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null && "content".equals(intent.getData().getScheme())) {
-            pendingShares.add(intent.getData());
-        }
-        intent.setAction(Intent.ACTION_MAIN);
+        SharedFiles.collect(intent, pendingShares);
     }
 
     /** Copy shared files into the workspace's inbox (the home screen lists it), and into the open project if there is one. */
@@ -394,128 +347,18 @@ public class MainActivity extends Activity implements Engine.Listener {
         if (pendingShares.isEmpty()) return;
         final List<Uri> uris = new ArrayList<>(pendingShares);
         pendingShares.clear();
-        Toast.makeText(this, "Importing " + uris.size() + (uris.size() == 1 ? " file…" : " files…"), Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            final JSONArray paths = new JSONArray();
-            File inbox = new File(engine.workspace(), "inbox");
-            inbox.mkdirs();
-            for (Uri u : uris) {
-                try {
-                    File target = unique(inbox, displayName(u));
-                    try (InputStream in = getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(target)) {
-                        copy(in, out);
-                    }
-                    paths.put(target.getPath());
-                } catch (Exception e) {
-                    Log.w(TAG, "could not import " + u, e);
-                }
-            }
-            runOnUiThread(() -> {
-                if (web == null || paths.length() == 0) return;
-                web.evaluateJavascript("(function(){var l=window.jamcut&&window.jamcut.live;if(l&&l.state.project)l.run('importToMediaPanel',{paths:" + paths + "});})()", null);
-                Toast.makeText(this, "Imported " + paths.length() + (paths.length() == 1 ? " file" : " files"), Toast.LENGTH_SHORT).show();
-            });
-        }).start();
-    }
-
-    private String displayName(Uri uri) {
-        try (Cursor c = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getString(0).replaceAll("[/\\\\\\x00]", "_");
-        } catch (Exception e) {
-            /* fall through */
-        }
-        return "shared-" + System.currentTimeMillis();
-    }
-
-    private static File unique(File dir, String name) {
-        File f = new File(dir, name);
-        int dot = name.lastIndexOf('.');
-        String stem = dot > 0 ? name.substring(0, dot) : name;
-        String ext = dot > 0 ? name.substring(dot) : "";
-        for (int n = 2; f.exists(); n++) f = new File(dir, stem + " (" + n + ")" + ext);
-        return f;
+        SharedFiles.importToInbox(this, engine.workspace(), uris, paths -> {
+            if (web != null) web.evaluateJavascript("(function(){var l=window.jamcut&&window.jamcut.live;if(l&&l.state.project)l.run('importToMediaPanel',{paths:" + paths + "});})()", null);
+        });
     }
 
     // ---- Saving an export -----------------------------------------------------------------------
 
-    /** The page's Download button: copy the file from the workspace to Movies (videos) or Downloads. */
+    /** The page's Download button: save a file from the workspace to the device's shared storage. */
     private void saveExport(Uri url, String mime) {
         if (!isEditor(url)) return;
         String path = url.getQueryParameter("path");
-        if (path == null) return;
-        final File file = new File(path);
-        try {
-            String ws = engine.workspace().getCanonicalPath() + File.separator;
-            if (!file.getCanonicalPath().startsWith(ws) || !file.isFile()) {
-                Toast.makeText(this, "That file is not in the editor's workspace", Toast.LENGTH_LONG).show();
-                return;
-            }
-        } catch (java.io.IOException e) {
-            return;
-        }
-        final String name = file.getName();
-        final String type = mime != null && !mime.isEmpty() && !mime.equals("application/octet-stream") ? mime : guessType(name);
-        Toast.makeText(this, "Saving " + name + "…", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            Uri target = null;
-            String problem = null;
-            String where;
-            Uri collection;
-            if (type.startsWith("video/")) {
-                collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
-                where = Environment.DIRECTORY_MOVIES + "/JamCut Studio";
-            } else if (type.startsWith("audio/")) {
-                collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
-                where = Environment.DIRECTORY_MUSIC + "/JamCut Studio";
-            } else if (type.startsWith("image/")) {
-                collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-                where = Environment.DIRECTORY_PICTURES + "/JamCut Studio";
-            } else {
-                collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                where = Environment.DIRECTORY_DOWNLOADS;
-            }
-            try {
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-                values.put(MediaStore.MediaColumns.MIME_TYPE, type);
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, where);
-                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                target = getContentResolver().insert(collection, values);
-                if (target == null) throw new java.io.IOException("the shared storage is not available");
-                try (InputStream in = new FileInputStream(file); OutputStream out = getContentResolver().openOutputStream(target)) {
-                    copy(in, out);
-                }
-                ContentValues done = new ContentValues();
-                done.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                getContentResolver().update(target, done, null, null);
-                Log.i(TAG, "saved " + name + " to " + where);
-            } catch (Exception e) {
-                problem = e.getMessage();
-                Log.w(TAG, "could not save " + name, e);
-                if (target != null) getContentResolver().delete(target, null, null);
-            }
-            final String text = problem == null ? "Saved " + name + " to " + where : "Could not save " + name + ": " + problem;
-            runOnUiThread(() -> Toast.makeText(MainActivity.this, text, Toast.LENGTH_LONG).show());
-        }).start();
-    }
-
-    private static String guessType(String name) {
-        String n = name.toLowerCase();
-        if (n.endsWith(".mp4") || n.endsWith(".m4v")) return "video/mp4";
-        if (n.endsWith(".mov")) return "video/quicktime";
-        if (n.endsWith(".webm")) return "video/webm";
-        if (n.endsWith(".mkv")) return "video/x-matroska";
-        if (n.endsWith(".mp3")) return "audio/mpeg";
-        if (n.endsWith(".m4a") || n.endsWith(".aac")) return "audio/mp4";
-        if (n.endsWith(".wav")) return "audio/wav";
-        if (n.endsWith(".png")) return "image/png";
-        if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";
-        return "application/octet-stream";
-    }
-
-    private static void copy(InputStream in, OutputStream out) throws java.io.IOException {
-        byte[] buffer = new byte[1 << 16];
-        for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        if (path != null) SharedFiles.saveExport(this, engine.workspace(), path, mime);
     }
 
     // ---- The start-up screen ---------------------------------------------------------------------
@@ -524,148 +367,22 @@ public class MainActivity extends Activity implements Engine.Listener {
         if (editorShown) return;
         editorShown = true;
         web.setVisibility(View.VISIBLE);
-        splash.animate().alpha(0f).setDuration(280).setListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (editorShown) splash.setVisibility(View.GONE);
-                splash.animate().setListener(null);
-            }
-        }).start();
+        splash.fadeOut(() -> editorShown);
     }
 
     private void showError(String message) {
-        splash.animate().cancel();
-        splash.setAlpha(1f);
-        splash.setVisibility(View.VISIBLE);
         if (web != null) web.setVisibility(View.INVISIBLE);
-        spinner.setVisibility(View.GONE);
-        status.setText("The editor could not start");
-        errorText.setText(message);
-        errorLog.setText(engine.recentLog());
-        errorPanel.setVisibility(View.VISIBLE);
+        splash.showError(message, engine.recentLog());
     }
 
     private void restart() {
-        errorPanel.setVisibility(View.GONE);
-        spinner.setVisibility(View.VISIBLE);
-        status.setText("Starting the engine…");
+        splash.showStarting();
         engine.stop();
         engine.start(this);
-    }
-
-    private View buildSplash() {
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setGravity(Gravity.CENTER_HORIZONTAL);
-        column.setPadding(dp(28), dp(48), dp(28), dp(48));
-
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.mipmap.ic_launcher);
-        column.addView(icon, new LinearLayout.LayoutParams(dp(96), dp(96)));
-
-        TextView title = new TextView(this);
-        title.setText("JamCut Studio");
-        title.setTextColor(TEXT);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
-        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(22), 0, dp(4));
-        column.addView(title);
-
-        TextView tagline = new TextView(this);
-        tagline.setText("Edit videos on this device. No account, no upload.");
-        tagline.setTextColor(MUTED);
-        tagline.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        tagline.setGravity(Gravity.CENTER);
-        column.addView(tagline);
-
-        spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        spinner.setIndeterminate(true);
-        spinner.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
-        LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(dp(220), dp(6));
-        bar.topMargin = dp(36);
-        column.addView(spinner, bar);
-
-        status = new TextView(this);
-        status.setText("Starting…");
-        status.setTextColor(MUTED);
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(0, dp(14), 0, 0);
-        column.addView(status);
-
-        // Shown only when the engine cannot start: what happened, its last output, and a way out.
-        LinearLayout error = new LinearLayout(this);
-        error.setOrientation(LinearLayout.VERTICAL);
-        error.setPadding(dp(18), dp(16), dp(18), dp(16));
-        GradientDrawable card = new GradientDrawable();
-        card.setColor(Color.parseColor("#1e1a1d"));
-        card.setCornerRadius(dp(14));
-        card.setStroke(dp(1), Color.parseColor("#302a2f"));
-        error.setBackground(card);
-        errorText = new TextView(this);
-        errorText.setTextColor(TEXT);
-        errorText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        error.addView(errorText);
-        errorLog = new TextView(this);
-        errorLog.setTextColor(MUTED);
-        errorLog.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        errorLog.setTypeface(Typeface.MONOSPACE);
-        errorLog.setTextIsSelectable(true);
-        ScrollView logScroll = new ScrollView(this);
-        logScroll.addView(errorLog);
-        LinearLayout.LayoutParams logParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(180));
-        logParams.topMargin = dp(10);
-        error.addView(logScroll, logParams);
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setPadding(0, dp(12), 0, 0);
-        Button retry = button("Restart the engine", true);
-        retry.setOnClickListener(v -> restart());
-        buttons.addView(retry);
-        Button copyLog = button("Copy details", false);
-        copyLog.setOnClickListener(v -> {
-            ClipboardManager cm = getSystemService(ClipboardManager.class);
-            cm.setPrimaryClip(ClipData.newPlainText("JamCut Studio log", errorText.getText() + "\n\n" + errorLog.getText()));
-            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
-        });
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        gap.leftMargin = dp(10);
-        buttons.addView(copyLog, gap);
-        error.addView(buttons);
-        error.setVisibility(View.GONE);
-        errorPanel = error;
-        LinearLayout.LayoutParams errorParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        errorParams.topMargin = dp(24);
-        column.addView(error, errorParams);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundResource(R.drawable.splash_background);
-        FrameLayout holder = new FrameLayout(this);
-        FrameLayout.LayoutParams center = new FrameLayout.LayoutParams(Math.min(dp(560), getResources().getDisplayMetrics().widthPixels), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        holder.addView(column, center);
-        scroll.addView(holder);
-        return scroll;
-    }
-
-    private Button button(String label, boolean primary) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextColor(primary ? Color.WHITE : TEXT);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(primary ? ACCENT : Color.parseColor("#2f282d"));
-        bg.setCornerRadius(dp(10));
-        b.setBackground(bg);
-        b.setPadding(dp(16), 0, dp(16), 0);
-        return b;
     }
 
     private FrameLayout.LayoutParams match() {
         return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
-    private int dp(int value) {
-        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
-    }
 }

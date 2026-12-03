@@ -6,7 +6,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { AutopilotWatcher, EngineHost, autoEditFiles, ffmpegEncoders, ffmpegPath, loadSettings, resolveWorkspace, speechAvailable, visionAvailable, whisperAvailable } from "@jamcut/engine";
+import { AutopilotWatcher, EngineHost, autoEditFiles, ffmpegEncoders, ffmpegPath, loadSettings, resolveWorkspace, speechAvailable, visionBackend, whisperAvailable } from "@jamcut/engine";
 import { createMcpServer } from "./server.js";
 import { findRunningEngine, startHttpServer, type HttpServerHandle } from "./http.js";
 import { runStdioProxy } from "./proxy.js";
@@ -280,10 +280,10 @@ async function cmdDoctor() {
     ["H.264 encoder", h264, "install a full ffmpeg build (with libx264)"],
   ];
   const optional: [string, string | null, string][] = [
-    ["whisper-cli", (await whisperAvailable()) ? "installed (transcripts, captions, filler and retake removal)" : null, mac ? "brew install whisper-cpp" : "download whisper.cpp from github.com/ggml-org/whisper.cpp/releases, add whisper-cli to PATH (or set JAMCUT_WHISPER)"],
+    ["whisper-cli", (await whisperAvailable()) ? "installed (transcripts, captions, filler and retake removal)" : null, `${mac ? "brew install whisper-cpp" : "download whisper.cpp from github.com/ggml-org/whisper.cpp/releases, add whisper-cli to PATH (or set JAMCUT_WHISPER)"}; without it, Whisper base (ONNX, about 78 MB) downloads on first use`],
     ["whisper model", fs.existsSync(settings.whisperModelPath) ? settings.whisperModelPath : null, `download ggml-large-v3-turbo-q5_0.bin from huggingface.co/ggerganov/whisper.cpp to ${settings.whisperModelPath}`],
     ["text to speech", (await speechAvailable()) ? (mac ? "macOS voices" : win ? "Windows voices" : "eSpeak NG") : null, mac || win ? "no system voice found" : "sudo apt install espeak-ng"],
-    ["subject vision", visionAvailable() ? "Apple Vision" : null, mac ? "install the Xcode command line tools, then npm run build" : "macOS only (auto reframe, cutouts, tracking, subject effects)"],
+    ["subject vision", visionBackend() === "apple" ? "Apple Vision" : "ONNX models (about 42 MB, downloaded on first use)", ""],
   ];
   for (const [name, value, fix] of required) console.log(`${value ? "ok  " : "MISS"} ${name.padEnd(15)} ${value ?? fix}`);
   for (const [name, value, fix] of optional) console.log(`${value ? "ok  " : "--  "} ${name.padEnd(15)} ${value ?? `optional: ${fix}`}`);

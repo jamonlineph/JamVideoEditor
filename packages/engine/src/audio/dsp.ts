@@ -484,3 +484,115 @@ export function downsampleEnvelope(env: Envelope, maxPoints: number): { hopSecon
   }
   return { hopSeconds: env.hopSeconds * factor, db };
 }
+
+export interface AudioOffset {
+  /** Where `other`'s first sample falls on `ref`'s clock, in seconds (negative: it starts earlier). */
+  offsetSeconds: number;
+  /** How clearly the best match beats the next best (about 1 = no match; above 3 is reliable). */
+  confidence: number;
+}
+
+/** Onset strength at 100 Hz: rises in loudness, normalized to zero mean and unit variance. */
+function onsetFeature(pcm: Float32Array, sampleRate: number): Float64Array {
+  const env = rmsEnvelope(pcm, sampleRate, 0.02, 0.01);
+  const out = new Float64Array(env.db.length);
+  for (let i = 1; i < env.db.length; i++) out[i] = Math.max(0, Math.max(env.db[i], -80) - Math.max(env.db[i - 1], -80));
+  let mean = 0;
+  for (const v of out) mean += v;
+  mean /= Math.max(1, out.length);
+  let sd = 0;
+  for (let i = 0; i < out.length; i++) {
+    out[i] -= mean;
+    sd += out[i] * out[i];
+  }
+  sd = Math.sqrt(sd / Math.max(1, out.length)) || 1;
+  for (let i = 0; i < out.length; i++) out[i] /= sd;
+  return out;
+}
+
+/** Cross-correlation of a and b for every lag (b shifted right by lag), via FFT. Index = lag + b.length - 1. */
+function crossCorrelate(a: Float64Array, b: Float64Array): Float64Array {
+  const len = a.length + b.length - 1;
+  let n = 1;
+  while (n < len) n <<= 1;
+  const ar = new Float64Array(n);
+  const ai = new Float64Array(n);
+  const br = new Float64Array(n);
+  const bi = new Float64Array(n);
+  ar.set(a);
+  br.set(b);
+  fft(ar, ai);
+  fft(br, bi);
+  // A * conj(B), then the inverse FFT as a forward FFT of the conjugate.
+  for (let i = 0; i < n; i++) {
+    const re = ar[i] * br[i] + ai[i] * bi[i];
+    const im = ai[i] * br[i] - ar[i] * bi[i];
+    ar[i] = re;
+    ai[i] = -im;
+  }
+  fft(ar, ai);
+  const out = new Float64Array(len);
+  for (let lag = -(b.length - 1); lag < a.length; lag++) out[lag + b.length - 1] = ar[(lag + n) % n] / n;
+  return out;
+}
+
+/**
+ * Find where `other` lines up with `ref` (two recordings of the same event, e.g. camera angles or a
+ * separate recorder). Coarse match on onset strength at 10 ms, which ignores differences in mic
+ * and level, then a sample-accurate refinement on the waveforms around it.
+ */
+export function audioOffset(ref: Float32Array, other: Float32Array, sampleRate: number): AudioOffset {
+  const fa = onsetFeature(ref, sampleRate);
+  const fb = onsetFeature(other, sampleRate);
+  if (fa.length < 10 || fb.length < 10) return { offsetSeconds: 0, confidence: 0 };
+  const xc = crossCorrelate(fa, fb);
+  // Normalize by overlap so short edge overlaps cannot win; require at least 2 s of overlap.
+  const minOverlap = Math.min(200, Math.floor(Math.min(fa.length, fb.length) * 0.5));
+  let best = -Infinity;
+  let bestLag = 0;
+  const scores = new Float64Array(xc.length);
+  for (let i = 0; i < xc.length; i++) {
+    const lag = i - (fb.length - 1);
+    const overlap = Math.min(fa.length, lag + fb.length) - Math.max(0, lag);
+    scores[i] = overlap >= minOverlap ? xc[i] / Math.sqrt(overlap) : -Infinity;
+    if (scores[i] > best) {
+      best = scores[i];
+      bestLag = lag;
+    }
+  }
+  // Confidence: the peak against the strongest peak at least 0.5 s away.
+  let second = -Infinity;
+  for (let i = 0; i < scores.length; i++) {
+    if (Math.abs(i - (fb.length - 1) - bestLag) > 50 && scores[i] > second) second = scores[i];
+  }
+  const confidence = second > 0 ? best / second : best > 0 ? 10 : 0;
+  // Refine on the waveforms within +/- 15 ms of the coarse lag.
+  const hop = Math.round(0.01 * sampleRate);
+  const coarse = bestLag * hop;
+  const span = Math.round(0.015 * sampleRate);
+  const start = Math.max(0, coarse);
+  const end = Math.min(ref.length, coarse + other.length);
+  // Up to 20 s of the overlap is plenty.
+  const from = start;
+  const to = Math.min(end, from + 20 * sampleRate);
+  let fine = coarse;
+  let fineBest = -Infinity;
+  for (let lag = coarse - span; lag <= coarse + span; lag++) {
+    let sum = 0;
+    let ea = 0;
+    let eb = 0;
+    for (let i = Math.max(from, lag); i < Math.min(to, lag + other.length); i += 2) {
+      const x = ref[i];
+      const y = other[i - lag];
+      sum += x * y;
+      ea += x * x;
+      eb += y * y;
+    }
+    const r = ea > 0 && eb > 0 ? sum / Math.sqrt(ea * eb) : 0;
+    if (r > fineBest) {
+      fineBest = r;
+      fine = lag;
+    }
+  }
+  return { offsetSeconds: fine / sampleRate, confidence: Math.round(confidence * 100) / 100 };
+}

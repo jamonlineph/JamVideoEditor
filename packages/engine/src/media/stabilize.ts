@@ -1,25 +1,17 @@
-import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { EditError, type MediaAsset } from "@jamcut/core";
-import { ffmpegPath, runFfmpeg } from "../ffmpeg.js";
+import { ffmpegFilters, runFfmpeg } from "../ffmpeg.js";
 import type { JobContext } from "../jobs.js";
 
 export type StabilizeMethod = "vidstab" | "deshake";
 
-let filters: string | undefined;
 /** Which stabilizer this FFmpeg has: two-pass vid.stab when built in, else the single-pass deshake filter. */
 export function stabilizeMethod(): StabilizeMethod {
   if (process.env.JAMCUT_STABILIZE === "deshake") return "deshake";
-  if (filters === undefined) {
-    try {
-      filters = execFileSync(ffmpegPath(), ["-hide_banner", "-filters"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    } catch {
-      filters = "";
-    }
-  }
+  const filters = ffmpegFilters();
   return /\bvidstabdetect\b/.test(filters) && /\bvidstabtransform\b/.test(filters) ? "vidstab" : "deshake";
 }
 

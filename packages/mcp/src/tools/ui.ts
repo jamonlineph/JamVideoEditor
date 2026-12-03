@@ -127,7 +127,8 @@ export const voiceoverTools = [
     handler: async (_a, ctx) => {
       const s = ctx.host.settings;
       const features = {
-        transcription: (await whisperAvailable()) && fs.existsSync(s.whisperModelPath),
+        // whisper.cpp when installed, else Whisper base as ONNX (downloaded on first use).
+        transcription: true,
         speech: await speechAvailable(),
         vision: visionAvailable(),
       };

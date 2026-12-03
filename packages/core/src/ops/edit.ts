@@ -1,4 +1,4 @@
-import type { CaptionElement, Element, KeyframeProperty, Keyframes, SourcedElement } from "../schema.js";
+import type { CaptionElement, CompoundElement, Element, KeyframeProperty, Keyframes, SourcedElement } from "../schema.js";
 import { EditError } from "../errors.js";
 import { EPS, MIN_DURATION, cleanTime, exactFps, frameDuration, snapProjectFrame, sourceFrameCeil } from "../units.js";
 import { rateAt, sliceSpeed, sourcePositionAtTime, timelineDurationFor } from "../speed.js";
@@ -93,6 +93,7 @@ export function splitElement(ctx: EditContext, el: Element, at: number): Element
   } else {
     el.duration = local;
     right.duration = cleanTime(right.duration - local);
+    if (el.type === "compound" && right.type === "compound") right.sourceInSourceSeconds = cleanTime(el.sourceInSourceSeconds + local);
   }
   right.start = cleanTime(el.start + el.duration);
   el.keyframes = kfs.left;
@@ -263,6 +264,24 @@ function trimSourced(ctx: EditContext, el: SourcedElement, side: "left" | "right
   return cleanTime(dur - el.duration);
 }
 
+/** Trim a compound clip: its in-point moves through the nested sequence, which bounds extending. */
+function trimCompound(ctx: EditContext, el: CompoundElement, side: "left" | "right", delta: number): number {
+  const total = ctx.draft.sequences?.[el.sequenceId]?.durationSeconds ?? Infinity;
+  const minDur = minDuration(ctx);
+  let d = delta > 0 ? Math.min(delta, el.duration - minDur) : delta;
+  if (delta < 0) {
+    const available = side === "left" ? el.sourceInSourceSeconds : total - (el.sourceInSourceSeconds + el.duration);
+    if (-d > available + EPS) {
+      ctx.warn(`Element ${el.id} extended only ${Math.max(0, available).toFixed(3)}s (end of the compound clip's sequence)`);
+      d = -Math.max(0, available);
+    }
+  }
+  if (Math.abs(d) <= EPS) return 0;
+  if (side === "left") el.sourceInSourceSeconds = cleanTime(Math.max(0, el.sourceInSourceSeconds + d));
+  el.duration = cleanTime(el.duration - d);
+  return cleanTime(d);
+}
+
 function trimKeyframesAll(el: Element, side: "left" | "right", removed: number) {
   const out: Keyframes = {};
   for (const [prop, kfs] of Object.entries(el.keyframes) as [KeyframeProperty, NonNullable<Keyframes[KeyframeProperty]>][]) {
@@ -302,6 +321,8 @@ export function trimElement(ctx: EditContext, el: Element, side: "left" | "right
   let removed: number;
   if (isSourced(el)) {
     removed = trimSourced(ctx, el, side, deltaSeconds);
+  } else if (el.type === "compound") {
+    removed = trimCompound(ctx, el, side, deltaSeconds);
   } else {
     const minDur = minDuration(ctx);
     let next = el.duration - deltaSeconds;

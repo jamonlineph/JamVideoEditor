@@ -1,4 +1,4 @@
-import type { AdjustmentLayer, DrawLayer, EffectInstance, Mask, MediaLayer, ResolvedColor, Scene, TransitionLayer } from "@jamcut/core";
+import type { AdjustmentLayer, DrawLayer, EffectInstance, GroupLayer, Mask, MediaLayer, ResolvedColor, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
 import {
   BLEND_FS,
   BLEND_MODES,
@@ -8,6 +8,7 @@ import {
   EFFECT_TYPES,
   FULLSCREEN_VS,
   GLOW_ADD,
+  HDR_FS,
   LAYER_FS,
   LAYER_VS,
   SUBJECT_FS,
@@ -150,6 +151,11 @@ export class Compositor {
   width = 0;
   height = 0;
   private programs: Record<"copy" | "layer" | "color" | "blur" | "blend" | "subject", Program>;
+  private hdrProgram: Program | null = null;
+  /** 16-bit integer staging textures for HDR frames, by size. */
+  private hdrStaging = new Map<string, WebGLTexture>();
+  /** Framebuffers of textures that passes render into (HDR frames), so they can be reused and freed. */
+  private ownedFbos = new WeakMap<WebGLTexture, WebGLFramebuffer>();
   private effectPrograms = new Map<number, Program>();
   private transitionPrograms = new Map<number, Program>();
   private vao: WebGLVertexArrayObject;
@@ -232,6 +238,54 @@ export class Compositor {
     return info;
   }
 
+  /**
+   * Upload a 16-bit HDR frame (RGBA, row 0 = top, PQ or HLG with BT.2020 primaries) and tone-map
+   * it to SDR BT.709 on the GPU. The result is an ordinary 8-bit texture, reusing `existing`.
+   */
+  uploadHdr(existing: TextureInfo | null, data: Uint16Array, width: number, height: number, transfer: "pq" | "hlg", peakNits = 1000): TextureInfo {
+    const gl = this.gl;
+    const key = `${width}x${height}`;
+    let staging = this.hdrStaging.get(key);
+    gl.activeTexture(gl.TEXTURE0 + Compositor.SCRATCH_UNIT);
+    if (!staging) {
+      staging = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, staging);
+      // Integer textures cannot be filtered; the pass reads texels 1:1.
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16UI, width, height);
+      this.hdrStaging.set(key, staging);
+    } else gl.bindTexture(gl.TEXTURE_2D, staging);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, data);
+
+    const reuse = existing?.width === width && existing.height === height && this.ownedFbos.has(existing.tex);
+    if (existing && !reuse) this.deleteTexture(existing);
+    let target: Target;
+    if (reuse) target = { ...existing!, fbo: this.ownedFbos.get(existing!.tex)! };
+    else {
+      const tex = this.newTexture();
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      const fbo = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      this.ownedFbos.set(tex, fbo);
+      target = { tex, fbo, width, height };
+    }
+    this.hdrProgram ??= new Program(gl, FULLSCREEN_VS, HDR_FS, "hdr");
+    this.pass(this.hdrProgram, target, (p) => {
+      this.bind(0, staging);
+      gl.uniform1i(p.loc("uTex"), 0);
+      gl.uniform1i(p.loc("uTransfer"), transfer === "pq" ? 0 : 1);
+      gl.uniform1f(p.loc("uPeak"), Math.max(400, peakNits));
+    });
+    if (this.hdrStaging.size > 4) {
+      for (const [k, t] of this.hdrStaging) if (k !== key) gl.deleteTexture(t);
+      this.hdrStaging = new Map([[key, staging]]);
+    }
+    return { tex: target.tex, width, height };
+  }
+
   private uploadCanvas(r: Raster): TextureInfo {
     const gl = this.gl;
     const tex = this.newTexture();
@@ -262,7 +316,13 @@ export class Compositor {
   }
 
   deleteTexture(info: TextureInfo | null | undefined) {
-    if (info) this.gl.deleteTexture(info.tex);
+    if (!info) return;
+    const fbo = this.ownedFbos.get(info.tex);
+    if (fbo) {
+      this.gl.deleteFramebuffer(fbo);
+      this.ownedFbos.delete(info.tex);
+    }
+    this.gl.deleteTexture(info.tex);
   }
 
   private acquire(width: number, height: number): Target {
@@ -569,7 +629,7 @@ export class Compositor {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private raster(layer: Exclude<DrawLayer, MediaLayer>): TextureInfo {
+  private raster(layer: Exclude<DrawLayer, MediaLayer | GroupLayer>): TextureInfo {
     const key = rasterKey(layer);
     const hit = this.rasters.get(key);
     if (hit) {
@@ -596,7 +656,13 @@ export class Compositor {
     let width: number;
     let height: number;
     let uv: [number, number, number, number] = [0, 0, 1, 1];
-    if (layer.kind === "media") {
+    let group: Target | null = null;
+    if (layer.kind === "group") {
+      group = this.renderGroup(layer, res, time);
+      src = group;
+      width = layer.width;
+      height = layer.height;
+    } else if (layer.kind === "media") {
       src = res.media(layer);
       if (!src) {
         this.warnings.add(`No frame available for media ${layer.mediaId}`);
@@ -655,6 +721,34 @@ export class Compositor {
       this.release(tmp);
     }
     if (owned) this.release(owned);
+    if (group) this.release(group);
+  }
+
+  /**
+   * Draw a compound clip's layers into their own transparent canvas-sized target (the pipeline is
+   * premultiplied, so it composites like any picture). Blend modes and adjustment layers inside
+   * act on the group only.
+   */
+  private renderGroup(layer: GroupLayer, res: SceneResources, time: number): Target {
+    const outer = [this.acc, this.accAlt] as const;
+    this.acc = this.acquire(this.width, this.height);
+    this.accAlt = this.acquire(this.width, this.height);
+    this.clear(this.acc, [0, 0, 0, 0]);
+    try {
+      this.drawLayers(layer.layers, [0, 0, 0, 0], res, time);
+      return this.acc;
+    } finally {
+      this.release(this.accAlt);
+      [this.acc, this.accAlt] = outer;
+    }
+  }
+
+  private drawLayers(layers: SceneLayer[], background: [number, number, number, number], res: SceneResources, time: number) {
+    for (const layer of layers) {
+      if (layer.kind === "adjustment") this.drawAdjustment(layer, res, time);
+      else if (layer.kind === "transition") this.drawTransition(layer, background, res, time);
+      else this.drawLayer(this.acc, layer, res, time);
+    }
   }
 
   private drawAdjustment(layer: AdjustmentLayer, res: SceneResources, time: number) {
@@ -699,11 +793,7 @@ export class Compositor {
     const bg = hexToRgba(scene.backgroundColor);
     bg[3] = 1;
     this.clear(this.acc, bg);
-    for (const layer of scene.layers) {
-      if (layer.kind === "adjustment") this.drawAdjustment(layer, res, scene.timeSeconds);
-      else if (layer.kind === "transition") this.drawTransition(layer, bg, res, scene.timeSeconds);
-      else this.drawLayer(this.acc, layer, res, scene.timeSeconds);
-    }
+    this.drawLayers(scene.layers, bg, res, scene.timeSeconds);
     this.trimPool();
     return [...this.warnings];
   }

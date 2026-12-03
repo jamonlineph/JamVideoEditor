@@ -25,6 +25,7 @@ import { createFfprobe, type Prober } from "./media/probe.js";
 import { listMediaFolder } from "./inbox.js";
 import { writeProjectThumbnail } from "./media/projectThumbnail.js";
 import { JobManager } from "./jobs.js";
+import { SpeakerService } from "./audio/speakers.js";
 import { AudioService } from "./audio/service.js";
 import { RenderService } from "./render/service.js";
 import { TranscriptService } from "./transcript/service.js";
@@ -96,6 +97,7 @@ export class EngineHost extends EventEmitter {
   readonly audio: AudioService;
   readonly render: RenderService;
   readonly transcripts: TranscriptService;
+  readonly speakers: SpeakerService;
   readonly vision: VisionService;
   readonly ai: AiClient;
   private readonly validate: boolean;
@@ -127,6 +129,7 @@ export class EngineHost extends EventEmitter {
     this.audio = new AudioService(this);
     this.render = new RenderService(this);
     this.transcripts = new TranscriptService(this);
+    this.speakers = new SpeakerService(this);
     this.vision = new VisionService(this);
     this.ai = opts.ai ?? new ClaudeClient(() => this.settings);
     this.persistSession = opts.persistSession ?? true;

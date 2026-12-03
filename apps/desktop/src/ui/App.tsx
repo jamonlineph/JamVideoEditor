@@ -5,6 +5,7 @@ import { Editor } from "./Editor.js";
 import { live, useLive } from "./live.js";
 import { recorder } from "./recorder.js";
 import { ipcRenderer } from "electron";
+import { t } from "./i18n.js";
 
 export function App() {
   const s = useLive();
@@ -65,10 +66,10 @@ function Splash({ connected }: { connected: boolean }) {
     <div style={{ height: "100%", display: "grid", placeItems: "center" }}>
       <div style={{ textAlign: "center" }}>
         <div className="brand" style={{ fontSize: 28 }}>
-          Open<b>Edits</b> Studio
+          Open<b>{t("Edits")}</b> Studio
         </div>
         <div className="muted" style={{ marginTop: 8 }}>
-          {connected ? "Loading…" : "Connecting to the engine…"}
+          {connected ? t("Loading…") : t("Connecting to the engine…")}
         </div>
       </div>
     </div>
