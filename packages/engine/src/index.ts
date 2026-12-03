@@ -19,6 +19,8 @@ export * from "./audio/fbank.js";
 export * from "./audio/diarize.js";
 export * from "./audio/speakers.js";
 export * from "./models.js";
+export * from "./onnx.js";
+export * from "./vision/onnx.js";
 export * from "./audio/mix.js";
 export * from "./audio/service.js";
 export * from "./render/hostClient.js";

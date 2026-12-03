@@ -253,6 +253,8 @@ describe("desktop app", () => {
     const imp = await agent.call<{ media: { id: string }[] }>("importToMediaPanel", { paths: [media.clipA, media.clipB] });
     const [a, b] = imp.media.map((m) => m.id);
     const mc = await agent.call<{ groupId: string; videoElementId: string }>("createMulticam", { name: "Talk", angles: [{ mediaId: a, offsetSeconds: 0, label: "Wide" }, { mediaId: b, offsetSeconds: 0.5, label: "Close" }] });
+    // The agent's call returns before the window has the change: wait for it there.
+    await app.waitFor(`!!window.jamcut.live.state.project.elements[${JSON.stringify(mc.videoElementId)}]`);
     const el = (await project()).elements[mc.videoElementId] as { start: number; duration: number };
     await app.call("setSelection", { elementIds: [mc.videoElementId] });
     await app.waitFor(`document.querySelectorAll(".angle-buttons button").length === 2`);

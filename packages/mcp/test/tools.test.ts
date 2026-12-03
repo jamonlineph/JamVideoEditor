@@ -4,10 +4,10 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { EngineHost, visionHelperPath } from "@jamcut/engine";
+import { EngineHost, visionBackend } from "@jamcut/engine";
 import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
-import { MEDIA_DIR, canSpeak, haveWhisper, rgbAt, speakerFixtures, speechClip, tempWorkspace, testMedia } from "../../engine/test/media.js";
+import { MEDIA_DIR, canSpeak, haveWhisper, rgbAt, speakerFixtures, speechClip, tempWorkspace, testMedia, visionFixtures } from "../../engine/test/media.js";
 import { execFileSync } from "node:child_process";
 import { FakeAi } from "../../engine/test/fakeAi.js";
 
@@ -27,9 +27,13 @@ const fakeAi = new FakeAi((req) => {
 });
 
 /** Transcription needs whisper.cpp and its model; subject detection needs the Apple Vision helper (macOS). */
-const haveVision = process.platform === "darwin" && (() => { try { return !!visionHelperPath(); } catch { return false; } })();
+// Apple Vision on a Mac with the helper built, else the ONNX models (cached in .test-media; null offline).
+const visionModels = visionBackend() === "apple" ? null : await visionFixtures();
+if (visionModels) process.env.JAMCUT_MODEL_DIR = visionModels.modelDir;
+const haveVision = visionBackend() === "apple" || !!visionModels;
 const fullStack = haveWhisper && canSpeak && haveVision;
-const NEEDS_FULL_STACK = ["transcribeClip", "get_transcript", "edit", "auto_edit", "generateCaptions", "detectSubjects", "trackObject", "addStickerFromCutout", "applySubjectEffect", "autoReframe", "describeClip"];
+const NEEDS_FULL_STACK = ["transcribeClip", "get_transcript", "edit", "auto_edit", "generateCaptions"];
+const NEEDS_VISION = ["detectSubjects", "trackObject", "addStickerFromCutout", "applySubjectEffect", "autoReframe", "describeClip"];
 
 let host: EngineHost;
 let client: Client;
@@ -478,30 +482,10 @@ describe("MCP tool surface", () => {
 
   });
 
-  it.runIf(fullStack)("drives the transcript, vision, speech and autopilot tools", { timeout: 300_000 }, async () => {
-    const speech = speechClip();
+  it.runIf(haveVision)("drives the vision tools on a moving object", { timeout: 300_000 }, async () => {
     const m = testMedia();
-    await call("newProject", { name: "Phase 4", canvas: { aspectRatio: "16:9", resolution: "720p" } });
-    const imp = await call("importToMediaPanel", { paths: [speech, m.object] });
-    const [medSpeech, medObject] = imp.addedIds as string[];
-    await call("addMediaPanelItemsToTimeline", { mediaIds: [medSpeech] });
-
-    // Transcript workflow.
-    const tr = await call("transcribeClip", { waitSeconds: 110 });
-    expect(tr.status, JSON.stringify(tr.error)).toBe("done");
-    const text = await call("get_transcript");
-    expect(text.transcript).toMatch(/#1 Here/);
-    expect(text.fillers.length).toBe(2);
-    const edited = await call("edit", { ops: [{ op: "remove_retakes" }, { op: "remove_fillers" }, { op: "remove_silences" }] });
-    expect(edited.notes.join(" ")).toMatch(/chosen by fake-model/);
-    expect(edited.revisionBefore).toBeGreaterThan(0);
-    const caps = await call("generateCaptions", { style: "bold", maxWords: 3 });
-    expect(caps.captions).toBeGreaterThan(5);
-    const auto = await call("auto_edit", { zoomScale: 1.1, wait_seconds: 120 });
-    expect(auto.status, JSON.stringify(auto.error)).toBe("done");
-    expect(auto.result.ops.map((o: Json) => o.op)).toContain("auto_zoom");
-
-    // Vision on the moving-object clip.
+    await call("newProject", { name: "Vision", canvas: { aspectRatio: "16:9", resolution: "720p" } });
+    const medObject = (await call("importToMediaPanel", { paths: [m.object] })).media[0].id;
     const obj = (await call("addMedia", { mediaId: medObject })).elementId;
     expect((await call("detectShots", { elementId: obj })).shotCount).toBe(1);
     expect((await call("detectCuts", { mediaId: medObject })).cuts).toEqual([]);
@@ -519,6 +503,31 @@ describe("MCP tool surface", () => {
     expect(reframed.canvas.aspectRatio).toBe("9:16");
     const described = await call("describeClip", { elementId: obj });
     expect(described.summary).toBe("An orange square slides across a blue screen.");
+
+  });
+
+  it.runIf(fullStack)("drives the transcript, speech and autopilot tools", { timeout: 300_000 }, async () => {
+    const speech = speechClip();
+    const m = testMedia();
+    await call("newProject", { name: "Phase 4", canvas: { aspectRatio: "16:9", resolution: "720p" } });
+    const imp = await call("importToMediaPanel", { paths: [speech, m.object] });
+    const [medSpeech] = imp.addedIds as string[];
+    await call("addMediaPanelItemsToTimeline", { mediaIds: [medSpeech] });
+
+    // Transcript workflow.
+    const tr = await call("transcribeClip", { waitSeconds: 110 });
+    expect(tr.status, JSON.stringify(tr.error)).toBe("done");
+    const text = await call("get_transcript");
+    expect(text.transcript).toMatch(/#1 Here/);
+    expect(text.fillers.length).toBe(2);
+    const edited = await call("edit", { ops: [{ op: "remove_retakes" }, { op: "remove_fillers" }, { op: "remove_silences" }] });
+    expect(edited.notes.join(" ")).toMatch(/chosen by fake-model/);
+    expect(edited.revisionBefore).toBeGreaterThan(0);
+    const caps = await call("generateCaptions", { style: "bold", maxWords: 3 });
+    expect(caps.captions).toBeGreaterThan(5);
+    const auto = await call("auto_edit", { zoomScale: 1.1, wait_seconds: 120 });
+    expect(auto.status, JSON.stringify(auto.error)).toBe("done");
+    expect(auto.result.ops.map((o: Json) => o.op)).toContain("auto_zoom");
 
     // Speech and autopilot.
     expect((await call("ttsVoices", { locale: "en" })).count).toBeGreaterThan(0);
@@ -548,7 +557,6 @@ describe("MCP tool surface", () => {
       expect(JSON.stringify(await callError("applyTextToSpeech", { text: "Hello" }))).toMatch(/not available/i);
     }
     // Tools that need software this machine lacks answer with a clear error, never a hang.
-    if (!haveVision) expect(JSON.stringify(await callError("detectSubjects", { elementId: obj }))).toMatch(/Vision/);
     if (!haveWhisper) {
       await call("addMedia", { mediaId: (imp.addedIds as string[])[1] });
       const tr = await call("transcribeClip", { waitSeconds: 30 });
@@ -572,7 +580,7 @@ describe("MCP tool surface", () => {
     const settings = await call("getSettings");
     expect(settings.shortcutMap).toBe("edits");
     // What this computer can do, so the app can grey out the rest.
-    expect(settings.features).toEqual({ transcription: haveWhisper && fs.existsSync(host.settings.whisperModelPath), speech: canSpeak, vision: haveVision });
+    expect(settings.features).toEqual({ transcription: haveWhisper && fs.existsSync(host.settings.whisperModelPath), speech: canSpeak, vision: true });
     expect((await call("updateSettings", { shortcutMap: "premiere", minSilenceSeconds: 0.4 })).shortcutMap).toBe("premiere");
     expect((await call("getSettings")).minSilenceSeconds).toBe(0.4);
     // Voiceover recording needs the desktop app (tested end to end in apps/desktop/test).
@@ -711,7 +719,7 @@ describe("MCP tool surface", () => {
   });
 
   it("covers every registered tool", () => {
-    const missing = allTools().map((t) => t.name).filter((n) => !called.has(n) && (fullStack || !NEEDS_FULL_STACK.includes(n)));
+    const missing = allTools().map((t) => t.name).filter((n) => !called.has(n) && (fullStack || !NEEDS_FULL_STACK.includes(n)) && (haveVision || !NEEDS_VISION.includes(n)));
     expect(missing).toEqual([]);
   });
 });

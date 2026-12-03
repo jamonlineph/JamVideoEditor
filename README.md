@@ -36,7 +36,7 @@ Installers are built by the **Build apps** GitHub Actions workflow on every push
 - **Export progress** stays in the editor header if you hide the dialog. Reopen **Export** to cancel an active render or download a finished video.
 - **Voiceovers** use the device's microphone (the app asks the first time).
 - **Exports keep going in the background**: while the editor is open the app shows a quiet notification, which keeps Android from pausing it.
-- What is not in the app: transcripts and captions from speech (whisper.cpp and its model are not bundled) and the Apple Vision features (macOS only). The editor greys these out.
+- What is not in the app: transcripts and captions from speech (whisper.cpp and its model are not bundled); the editor greys these out. Subject detection and speaker detection download their models (about 42 MB and 29 MB) the first time they are used.
 - Preview and export run on the device's processor and GPU. Long 4K exports take a while on a small device.
 
 <details><summary>How the Android app works</summary>
@@ -99,7 +99,7 @@ The editor runs on macOS, Windows and Linux. You need Node.js 22+ and FFmpeg on 
 | Transcripts, captions, filler and retake removal, auto edit | whisper.cpp | whisper.cpp | whisper.cpp |
 | Speaker detection (who speaks when) | yes | yes | yes (29 MB model downloaded on first use) |
 | Text to speech | system voices | Windows voices | eSpeak NG (`sudo apt install espeak-ng`) |
-| Auto reframe, cutouts, tracking, subject effects | Apple Vision | not available | not available |
+| Auto reframe, cutouts, tracking, subject effects | Apple Vision | ONNX models (42 MB, downloaded on first use) | ONNX models (42 MB, downloaded on first use) |
 
 The app greys out what this computer cannot do and says what to install. For transcripts, put `whisper-cli` from the [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) on the `PATH` (or set `JAMCUT_WHISPER` to its path) and download `ggml-large-v3-turbo-q5_0.bin` to the path `doctor` prints. Without a GPU (virtual machines, remote desktops) the preview and exports render in software, which is slower but looks the same.
 
@@ -243,6 +243,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 
 - `detectShots` and `detectCuts` find hard cuts and dissolves frame-accurately (twin-comparison on tiny frame signatures) and group shots by camera angle.
 - An Apple Vision helper (`packages/engine/native/vision.swift`, compiled by the build) runs on-device: `detectSubjects` (faces, people, salient regions), `autoReframe` (static or follow framing, or a stacked split screen when two speakers can't share a vertical frame), `trackObject`, `addStickerFromCutout`, and `applySubjectEffect` (background blur, subject glow, outline from per-frame masks).
+- Off macOS (or with `JAMCUT_VISION_BACKEND=onnx`) the same tools run on ONNX models through onnxruntime's WebAssembly build, downloaded into `<workspace>/models` on first use and checked against their SHA-256: faces with [UltraFace](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) RFB-320 (MIT), people with SSD MobileNet v1 from the ONNX model zoo (Apache 2.0; COCO person class), subject masks with [U²-Net](https://github.com/xuebinqin/U-2-Net) small (Apache 2.0, the rembg export) and person masks with [MODNet](https://github.com/ZHKKKe/MODNet) (Apache 2.0, the Xenova quantized export). Tracking follows the subject's patch frame to frame (normalized cross-correlation), so it keeps position but not size changes. Subject masks for effects are computed on keyframes (about 8 a second for subjects, 15 for people) and blended between, so very fast motion can trail slightly.
 - `applyTextToSpeech` uses the system's voices (`ttsVoices`): macOS voices, Windows voices, or eSpeak NG on Linux.
 - Autopilot: videos dropped in `<workspace>/auto-edit` become projects with the STYLE.md first pass and a final render in the outbox (`jamcut autopilot`, `jamcut serve --autopilot`, or once with `jamcut auto-edit FILE`). Each job runs in its own engine, so it never touches the project you have open. `list_autopilot_jobs` reports them.
 

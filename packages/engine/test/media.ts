@@ -173,3 +173,26 @@ export async function speakerFixtures(): Promise<{ modelDir: string; twoSpeakers
     return null;
   }
 }
+
+/**
+ * The ONNX vision models and a real portrait photo, downloaded once into .test-media. Null when
+ * they cannot be fetched (offline). Tests point JAMCUT_MODEL_DIR at `modelDir`.
+ */
+export async function visionFixtures(): Promise<{ modelDir: string; portrait: string } | null> {
+  const { MODELS, ensureModel } = await import("../src/models.js");
+  const modelDir = path.join(MEDIA_DIR, "models");
+  const portrait = path.join(MEDIA_DIR, "portrait.jpg");
+  try {
+    for (const spec of [MODELS.faces, MODELS.people, MODELS.subjectMask, MODELS.personMask]) await ensureModel(modelDir, spec);
+    if (!fs.existsSync(portrait)) {
+      const res = await fetch("https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/portrait-of-woman_small.jpg");
+      if (!res.ok) return null;
+      const tmp = `${portrait}.${process.pid}`;
+      fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+      fs.renameSync(tmp, portrait);
+    }
+    return { modelDir, portrait };
+  } catch {
+    return null;
+  }
+}

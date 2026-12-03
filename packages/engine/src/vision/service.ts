@@ -5,6 +5,7 @@ import { EditError, mainTrack, requireElement, sourceTimeAt, timelineTimeOfSourc
 import type { EngineHost } from "../host.js";
 import type { JobContext } from "../jobs.js";
 import { ffmpegPath } from "../ffmpeg.js";
+import { setVisionModelsDir } from "./onnx.js";
 import { visionCutout, visionMasks, visionSaliency, visionSubjects, visionTrack, type Box, type Detection } from "./helper.js";
 
 export interface SubjectFrame {
@@ -53,7 +54,9 @@ export function twoSpeakerSplit(frames: SubjectFrame[], visibleWidth: number): {
 }
 
 export class VisionService {
-  constructor(private readonly host: EngineHost) {}
+  constructor(private readonly host: EngineHost) {
+    setVisionModelsDir(host.paths.models);
+  }
 
   private cacheDir(sub: string) {
     const dir = path.join(this.host.projectDirPath, "cache", sub);
@@ -172,7 +175,7 @@ export class VisionService {
     return { path: out, startSourceSeconds: start, fps, width, height, frames: count };
   }
 
-  /** Follow a box through the footage (Apple Vision object tracking at `perSecond` samples). */
+  /** Follow a box through the footage (object tracking at `perSecond` samples). */
   async track(a: { elementId?: string; mediaId?: string; box: Box; perSecond?: number; from?: number; to?: number }, signal?: AbortSignal) {
     const t = this.target(a);
     const times = this.sampleTimes(t, a.perSecond ?? 15, a);

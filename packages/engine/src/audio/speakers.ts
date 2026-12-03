@@ -3,36 +3,12 @@ import type { EngineHost } from "../host.js";
 import type { JobContext, JobInfo } from "../jobs.js";
 import { decodePcm } from "../ffmpeg.js";
 import { MODELS, ensureModel } from "../models.js";
+import { runModel } from "../onnx.js";
 import { findPauses, levelStats, rmsEnvelope } from "./dsp.js";
 import { kaldiFbank, meanNormalized } from "./fbank.js";
 import { DEFAULT_THRESHOLD, clusterSpeakers, embeddingWindows, regionsFromWords, speakerTurns, type TimeRange } from "./diarize.js";
 
 const SAMPLE_RATE = 16000;
-
-type Ort = typeof import("onnxruntime-web");
-let ortModule: Promise<Ort> | undefined;
-const sessions = new Map<string, Promise<import("onnxruntime-web").InferenceSession>>();
-
-/** onnxruntime's WebAssembly build: runs everywhere Node does, with no native module to ship. */
-function ort(): Promise<Ort> {
-  ortModule ??= import("onnxruntime-web").then((m) => {
-    const o = ((m as unknown as { default?: Ort }).default ?? m) as Ort;
-    o.env.wasm.numThreads = 1;
-    o.env.logLevel = "error";
-    if (process.env.JAMCUT_ORT_WASM_DIR) o.env.wasm.wasmPaths = process.env.JAMCUT_ORT_WASM_DIR.replace(/\/?$/, "/");
-    return o;
-  });
-  return ortModule;
-}
-
-async function session(file: string) {
-  let s = sessions.get(file);
-  if (!s) {
-    s = ort().then((o) => o.InferenceSession.create(file));
-    sessions.set(file, s);
-  }
-  return s;
-}
 
 /** Speech regions from the audio level, for media without a transcript. */
 export function regionsFromAudio(pcm: Float32Array, sampleRate: number): TimeRange[] {
@@ -51,8 +27,6 @@ export function regionsFromAudio(pcm: Float32Array, sampleRate: number): TimeRan
 
 /** Unit-length speaker embedding of each window (the model's own CMN'd fbank input). */
 export async function embedWindows(modelFile: string, pcm: Float32Array, windows: TimeRange[], signal?: AbortSignal): Promise<Float32Array[]> {
-  const o = await ort();
-  const s = await session(modelFile);
   const out: Float32Array[] = [];
   for (const w of windows) {
     if (signal?.aborted) throw new EditError("INTERNAL", "Cancelled");
@@ -63,9 +37,8 @@ export async function embedWindows(modelFile: string, pcm: Float32Array, windows
       out.push(new Float32Array(0));
       continue;
     }
-    const input = new o.Tensor("float32", meanNormalized(feats, 0, feats.frames), [1, feats.frames, feats.bins]);
-    const res = await s.run({ [s.inputNames[0]]: input });
-    out.push(Float32Array.from(res[s.outputNames[0]].data as Float32Array));
+    const res = await runModel(modelFile, meanNormalized(feats, 0, feats.frames), [1, feats.frames, feats.bins]);
+    out.push(Float32Array.from(res.data));
   }
   return out;
 }

@@ -28,7 +28,7 @@ import {
   type MediaAsset,
   type VideoElement,
 } from "@jamcut/core";
-import { describeClip, detectBoundaries, visionHelperPath, frameSignatures, listVoices, locateObject, runFfmpeg, shotsFrom, stabilizeVideo, synthesize, transcriptText, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@jamcut/engine";
+import { describeClip, detectBoundaries, frameSignatures, listVoices, locateObject, runFfmpeg, shotsFrom, stabilizeVideo, synthesize, transcriptText, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { expectedVersion, hexColor, mutate, round, transformInput } from "./common.js";
 
@@ -168,7 +168,7 @@ export const visionTools = [
     name: "detectSubjects",
     title: "Detect subjects",
     category: "timeline",
-    description: "Faces and people (Apple Vision, on-device) sampled across a clip or media file, with the primary subject per sample (largest face, else person, else salient region). Boxes are normalized to the source frame, top-left origin.",
+    description: "Faces and people (on-device: Apple Vision on macOS, ONNX models elsewhere) sampled across a clip or media file, with the primary subject per sample (largest face, else person, else salient region). Boxes are normalized to the source frame, top-left origin.",
     input: z.object({ ...target, perSecond: z.number().min(0.2).max(10).optional(), from: z.number().min(0).optional(), to: z.number().min(0).optional() }),
     readOnly: true,
     handler: async (a, ctx) => {
@@ -237,7 +237,7 @@ export const visionTools = [
     name: "trackObject",
     title: "Track object",
     category: "timeline",
-    description: "Follow something through footage with Apple Vision tracking. Start from `box` (normalized source frame, top-left origin), `target` face / person (largest at the start) / subject (most salient region), or a free-text `prompt` (\"the red mug\"), which Claude locates in the first frame when Claude features are enabled. With attachElementId (e.g. a sticker or text), that element gets x/y keyframes so it follows the object.",
+    description: "Follow something through footage (Apple Vision tracking on macOS; patch matching elsewhere, which follows position but not size changes). Start from `box` (normalized source frame, top-left origin), `target` face / person (largest at the start) / subject (most salient region), or a free-text `prompt` (\"the red mug\"), which Claude locates in the first frame when Claude features are enabled. With attachElementId (e.g. a sticker or text), that element gets x/y keyframes so it follows the object.",
     input: z.object({
       ...target,
       target: z.enum(["face", "person", "subject", "box"]).optional(),
@@ -309,7 +309,7 @@ export const visionTools = [
     name: "addStickerFromCutout",
     title: "Sticker from cutout",
     category: "timeline",
-    description: "Cut a person or the main subject out of one frame (Apple Vision, on-device) and add it as a sticker. By default it is placed where the subject was and at the same size, at the frame's time for 3 s. `point` (normalized source frame) picks one subject when there are several.",
+    description: "Cut a person or the main subject out of one frame (on-device: Apple Vision on macOS, ONNX models elsewhere) and add it as a sticker. By default it is placed where the subject was and at the same size, at the frame's time for 3 s. `point` (normalized source frame) picks one subject when there are several.",
     input: z.object({
       ...target,
       time: z.number().min(0).optional().describe("Timeline seconds for an element; source seconds for media"),
@@ -343,7 +343,7 @@ export const visionTools = [
     name: "applySubjectEffect",
     title: "Subject effect",
     category: "color",
-    description: "Effects that follow a person or the main subject frame by frame: background_blur (blur everything but the subject), subject_glow (halo around the subject) or outline (stroke around the subject). Masks are computed on-device with Apple Vision for the clip's source window (a background job; cached). One undo step when it lands.",
+    description: "Effects that follow a person or the main subject frame by frame: background_blur (blur everything but the subject), subject_glow (halo around the subject) or outline (stroke around the subject). Masks are computed on-device (Apple Vision on macOS; ONNX models elsewhere, on keyframes about 8 to 15 times a second with blending between) for the clip's source window (a background job; cached). One undo step when it lands.",
     input: z.object({
       elementId: z.string(),
       effectId: z.enum(["background_blur", "subject_glow", "outline"]),
@@ -359,7 +359,6 @@ export const visionTools = [
       const host = ctx.host;
       const el = requireElement(host.project, a.elementId);
       if (el.type !== "video") throw new EditError("INVALID_ELEMENT_TYPE", `${el.id} is a ${el.type}; subject effects need a video clip`);
-      visionHelperPath(); // fail now, not in the background job, when subject masks cannot be computed here
       const kind = a.kind ?? "person";
       const job = host.jobs.start("subject_effect", async (j) => {
         const mask = await host.vision.subjectMask(host.project.elements[el.id] as VideoElement, kind, j);

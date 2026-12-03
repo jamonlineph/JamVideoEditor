@@ -455,7 +455,7 @@ function TranscriptActions() {
 function Unavailable({ features, need }: { features: Features | null; need: keyof Features }) {
   if (!features || features[need]) return null;
   const text = {
-    vision: "This needs Apple's Vision framework, which is only available on macOS.",
+    vision: "Subject detection is not available on this computer.",
     speech: process.platform === "win32" ? "No Windows voice is available (System.Speech could not be loaded)." : "Text to speech needs eSpeak NG on Linux (sudo apt install espeak-ng), then restart the app.",
     transcription: "This needs whisper.cpp (whisper-cli) and a Whisper model.",
   }[need];

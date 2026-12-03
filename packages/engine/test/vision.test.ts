@@ -2,8 +2,14 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addMediaToTimeline, addSticker, addText, reframeElement, setCanvas, sourceToCanvas, stackTwoSpeakers, type VideoElement } from "@jamcut/core";
-import { EngineHost, primarySubject, twoSpeakerSplit, visionHelperPath, type SubjectFrame } from "../src/index.js";
-import { tempWorkspace, testMedia } from "./media.js";
+import { EngineHost, primarySubject, twoSpeakerSplit, visionBackend, type SubjectFrame } from "../src/index.js";
+import { tempWorkspace, testMedia, visionFixtures } from "./media.js";
+
+// Apple Vision on a Mac with the helper built; otherwise the ONNX models (cached in .test-media).
+const apple = visionBackend() === "apple";
+const fx = apple ? null : await visionFixtures();
+if (fx) process.env.JAMCUT_MODEL_DIR = fx.modelDir;
+const canDetect = apple || !!fx;
 
 const det = (x: number, y: number, w: number, h: number, confidence = 0.9) => ({ box: { x, y, w, h }, confidence });
 
@@ -100,7 +106,7 @@ describe("framing math", () => {
   });
 });
 
-describe.runIf(process.platform === "darwin" && (() => { try { return !!visionHelperPath(); } catch { return false; } })())("Apple Vision pipeline", () => {
+describe.runIf(canDetect)(`subject vision pipeline (${apple ? "Apple Vision" : "ONNX"})`, () => {
   it("finds the moving object when there are no faces", { timeout: 60_000 }, async () => {
     const r = await host.vision.subjects({ elementId: clip, perSecond: 1 });
     expect(r.frames.length).toBe(3);
@@ -119,8 +125,10 @@ describe.runIf(process.platform === "darwin" && (() => { try { return !!visionHe
 
   it("cuts the subject out into a sticker placed where it was", { timeout: 60_000 }, async () => {
     const cut = await host.vision.cutout({ elementId: clip, time: 1, kind: "subject" });
-    expect([cut.width, cut.height]).toEqual([120, 121]);
-    expect(cut.box!.x).toBeCloseTo(180 / 640, 2);
+    // The square is 120 x 120 at x = 180 (Apple Vision adds a pixel of edge; the ONNX mask a few).
+    expect(Math.abs(cut.width - 120)).toBeLessThanOrEqual(apple ? 1 : 8);
+    expect(Math.abs(cut.height - 120)).toBeLessThanOrEqual(apple ? 1 : 8);
+    expect(Math.abs(cut.box!.x - 180 / 640)).toBeLessThan(apple ? 0.005 : 0.012);
     const probe = await host.prober(cut.path);
     expect(probe.kind).toBe("image");
     const imp = await host.importMedia([cut.path]);
@@ -159,5 +167,30 @@ describe.runIf(process.platform === "darwin" && (() => { try { return !!visionHe
     expect(pixel(f.path, 340, 180)[0]).toBeGreaterThan(200);
     expect(pixel(f.path, 600, 40)[2]).toBeGreaterThan(110);
     void addText;
+  });
+});
+
+describe.runIf(!!fx)("ONNX models on a real photo", () => {
+  it("finds the face and the person, and cuts the person out", { timeout: 120_000 }, async () => {
+    const imp = await host.importMedia([fx!.portrait]);
+    const mediaId = imp.assets[0].id;
+    const r = await host.vision.subjects({ mediaId });
+    expect(r.frames).toHaveLength(1);
+    const [f] = r.frames;
+    // The face spans about x 0.25..0.75, y 0.31..0.81 of the 360 x 450 photo.
+    expect(f.faces).toHaveLength(1);
+    expect(f.faces[0].box.x).toBeCloseTo(0.25, 1);
+    expect(f.faces[0].box.y).toBeCloseTo(0.31, 1);
+    expect(f.faces[0].box.w).toBeCloseTo(0.5, 1);
+    expect(f.people.length).toBeGreaterThanOrEqual(1);
+    expect(f.primary?.kind).toBe("face");
+    const cut = await host.vision.cutout({ mediaId, kind: "person" });
+    // The pink wall is gone: the cutout is narrower than the photo and its corners are clear.
+    expect(cut.instances).toBeGreaterThanOrEqual(1);
+    expect(cut.box!.y).toBeLessThan(0.05);
+    const corner = [...execFileSync("ffmpeg", ["-v", "error", "-i", cut.path, "-vf", "crop=1:1:0:0", "-pix_fmt", "rgba", "-f", "rawvideo", "-"])];
+    expect(corner[3]).toBeLessThan(40);
+    // Asking for a point on the wall finds nothing there.
+    await expect(host.vision.cutout({ mediaId, kind: "person", point: [0.03, 0.03] })).rejects.toThrow(/No subject at that point/);
   });
 });
