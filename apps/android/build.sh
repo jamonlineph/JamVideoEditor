@@ -86,6 +86,7 @@ for abi in ${abis//,/ }; do
   done
   unzip -p "$signed" "assets/runtime/$abi.json" >/dev/null
 done
+unzip -l "$signed" "assets/runtime/cert.pem" >/dev/null
 mv -f "$signed" "$out"
 rm -f "$out.idsig"
 echo "built $out ($(du -h "$out" | cut -f1))"

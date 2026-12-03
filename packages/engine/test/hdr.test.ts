@@ -37,28 +37,36 @@ const W = 640;
 const H = 360;
 const PATCHES = 8;
 
-/** Write a 1 s, 10-bit BT.2020 clip whose vertical patches hold the given 16-bit RGB code values. */
+/**
+ * Write a 1 s, 10-bit BT.2020 clip whose vertical patches hold the given R'G'B' code values. The
+ * YCbCr conversion is done here (BT.2020 non-constant luminance, limited range), so the clip does
+ * not depend on how a given FFmpeg version's scale filter converts and tags colors.
+ */
 function hdrClip(name: string, transfer: "smpte2084" | "arib-std-b67", patches: [number, number, number][], x265 = "") {
   const out = path.join(MEDIA_DIR, name);
   if (fs.existsSync(out)) return out;
   fs.mkdirSync(MEDIA_DIR, { recursive: true });
-  const raw = Buffer.alloc(W * H * 6);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const rgb = patches[Math.floor((x * PATCHES) / W)];
-      for (let c = 0; c < 3; c++) raw.writeUInt16LE(Math.round(Math.min(1, Math.max(0, rgb[c])) * 65535), (y * W + x) * 6 + c * 2);
-    }
-  }
-  const rawFile = path.join(MEDIA_DIR, `${process.pid}-${name}.rgb48`);
+  const ycc = patches.map((rgb) => {
+    const [r, g, b] = rgb.map((v) => Math.min(1, Math.max(0, v)));
+    const y = 0.2627 * r + 0.678 * g + 0.0593 * b;
+    return [Math.round(64 + 876 * y), Math.round(512 + 896 * ((b - y) / 1.8814)), Math.round(512 + 896 * ((r - y) / 1.4746))];
+  });
+  // yuv420p10le: a full-size Y plane, then quarter-size Cb and Cr planes (each patch is an even
+  // number of pixels wide, so every 2x2 block lies within one patch).
+  const raw = Buffer.alloc(W * H * 2 + 2 * (W / 2) * (H / 2) * 2);
+  const patchAt = (x: number) => Math.floor((x * PATCHES) / W);
+  let o = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++, o += 2) raw.writeUInt16LE(ycc[patchAt(x)][0], o);
+  for (const c of [1, 2]) for (let y = 0; y < H / 2; y++) for (let x = 0; x < W / 2; x++, o += 2) raw.writeUInt16LE(ycc[patchAt(x * 2)][c], o);
+  const rawFile = path.join(MEDIA_DIR, `${process.pid}-${name}.yuv`);
   fs.writeFileSync(rawFile, raw);
   const tmp = path.join(MEDIA_DIR, `${process.pid}-${name}`);
   execFileSync("ffmpeg", [
-    "-v", "error", "-y", "-stream_loop", "-1", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", `${W}x${H}`, "-r", "30", "-i", rawFile, "-t", "1",
-    // The color tags go on the frames (setparams) and into x265's own settings as well as the
-    // output options: FFmpeg 8 takes them from the frames and dropped the output options alone.
-    "-vf", `scale=out_color_matrix=bt2020:out_range=tv,format=yuv420p10le,setparams=range=tv:color_primaries=bt2020:color_trc=${transfer}:colorspace=bt2020nc`,
+    "-v", "error", "-y", "-stream_loop", "-1", "-f", "rawvideo", "-pix_fmt", "yuv420p10le", "-s", `${W}x${H}`, "-r", "30", "-i", rawFile, "-t", "1",
+    // The color tags go on the frames (setparams), into x265's own settings and on the output.
+    "-vf", `setparams=range=tv:color_primaries=bt2020:color_trc=${transfer}:colorspace=bt2020nc`,
     "-c:v", "libx265", "-x265-params", `lossless=1:log-level=error:colorprim=bt2020:transfer=${transfer}:colormatrix=bt2020nc${x265}`,
-    "-color_primaries", "bt2020", "-color_trc", transfer, "-colorspace", "bt2020nc", tmp,
+    "-color_primaries", "bt2020", "-color_trc", transfer, "-colorspace", "bt2020nc", "-color_range", "tv", tmp,
   ]);
   fs.rmSync(rawFile);
   fs.renameSync(tmp, out);

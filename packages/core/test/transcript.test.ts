@@ -69,6 +69,16 @@ describe("transcript mapping", () => {
     expect(words()[takes[0].keptFrom].id).toBe(13);
   });
 
+  it("finds a retake with no period before it, after a short pause, but not a repeat in fluent speech", () => {
+    const at = (list: [string, number, number][]) => list.map(([text, start, end], i) => ({ id: i + 1, text, start, end, isFiller: false })) as unknown as Parameters<typeof findRetakes>[0];
+    // "Second, cut the silences [0.4 s] second cut every single silence."
+    const take = at([["Second,", 0, 0.4], ["cut", 0.45, 0.6], ["the", 0.65, 0.75], ["silences", 0.8, 1.3], ["second", 1.7, 2.1], ["cut", 2.15, 2.3], ["every", 2.35, 2.6], ["single", 2.65, 2.9], ["silence.", 2.95, 3.4]]);
+    expect(findRetakes(take)).toEqual([{ from: 0, to: 3, keptFrom: 4 }]);
+    // "We went home and we went out." with no pause: one sentence, nothing removed.
+    const fluent = at([["We", 0, 0.2], ["went", 0.22, 0.4], ["home", 0.42, 0.7], ["and", 0.72, 0.85], ["we", 0.87, 1.0], ["went", 1.02, 1.2], ["out.", 1.22, 1.5]]);
+    expect(findRetakes(fluent)).toEqual([]);
+  });
+
   it("groups caption segments by word count, punctuation and pauses", () => {
     const { words } = setup();
     const segs = captionSegments(words(), 3);
