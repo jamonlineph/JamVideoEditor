@@ -308,4 +308,33 @@ describe("desktop app", () => {
     await app.eval(`document.querySelector(".speaker-list").scrollIntoView()`);
     await shot("speakers");
   }, 150_000);
+  it("switches the interface to Spanish from Home settings and back", async () => {
+    const pick = (value: string) =>
+      app.eval(`(() => { const s = document.querySelector('select[aria-label="${value === "en" ? "Idioma" : "Language"}"]'); s.value = "${value}"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    expect(await app.eval(clickButton("Home", ".editor-titlebar"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".home-nav")`);
+    expect(await app.eval(clickButton("Settings", ".home-nav"))).toBe(true);
+    await app.waitFor(`!!document.querySelector('select[aria-label="Language"]')`);
+    await pick("es");
+    // The page reloads in Spanish; the engine and the open project stay as they were.
+    await app.waitFor(`document.documentElement.lang === "es" && !!document.querySelector(".home-nav")?.textContent.includes("Ajustes")`, 30_000);
+    expect(await app.eval(clickButton("Ajustes", ".home-nav"))).toBe(true);
+    await app.waitFor(`document.querySelector(".home-heading h1")?.textContent === "Ajustes"`);
+    expect(await app.eval(`document.querySelector('select[aria-label="Idioma"]').value`)).toBe("es");
+    await shot("settings-es");
+    expect(await app.eval(clickButton("Proyectos", ".home-nav"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".resume-project")`);
+    await shot("home-es");
+    expect(await app.eval(clickButton("Seguir editando", ".resume-project"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".editor .timeline")`);
+    expect(await app.eval(`document.querySelector(".inspector-empty strong")?.textContent`)).toBe("Selecciona un clip");
+    await shot("editor-es");
+    expect(await app.eval(clickButton("Inicio", ".editor-titlebar"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".home-nav")`);
+    expect(await app.eval(clickButton("Ajustes", ".home-nav"))).toBe(true);
+    await app.waitFor(`!!document.querySelector('select[aria-label="Idioma"]')`);
+    await pick("en");
+    await app.waitFor(`document.documentElement.lang === "en" && !!document.querySelector(".home-nav")?.textContent.includes("Settings")`, 30_000);
+    expect(await app.eval(`document.querySelector(".home-nav").textContent`)).toContain("Settings");
+  }, 90_000);
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { live } from "./live.js";
+import { t } from "./i18n.js";
 
 type Speaker = { speaker: number; name: string; talkSeconds: number };
 type JobResult = { status?: string; error?: { message: string }; result?: { speakers: number[] }[] };
@@ -41,10 +42,10 @@ export function SpeakersPanel() {
 
   return (
     <>
-      <div className="section-title">Speakers</div>
+      <div className="section-title">{t("Speakers")}</div>
       <div className="row speakers-find">
-        <select aria-label="Number of speakers" value={count} onChange={(e) => setCount(e.target.value)} disabled={busy}>
-          <option value="auto">Count automatically</option>
+        <select aria-label={t("Number of speakers")} value={count} onChange={(e) => setCount(e.target.value)} disabled={busy}>
+          <option value="auto">{t("Count automatically")}</option>
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <option key={n} value={n}>
               {n} {n === 1 ? "person" : "people"}
@@ -52,10 +53,10 @@ export function SpeakersPanel() {
           ))}
         </select>
         <button disabled={busy} onClick={() => void find()}>
-          {busy ? "Listening…" : "Find speakers"}
+          {busy ? t("Listening…") : t("Find speakers")}
         </button>
       </div>
-      {busy && <div className="muted small">The first run downloads a 29 MB voice model.</div>}
+      {busy && <div className="muted small">{t("The first run downloads a 29 MB voice model.")}</div>}
       {speakers.length > 0 && (
         <div className="speaker-list">
           {speakers.map((s) => (
@@ -76,7 +77,7 @@ export function SpeakersPanel() {
         </div>
       )}
       <div className="muted small" style={{ marginTop: 6 }}>
-        Transcripts and generated captions show the speaker names; captions start a new line when the speaker changes.
+        {t("Transcripts and generated captions show the speaker names; captions start a new line when the speaker changes.")}
       </div>
     </>
   );

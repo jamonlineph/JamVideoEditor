@@ -31,6 +31,7 @@ import { TextStylePanel } from "./TextStylePanel.js";
 import type { PreviewKind } from "./thumbs.js";
 import { cutToAngle } from "./multicam.js";
 import { SpeakersPanel } from "./SpeakersPanel.js";
+import { t } from "./i18n.js";
 
 type Args = Record<string, unknown>;
 const run = (tool: string, args: Args) => void live.run(tool, args);
@@ -90,7 +91,7 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
       <label>{label}</label>
       <div>
         <button className={value ? "on" : ""} onClick={() => onChange(!value)}>
-          {value ? "On" : "Off"}
+          {value ? t("On") : t("Off")}
         </button>
       </div>
     </div>
@@ -142,7 +143,7 @@ function PreviewTiles({ kind, items, active, onPick }: { kind: PreviewKind; item
     <div className="tiles">
       {items.map((i) =>
         i.id === "custom" ? (
-          <div key={i.id} className={`tile${active === i.id ? " active" : ""}`} onClick={() => onPick(i.id)} title="Choose a .cube file">
+          <div key={i.id} className={`tile${active === i.id ? " active" : ""}`} onClick={() => onPick(i.id)} title={t("Choose a .cube file")}>
             <span style={{ fontSize: 12, fontWeight: 600, textAlign: "center" }}>{i.name}…</span>
           </div>
         ) : (
@@ -202,7 +203,7 @@ export function Inspector() {
         {el.type === "compound" && <CompoundStrip el={el} project={project} />}
       </div>
       {tabs.length > 1 && (
-        <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
+        <div className="inspector-tabs" role="tablist" aria-label={t("Inspector sections")}>
           {tabs.map((t) => (
             <button key={t.id} role="tab" className={t.id === tab.id ? "on" : ""} aria-selected={t.id === tab.id} title={t.label} onClick={() => openTab(t)}>
               <EditorIcon name={t.icon} />
@@ -242,7 +243,7 @@ function CompoundStrip({ el, project }: { el: Extract<Element, { type: "compound
         <span className="muted small">
           {count} {count === 1 ? "clip" : "clips"} inside{others > 0 ? ` · shared with ${others} other${others === 1 ? "" : "s"}` : ""}
         </span>
-        <button title="Put the clips inside back on the timeline" onClick={() => void breakApart(el.id)}>Break apart</button>
+        <button title={t("Put the clips inside back on the timeline")} onClick={() => void breakApart(el.id)}>{t("Break apart")}</button>
       </div>
     </div>
   );
@@ -297,12 +298,12 @@ function ClipActions({ el }: { el: Element }) {
     return playhead >= el.start - 1e-3 && playhead <= el.start + el.duration + 1e-3;
   });
   return (
-    <div className="inspector-actions" role="toolbar" aria-label="Clip actions">
-      <button className="icon ghost" title="Split at playhead" aria-label="Split at playhead" disabled={!canSplit} onClick={() => run("split", { elementId, time: ui.get().playhead })}><EditorIcon name="split" /></button>
-      <button className="icon ghost" title="Duplicate" aria-label="Duplicate" onClick={() => run("duplicate", { elementId })}><EditorIcon name="copy" /></button>
-      {el.type === "video" && el.trackId === live.state.project?.tracks[0].id && <button className="icon ghost" title="Freeze frame: hold the frame at the playhead for 2 s" aria-label="Freeze frame" disabled={!canFreeze} onClick={() => run("freezeFrame", { elementId, atSeconds: ui.get().playhead })}><EditorIcon name="freeze" /></button>}
-      {(el.type === "video" || el.type === "image" || el.type === "audio") && <button className="icon ghost" title="Replace media" aria-label="Replace media" onClick={() => openPanel(el.type, "replace")}><EditorIcon name="replace" /></button>}
-      <button className="icon ghost danger" title="Delete" aria-label="Delete" onClick={() => run("delete", { elementIds: [elementId] })}><EditorIcon name="delete" /></button>
+    <div className="inspector-actions" role="toolbar" aria-label={t("Clip actions")}>
+      <button className="icon ghost" title={t("Split at playhead")} aria-label={t("Split at playhead")} disabled={!canSplit} onClick={() => run("split", { elementId, time: ui.get().playhead })}><EditorIcon name="split" /></button>
+      <button className="icon ghost" title={t("Duplicate")} aria-label={t("Duplicate")} onClick={() => run("duplicate", { elementId })}><EditorIcon name="copy" /></button>
+      {el.type === "video" && el.trackId === live.state.project?.tracks[0].id && <button className="icon ghost" title={t("Freeze frame: hold the frame at the playhead for 2 s")} aria-label={t("Freeze frame")} disabled={!canFreeze} onClick={() => run("freezeFrame", { elementId, atSeconds: ui.get().playhead })}><EditorIcon name="freeze" /></button>}
+      {(el.type === "video" || el.type === "image" || el.type === "audio") && <button className="icon ghost" title={t("Replace media")} aria-label={t("Replace media")} onClick={() => openPanel(el.type, "replace")}><EditorIcon name="replace" /></button>}
+      <button className="icon ghost danger" title={t("Delete")} aria-label={t("Delete")} onClick={() => run("delete", { elementIds: [elementId] })}><EditorIcon name="delete" /></button>
     </div>
   );
 }
@@ -366,28 +367,28 @@ function ProjectPanel({ project }: { project: Project }) {
   return (
     <div className="inspector">
       <div className="head">
-        <div className="inspector-heading"><EditorIcon name="inspector" /> Inspector</div>
+        <div className="inspector-heading"><EditorIcon name="inspector" /> {t("Inspector")}</div>
       </div>
       {!settingsOpen ? <div className="inspector-empty">
         <EditorIcon name="timeline" />
-        <strong>Select a clip</strong>
-        <button className="ghost" onClick={() => setSettingsOpen(true)}>Project settings</button>
+        <strong>{t("Select a clip")}</strong>
+        <button className="ghost" onClick={() => setSettingsOpen(true)}>{t("Project settings")}</button>
       </div> : <>
       <div className="pane">
-        <button className="ghost inspector-back" onClick={() => setSettingsOpen(false)}><EditorIcon name="back" /> Project settings</button>
-        <Title>Canvas</Title>
-        <Select label="Aspect" value={project.canvas.aspectRatio} options={[...ASPECT_RATIOS]} onChange={(v) => run("setCanvas", { aspectRatio: v })} />
-        <Select label="Resolution" value={project.canvas.resolution} options={["720p", "1080p", "4K"]} onChange={(v) => run("setCanvas", { resolution: v })} />
-        <Select label="Frame rate" value={String(project.canvas.fps)} options={FRAME_RATES.map(String)} onChange={(v) => run("setCanvas", { fps: Number(v) })} />
-        <ColorField label="Background" value={project.canvas.backgroundColor} onChange={(v) => run("setCanvas", { backgroundColor: v })} />
-        <Title>Timeline</Title>
-        <Toggle label="Magnetic main" value={project.rippleSettings.magnetEnabled} onChange={(v) => run("setRippleTiers", { magnetEnabled: v })} />
-        <Toggle label="Snapping" value={project.rippleSettings.snappingEnabled} onChange={(v) => run("setRippleTiers", { snappingEnabled: v })} />
-        <Toggle label="Ripple linked" value={project.rippleSettings.tier1RippleEnabled} onChange={(v) => run("setRippleTiers", { tier1RippleEnabled: v })} />
-        <Toggle label="Ripple all" value={project.rippleSettings.tier2RippleEnabled} onChange={(v) => run("setRippleTiers", { tier2RippleEnabled: v })} />
-        <Select label="Beat markers" value={project.beatDensity} options={["off", "lowest", "low", "medium", "high", "extreme"]} onChange={(v) => run("setBeatDensity", { density: v })} />
-        <Title>Brief</Title>
-        <textarea rows={5} style={{ width: "100%" }} placeholder="What this video is for (agents read this)" value={brief} onChange={(e) => setBrief(e.target.value)} onBlur={() => brief !== project.brief && run("setBrief", { brief })} />
+        <button className="ghost inspector-back" onClick={() => setSettingsOpen(false)}><EditorIcon name="back" /> {t("Project settings")}</button>
+        <Title>{t("Canvas")}</Title>
+        <Select label={t("Aspect")} value={project.canvas.aspectRatio} options={[...ASPECT_RATIOS]} onChange={(v) => run("setCanvas", { aspectRatio: v })} />
+        <Select label={t("Resolution")} value={project.canvas.resolution} options={["720p", "1080p", "4K"]} onChange={(v) => run("setCanvas", { resolution: v })} />
+        <Select label={t("Frame rate")} value={String(project.canvas.fps)} options={FRAME_RATES.map(String)} onChange={(v) => run("setCanvas", { fps: Number(v) })} />
+        <ColorField label={t("Background")} value={project.canvas.backgroundColor} onChange={(v) => run("setCanvas", { backgroundColor: v })} />
+        <Title>{t("Timeline")}</Title>
+        <Toggle label={t("Magnetic main")} value={project.rippleSettings.magnetEnabled} onChange={(v) => run("setRippleTiers", { magnetEnabled: v })} />
+        <Toggle label={t("Snapping")} value={project.rippleSettings.snappingEnabled} onChange={(v) => run("setRippleTiers", { snappingEnabled: v })} />
+        <Toggle label={t("Ripple linked")} value={project.rippleSettings.tier1RippleEnabled} onChange={(v) => run("setRippleTiers", { tier1RippleEnabled: v })} />
+        <Toggle label={t("Ripple all")} value={project.rippleSettings.tier2RippleEnabled} onChange={(v) => run("setRippleTiers", { tier2RippleEnabled: v })} />
+        <Select label={t("Beat markers")} value={project.beatDensity} options={["off", "lowest", "low", "medium", "high", "extreme"]} onChange={(v) => run("setBeatDensity", { density: v })} />
+        <Title>{t("Brief")}</Title>
+        <textarea rows={5} style={{ width: "100%" }} placeholder={t("What this video is for (agents read this)")} value={brief} onChange={(e) => setBrief(e.target.value)} onBlur={() => brief !== project.brief && run("setBrief", { brief })} />
         <TranscriptActions />
         <SpeakersPanel />
       </div>
@@ -426,25 +427,25 @@ function TranscriptActions() {
   const words = !features || features.transcription;
   return (
     <>
-      <Title>Transcript edits</Title>
+      <Title>{t("Transcript edits")}</Title>
       <div className="row" style={{ flexWrap: "wrap" }}>
         <button disabled={!!busy} onClick={() => void go("Remove silences", "edit", { ops: [{ op: "remove_silences" }] })}>
-          Remove silences
+          {t("Remove silences")}
         </button>
         <button disabled={!!busy || !words} onClick={() => void go("Remove fillers", "edit", { ops: [{ op: "remove_fillers" }] })}>
-          Remove fillers
+          {t("Remove fillers")}
         </button>
         <button disabled={!!busy || !words} onClick={() => void go("Remove retakes", "edit", { ops: [{ op: "remove_retakes" }] })}>
-          Remove retakes
+          {t("Remove retakes")}
         </button>
         <button className="primary" disabled={!!busy || !words} onClick={() => void go("Auto edit", "auto_edit", { wait_seconds: 1800 })}>
-          Auto edit
+          {t("Auto edit")}
         </button>
       </div>
       {busy && <div className="muted small" style={{ marginTop: 6 }}>{busy}… (transcribing first if needed)</div>}
       {!words && (
         <div className="muted small" style={{ marginTop: 6 }}>
-          Fillers, retakes, captions and auto edit need whisper.cpp (whisper-cli) and a Whisper model, which are not installed. Remove silences still works: it finds the pauses in the audio.
+          {t("Fillers, retakes, captions and auto edit need whisper.cpp (whisper-cli) and a Whisper model, which are not installed. Remove silences still works: it finds the pauses in the audio.")}
         </div>
       )}
     </>
@@ -471,17 +472,17 @@ function MultiPanel({ project, ids }: { project: Project; ids: string[] }) {
   return (
     <div className="inspector">
       <div className="head">
-        <div className="kind">Selection</div>
+        <div className="kind">{t("Selection")}</div>
         <div style={{ fontWeight: 600, marginTop: 2 }}>{ids.length} items</div>
       </div>
       <div className="pane">
         {allSelectedAreCaptions && <TextStylePanel element={selectedCaption} selectedIds={ids} captionIds={Object.values(project.elements).filter((item) => item.type === "caption").map((item) => item.id)} />}
         <div className="row" style={{ flexWrap: "wrap" }}>
-          <button onClick={() => run("splitAt", { times: [ui.get().playhead], elementIds: ids })}>Split at playhead</button>
-          {media.length === 2 && <button onClick={() => run("splitScreen", { elementIds: media })}>Split screen</button>}
-          {grouping.length === ids.length && <button title="Group these clips into one compound clip you can move, trim, grade and reuse as one" onClick={() => void groupIntoCompound(ids)}>Group into compound clip</button>}
-          {videos.length >= 2 && videos.length <= 16 && <button title="Sync these clips by their sound and make one multicam clip you can cut between" onClick={() => void createMulticamFrom(videos)}>Create multicam</button>}
-          <button onClick={() => run("delete", { elementIds: ids })}>Delete</button>
+          <button onClick={() => run("splitAt", { times: [ui.get().playhead], elementIds: ids })}>{t("Split at playhead")}</button>
+          {media.length === 2 && <button onClick={() => run("splitScreen", { elementIds: media })}>{t("Split screen")}</button>}
+          {grouping.length === ids.length && <button title={t("Group these clips into one compound clip you can move, trim, grade and reuse as one")} onClick={() => void groupIntoCompound(ids)}>{t("Group into compound clip")}</button>}
+          {videos.length >= 2 && videos.length <= 16 && <button title={t("Sync these clips by their sound and make one multicam clip you can cut between")} onClick={() => void createMulticamFrom(videos)}>{t("Create multicam")}</button>}
+          <button onClick={() => run("delete", { elementIds: ids })}>{t("Delete")}</button>
         </div>
       </div>
     </div>
@@ -568,15 +569,15 @@ function StabilizePanel({ el }: { el: Extract<Element, { type: "video" }> }) {
   const busy = !!job;
   return (
     <>
-      <div className="muted small">Smooths out camera shake. Stronger settings follow the shake less closely and zoom in a little more to hide the edges.</div>
-      <Toggle label="Stabilize" value={on || busy} onChange={(v) => (v ? void start(strength) : busy ? undefined : run("stabilizeClip", { elementId: el.id, off: true }))} />
-      <Slider label="Strength" value={strength} min={0} max={100} step={1} reset={50} format={(v) => String(Math.round(v))} onCommit={(v) => {
+      <div className="muted small">{t("Smooths out camera shake. Stronger settings follow the shake less closely and zoom in a little more to hide the edges.")}</div>
+      <Toggle label={t("Stabilize")} value={on || busy} onChange={(v) => (v ? void start(strength) : busy ? undefined : run("stabilizeClip", { elementId: el.id, off: true }))} />
+      <Slider label={t("Strength")} value={strength} min={0} max={100} step={1} reset={50} format={(v) => String(Math.round(v))} onCommit={(v) => {
         setStrength(v);
         if (on && !busy) void start(v);
       }} />
       {busy && (
         <div className="stabilize-progress" role="status">
-          <progress aria-label="Stabilizing" max={1} value={job.progress} />
+          <progress aria-label={t("Stabilizing")} max={1} value={job.progress} />
           <span className="muted small">{job.message ?? "Starting"} · {Math.round(job.progress * 100)}%</span>
         </div>
       )}
@@ -598,19 +599,19 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
   switch (id) {
     case "transform": {
       if (!("transform" in el)) return null;
-      const t = el.transform;
-      const x = propAt(el, "x", t.x, playhead);
-      const y = propAt(el, "y", t.y, playhead);
-      const sc = propAt(el, "scale", t.scale, playhead);
-      const rot = propAt(el, "rotationDegrees", t.rotationDegrees, playhead);
+      const tr = el.transform;
+      const x = propAt(el, "x", tr.x, playhead);
+      const y = propAt(el, "y", tr.y, playhead);
+      const sc = propAt(el, "scale", tr.scale, playhead);
+      const rot = propAt(el, "rotationDegrees", tr.rotationDegrees, playhead);
       const set = (prop: KeyframeProperty, v: number) => call("setTransform", { [prop]: v, ...(isKeyframed(prop) ? { time: ui.get().playhead } : {}) });
       return (
         <>
-          <Slider reset={0.5} label="Position X" value={x} min={-0.5} max={1.5} onCommit={(v) => set("x", v)} keyframed={isKeyframed("x")} onKeyframe={addKf("x", t.x)} />
-          <Slider reset={0.5} label="Position Y" value={y} min={-0.5} max={1.5} onCommit={(v) => set("y", v)} keyframed={isKeyframed("y")} onKeyframe={addKf("y", t.y)} />
-          <Slider reset={1} label="Scale" value={sc} min={0.05} max={5} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set("scale", v)} keyframed={isKeyframed("scale")} onKeyframe={addKf("scale", t.scale)} />
-          <Slider label="Rotation" value={rot} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(v) => set("rotationDegrees", v)} keyframed={isKeyframed("rotationDegrees")} onKeyframe={addKf("rotationDegrees", t.rotationDegrees)} />
-          {(el.type === "video" || el.type === "image") && <Select label="Fit" value={t.fit} options={["cover", "contain"]} onChange={(v) => call("setTransform", { fit: v })} />}
+          <Slider reset={0.5} label={t("Position X")} value={x} min={-0.5} max={1.5} onCommit={(v) => set("x", v)} keyframed={isKeyframed("x")} onKeyframe={addKf("x", tr.x)} />
+          <Slider reset={0.5} label={t("Position Y")} value={y} min={-0.5} max={1.5} onCommit={(v) => set("y", v)} keyframed={isKeyframed("y")} onKeyframe={addKf("y", tr.y)} />
+          <Slider reset={1} label={t("Scale")} value={sc} min={0.05} max={5} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set("scale", v)} keyframed={isKeyframed("scale")} onKeyframe={addKf("scale", tr.scale)} />
+          <Slider label={t("Rotation")} value={rot} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(v) => set("rotationDegrees", v)} keyframed={isKeyframed("rotationDegrees")} onKeyframe={addKf("rotationDegrees", tr.rotationDegrees)} />
+          {(el.type === "video" || el.type === "image") && <Select label={t("Fit")} value={tr.fit} options={["cover", "contain"]} onChange={(v) => call("setTransform", { fit: v })} />}
           {el.type === "text" && (
             <div className="row" style={{ flexWrap: "wrap", marginTop: 8 }}>
               {["top", "upperThird", "center", "lowerThird", "bottom"].map((p) => (
@@ -621,7 +622,7 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
             </div>
           )}
           <div className="row" style={{ marginTop: 10 }}>
-            <button onClick={() => call("setTransform", { x: 0.5, y: 0.5, scale: 1, rotationDegrees: 0 })}>Reset</button>
+            <button onClick={() => call("setTransform", { x: 0.5, y: 0.5, scale: 1, rotationDegrees: 0 })}>{t("Reset")}</button>
           </div>
         </>
       );
@@ -636,8 +637,8 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
             <Slider key={k} label={k[0].toUpperCase() + k.slice(1)} value={c[k]} min={0} max={0.9} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set(k, v)} />
           ))}
           <div className="row" style={{ marginTop: 8 }}>
-            <button onClick={() => ui.set({ cropping: el.id })} title="Drag the edges and corners on the preview (or double-click the clip)">Crop on preview</button>
-            <button onClick={() => call("clearCrop")}>Clear crop</button>
+            <button onClick={() => ui.set({ cropping: el.id })} title={t("Drag the edges and corners on the preview (or double-click the clip)")}>{t("Crop on preview")}</button>
+            <button onClick={() => call("clearCrop")}>{t("Clear crop")}</button>
           </div>
         </>
       );
@@ -648,17 +649,17 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       const set = (patch: Args) => call("setMask", patch);
       return (
         <>
-          <Select label="Shape" value={m.type} options={["none", "rectangle", "ellipse", "line", "shutter"]} onChange={(v) => set({ type: v })} />
+          <Select label={t("Shape")} value={m.type} options={["none", "rectangle", "ellipse", "line", "shutter"]} onChange={(v) => set({ type: v })} />
           {m.type !== "none" && (
             <>
-              <Slider reset={0.5} label="Center X" value={m.centerX} min={0} max={1} onCommit={(v) => set({ centerX: v })} />
-              <Slider reset={0.5} label="Center Y" value={m.centerY} min={0} max={1} onCommit={(v) => set({ centerY: v })} />
-              <Slider reset={0.6} label="Width" value={m.sizeW} min={0} max={1.5} onCommit={(v) => set({ sizeW: v })} />
-              <Slider reset={0.6} label="Height" value={m.sizeH} min={0} max={1.5} onCommit={(v) => set({ sizeH: v })} />
-              <Slider label="Rotation" value={m.rotation} min={-180} max={180} step={1} onCommit={(v) => set({ rotation: v })} />
-              <Slider label="Feather" value={m.feather} min={0} max={1} onCommit={(v) => set({ feather: v })} />
-              <Slider label="Corners" value={m.cornerRadius} min={0} max={1} onCommit={(v) => set({ cornerRadius: v })} />
-              <Toggle label="Invert" value={m.invert} onChange={(v) => set({ invert: v })} />
+              <Slider reset={0.5} label={t("Center X")} value={m.centerX} min={0} max={1} onCommit={(v) => set({ centerX: v })} />
+              <Slider reset={0.5} label={t("Center Y")} value={m.centerY} min={0} max={1} onCommit={(v) => set({ centerY: v })} />
+              <Slider reset={0.6} label={t("Width")} value={m.sizeW} min={0} max={1.5} onCommit={(v) => set({ sizeW: v })} />
+              <Slider reset={0.6} label={t("Height")} value={m.sizeH} min={0} max={1.5} onCommit={(v) => set({ sizeH: v })} />
+              <Slider label={t("Rotation")} value={m.rotation} min={-180} max={180} step={1} onCommit={(v) => set({ rotation: v })} />
+              <Slider label={t("Feather")} value={m.feather} min={0} max={1} onCommit={(v) => set({ feather: v })} />
+              <Slider label={t("Corners")} value={m.cornerRadius} min={0} max={1} onCommit={(v) => set({ cornerRadius: v })} />
+              <Toggle label={t("Invert")} value={m.invert} onChange={(v) => set({ invert: v })} />
             </>
           )}
         </>
@@ -668,25 +669,25 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       if (el.type !== "video" && el.type !== "image") return null;
       return (
         <>
-          <Toggle label="Horizontal" value={el.flip.horizontal} onChange={(v) => call("setFlip", { horizontal: v })} />
-          <Toggle label="Vertical" value={el.flip.vertical} onChange={(v) => call("setFlip", { vertical: v })} />
+          <Toggle label={t("Horizontal")} value={el.flip.horizontal} onChange={(v) => call("setFlip", { horizontal: v })} />
+          <Toggle label={t("Vertical")} value={el.flip.vertical} onChange={(v) => call("setFlip", { vertical: v })} />
         </>
       );
     case "opacity": {
       if (!("opacity" in el)) return null;
       const o = propAt(el, "opacity", el.opacity, playhead);
-      return <Slider reset={1} label="Opacity" value={o} min={0} max={1} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => (isKeyframed("opacity") ? call("setTransformKeyframe", { property: "opacity", time: ui.get().playhead, value: v }) : call("setOpacity", { opacity: v }))} keyframed={isKeyframed("opacity")} onKeyframe={addKf("opacity", el.opacity)} />;
+      return <Slider reset={1} label={t("Opacity")} value={o} min={0} max={1} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => (isKeyframed("opacity") ? call("setTransformKeyframe", { property: "opacity", time: ui.get().playhead, value: v }) : call("setOpacity", { opacity: v }))} keyframed={isKeyframed("opacity")} onKeyframe={addKf("opacity", el.opacity)} />;
     }
     case "blend":
       if (!("blendMode" in el)) return null;
-      return <Select label="Blend mode" value={el.blendMode} options={["normal", "multiply", "screen", "overlay", "darken", "lighten", "colorDodge", "colorBurn", "softLight", "hardLight", "difference", "add"]} onChange={(v) => call("setBlendMode", { blendMode: v })} />;
+      return <Select label={t("Blend mode")} value={el.blendMode} options={["normal", "multiply", "screen", "overlay", "darken", "lighten", "colorDodge", "colorBurn", "softLight", "hardLight", "difference", "add"]} onChange={(v) => call("setBlendMode", { blendMode: v })} />;
     case "splitScreen":
       return (
         <>
-          <div className="muted small">Stacks this clip with the clip selected next to it (or duplicates it) in a two-panel vertical layout.</div>
+          <div className="muted small">{t("Stacks this clip with the clip selected next to it (or duplicates it) in a two-panel vertical layout.")}</div>
           <div className="row" style={{ marginTop: 8 }}>
-            <button onClick={() => run("splitScreen", { elementIds: [elementId], background: "blur" })}>Stack (blur)</button>
-            <button onClick={() => run("splitScreen", { elementIds: [elementId], background: "solid" })}>Stack (solid)</button>
+            <button onClick={() => run("splitScreen", { elementIds: [elementId], background: "blur" })}>{t("Stack (blur)")}</button>
+            <button onClick={() => run("splitScreen", { elementIds: [elementId], background: "solid" })}>{t("Stack (solid)")}</button>
           </div>
         </>
       );
@@ -694,13 +695,13 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       return (
         <>
           <Unavailable features={features} need="vision" />
-          <div className="muted small">Tracks faces and people to keep them in frame for the project aspect.</div>
+          <div className="muted small">{t("Tracks faces and people to keep them in frame for the project aspect.")}</div>
           <div className="row" style={{ marginTop: 8, flexWrap: "wrap" }}>
             <button className="primary" disabled={noVision} onClick={() => run("autoReframe", { elementIds: [elementId], mode: "follow" })}>
-              Follow subject
+              {t("Follow subject")}
             </button>
-            <button disabled={noVision} onClick={() => run("autoReframe", { elementIds: [elementId], mode: "static" })}>Static</button>
-            <button disabled={noVision} onClick={() => run("autoReframe", { elementIds: [elementId], splitTwoSpeakers: true })}>Two speakers</button>
+            <button disabled={noVision} onClick={() => run("autoReframe", { elementIds: [elementId], mode: "static" })}>{t("Static")}</button>
+            <button disabled={noVision} onClick={() => run("autoReframe", { elementIds: [elementId], splitTwoSpeakers: true })}>{t("Two speakers")}</button>
           </div>
         </>
       );
@@ -711,7 +712,7 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       const rate = el.speed.mode === "constant" ? el.speed.rate : 1;
       return (
         <>
-          <Slider reset={1} label="Speed" value={rate} min={0.1} max={10} step={0.05} format={(v) => `${v.toFixed(2)}×`} onCommit={(v) => call("setSpeed", { rate: v })} />
+          <Slider reset={1} label={t("Speed")} value={rate} min={0.1} max={10} step={0.05} format={(v) => `${v.toFixed(2)}×`} onCommit={(v) => call("setSpeed", { rate: v })} />
           <div className="row" style={{ flexWrap: "wrap" }}>
             {[0.5, 1, 1.5, 2, 4].map((r) => (
               <button key={r} className={rate === r && el.speed.mode === "constant" ? "on" : ""} onClick={() => call("setSpeed", { rate: r })}>
@@ -735,20 +736,20 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       if (el.type !== "video" && el.type !== "audio") return null;
       return (
         <>
-          <Toggle label="Reverse" value={el.reversed} onChange={(v) => call("setReversed", { reversed: v })} />
-          {el.type === "video" && el.reverseStatus === "pending" && <div className="muted small">Preparing reversed media…</div>}
+          <Toggle label={t("Reverse")} value={el.reversed} onChange={(v) => call("setReversed", { reversed: v })} />
+          {el.type === "video" && el.reverseStatus === "pending" && <div className="muted small">{t("Preparing reversed media…")}</div>}
         </>
       );
     case "split":
       return (
         <button className="primary" onClick={() => call("split", { time: ui.get().playhead })} disabled={playhead <= el.start || playhead >= el.start + el.duration}>
-          Split at playhead
+          {t("Split at playhead")}
         </button>
       );
     case "duplicate":
-      return <button onClick={() => call("duplicate")}>Duplicate</button>;
+      return <button onClick={() => call("duplicate")}>{t("Duplicate")}</button>;
     case "delete":
-      return <button onClick={() => run("delete", { elementIds: [elementId] })}>Delete</button>;
+      return <button onClick={() => run("delete", { elementIds: [elementId] })}>{t("Delete")}</button>;
     case "replace":
       return (
         <button
@@ -758,7 +759,7 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
             })
           }
         >
-          Replace media…
+          {t("Replace media…")}
         </button>
       );
     case "keyframeEasing":
@@ -767,8 +768,8 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       if (el.type !== "video" && el.type !== "audio") return null;
       return (
         <>
-          <Slider label="Volume" value={db(el.volume)} min={-60} max={20} step={0.5} format={(v) => `${v.toFixed(1)} dB`} onCommit={(v) => call("setSound", { volumeDb: v })} />
-          <Toggle label="Mute" value={el.muted} onChange={(v) => call("setSound", { muted: v })} />
+          <Slider label={t("Volume")} value={db(el.volume)} min={-60} max={20} step={0.5} format={(v) => `${v.toFixed(1)} dB`} onCommit={(v) => call("setSound", { volumeDb: v })} />
+          <Toggle label={t("Mute")} value={el.muted} onChange={(v) => call("setSound", { muted: v })} />
         </>
       );
     }
@@ -778,9 +779,9 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       const ve = el.voiceEnhance;
       return (
         <>
-          <Toggle label="Enabled" value={ve.enabled} onChange={(v) => call("setVoiceEnhance", { enabled: v })} />
-          <Slider label="Reduce noise" value={ve.reduceNoise} min={0} max={100} step={1} onCommit={(v) => call("setVoiceEnhance", { reduceNoise: v, enabled: true })} />
-          {id === "voiceEnhance" && <Slider label="Enhance voice" value={ve.enhanceVoice} min={0} max={100} step={1} onCommit={(v) => call("setVoiceEnhance", { enhanceVoice: v, enabled: true })} />}
+          <Toggle label={t("Enabled")} value={ve.enabled} onChange={(v) => call("setVoiceEnhance", { enabled: v })} />
+          <Slider label={t("Reduce noise")} value={ve.reduceNoise} min={0} max={100} step={1} onCommit={(v) => call("setVoiceEnhance", { reduceNoise: v, enabled: true })} />
+          {id === "voiceEnhance" && <Slider label={t("Enhance voice")} value={ve.enhanceVoice} min={0} max={100} step={1} onCommit={(v) => call("setVoiceEnhance", { enhanceVoice: v, enabled: true })} />}
         </>
       );
     }
@@ -788,31 +789,31 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       if (el.type !== "video" && el.type !== "audio") return null;
       return (
         <>
-          <Slider label="Fade in" value={el.fadeInSeconds} min={0} max={Math.min(10, el.duration)} step={0.05} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("setFade", { fadeInSeconds: v })} />
-          <Slider label="Fade out" value={el.fadeOutSeconds} min={0} max={Math.min(10, el.duration)} step={0.05} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("setFade", { fadeOutSeconds: v })} />
+          <Slider label={t("Fade in")} value={el.fadeInSeconds} min={0} max={Math.min(10, el.duration)} step={0.05} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("setFade", { fadeInSeconds: v })} />
+          <Slider label={t("Fade out")} value={el.fadeOutSeconds} min={0} max={Math.min(10, el.duration)} step={0.05} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("setFade", { fadeOutSeconds: v })} />
         </>
       );
     case "ducking":
       if (el.type !== "audio") return null;
       return (
         <>
-          <Toggle label="Duck under voice" value={el.ducking.enabled} onChange={(v) => call("setDucking", { enabled: v })} />
-          <Slider reset={-12} label="Amount" value={el.ducking.amountDb} min={-40} max={0} step={0.5} format={(v) => `${v.toFixed(1)} dB`} onCommit={(v) => call("setDucking", { amountDb: v, enabled: true })} />
-          <Slider reset={0.2} label="Attack" value={el.ducking.attackSeconds} min={0} max={2} step={0.01} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("setDucking", { attackSeconds: v })} />
-          <Slider reset={0.4} label="Release" value={el.ducking.releaseSeconds} min={0} max={3} step={0.01} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("setDucking", { releaseSeconds: v })} />
+          <Toggle label={t("Duck under voice")} value={el.ducking.enabled} onChange={(v) => call("setDucking", { enabled: v })} />
+          <Slider reset={-12} label={t("Amount")} value={el.ducking.amountDb} min={-40} max={0} step={0.5} format={(v) => `${v.toFixed(1)} dB`} onCommit={(v) => call("setDucking", { amountDb: v, enabled: true })} />
+          <Slider reset={0.2} label={t("Attack")} value={el.ducking.attackSeconds} min={0} max={2} step={0.01} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("setDucking", { attackSeconds: v })} />
+          <Slider reset={0.4} label={t("Release")} value={el.ducking.releaseSeconds} min={0} max={3} step={0.01} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("setDucking", { releaseSeconds: v })} />
         </>
       );
     case "extractAudio":
       if (el.type !== "video") return null;
-      return el.audioDetached ? <div className="muted small">Audio already extracted.</div> : <button onClick={() => call("extractAudio")}>Extract audio</button>;
+      return el.audioDetached ? <div className="muted small">{t("Audio already extracted.")}</div> : <button onClick={() => call("extractAudio")}>{t("Extract audio")}</button>;
     case "beats":
       return (
         <>
           <button className="primary" onClick={() => call("audioOnsets", { addBeatMarkers: true })}>
-            Detect beats
+            {t("Detect beats")}
           </button>
-          <Select label="Density" value={project.beatDensity} options={["off", "lowest", "low", "medium", "high", "extreme"]} onChange={(v) => run("setBeatDensity", { density: v })} />
-          <button onClick={() => run("addBeatMarker", { time: ui.get().playhead })}>Add marker at playhead</button>
+          <Select label={t("Density")} value={project.beatDensity} options={["off", "lowest", "low", "medium", "high", "extreme"]} onChange={(v) => run("setBeatDensity", { density: v })} />
+          <button onClick={() => run("addBeatMarker", { time: ui.get().playhead })}>{t("Add marker at playhead")}</button>
           <div className="muted small" style={{ marginTop: 6 }}>
             {project.beatMarkers.length} markers
           </div>
@@ -839,7 +840,7 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
               />
             );
           })}
-          <button onClick={() => call("setColorGrade", { reset: true })}>Reset</button>
+          <button onClick={() => call("setColorGrade", { reset: true })}>{t("Reset")}</button>
         </>
       );
     }
@@ -852,8 +853,8 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
           {WHEELS.map((w) => (
             <div key={w}>
               <Title>{w}</Title>
-              <Slider label="Hue" value={el.color.wheels[w].hue} min={0} max={360} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(v) => call("setColorWheel", { wheel: w, hue: v })} />
-              <Slider label="Intensity" value={el.color.wheels[w].intensity} min={0} max={100} step={1} onCommit={(v) => call("setColorWheel", { wheel: w, intensity: v })} />
+              <Slider label={t("Hue")} value={el.color.wheels[w].hue} min={0} max={360} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(v) => call("setColorWheel", { wheel: w, hue: v })} />
+              <Slider label={t("Intensity")} value={el.color.wheels[w].intensity} min={0} max={100} step={1} onCommit={(v) => call("setColorWheel", { wheel: w, intensity: v })} />
             </div>
           ))}
         </>
@@ -870,7 +871,7 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       const f = el.color.filter;
       return (
         <>
-          {f && <Slider reset={100} label="Intensity" value={f.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyFilter", { filterId: f.id, intensity: v })} />}
+          {f && <Slider reset={100} label={t("Intensity")} value={f.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyFilter", { filterId: f.id, intensity: v })} />}
           <PreviewTiles kind="filter" items={FILTERS_CATALOG} active={f?.id ?? "none"} onPick={(p) => call("applyFilter", { filterId: p })} />
         </>
       );
@@ -880,7 +881,7 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       const l = el.color.lut;
       return (
         <>
-          {l && <Slider reset={100} label="Intensity" value={l.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyLUT", { lutId: l.id, ...(l.cubePath ? { cubePath: l.cubePath } : {}), intensity: v })} />}
+          {l && <Slider reset={100} label={t("Intensity")} value={l.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyLUT", { lutId: l.id, ...(l.cubePath ? { cubePath: l.cubePath } : {}), intensity: v })} />}
           <PreviewTiles
             kind="lut"
             items={[{ id: "none", name: "None" }, ...LUTS_CATALOG]}
@@ -899,13 +900,13 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       return <EffectsPanel el={el} call={call} playhead={playhead} />;
     case "transitions": {
       const next = project.transitions.find((t) => t.fromElementId === elementId);
-      if (!onMain) return <div className="muted small">Transitions go between main-track clips.</div>;
+      if (!onMain) return <div className="muted small">{t("Transitions go between main-track clips.")}</div>;
       return (
         <>
           {next && (
             <>
-              <Slider reset={0.5} label="Duration" value={next.durationSeconds} min={0.1} max={2} step={0.05} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("addTransition", { fromElementId: elementId, type: next.type, durationSeconds: v })} />
-              <button onClick={() => run("addTransition", { fromElementId: elementId, type: "none" })}>Remove</button>
+              <Slider reset={0.5} label={t("Duration")} value={next.durationSeconds} min={0.1} max={2} step={0.05} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("addTransition", { fromElementId: elementId, type: next.type, durationSeconds: v })} />
+              <button onClick={() => run("addTransition", { fromElementId: elementId, type: "none" })}>{t("Remove")}</button>
             </>
           )}
           <PreviewTiles kind="transition" items={TRANSITIONS_CATALOG} active={next?.type ?? "none"} onPick={(t) => run("addTransition", { fromElementId: elementId, type: t })} />
@@ -916,13 +917,13 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       return (
         <>
           <Unavailable features={features} need="vision" />
-          <div className="muted small">Lift the person or subject at the playhead into a sticker, or track it for the rest of the clip.</div>
+          <div className="muted small">{t("Lift the person or subject at the playhead into a sticker, or track it for the rest of the clip.")}</div>
           <div className="row" style={{ marginTop: 8, flexWrap: "wrap" }}>
             <button className="primary" disabled={noVision} onClick={() => call("addStickerFromCutout", { time: ui.get().playhead, kind: "person" })}>
-              Cut out person
+              {t("Cut out person")}
             </button>
-            <button disabled={noVision} onClick={() => call("addStickerFromCutout", { time: ui.get().playhead, kind: "subject" })}>Cut out subject</button>
-            <button disabled={noVision} onClick={() => call("trackObject", { target: "person" })}>Track person</button>
+            <button disabled={noVision} onClick={() => call("addStickerFromCutout", { time: ui.get().playhead, kind: "subject" })}>{t("Cut out subject")}</button>
+            <button disabled={noVision} onClick={() => call("trackObject", { target: "person" })}>{t("Track person")}</button>
           </div>
         </>
       );
@@ -975,7 +976,7 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
       if (el.type !== "caption") return null;
       return <CaptionWords el={el} />;
     default:
-      return <div className="muted small">No controls for this panel.</div>;
+      return <div className="muted small">{t("No controls for this panel.")}</div>;
   }
 }
 
@@ -991,9 +992,9 @@ function HslPanel({ hsl, call }: { hsl: Record<(typeof HSL_BANDS)[number], { hue
           </button>
         ))}
       </div>
-      <Slider label="Hue" value={b.hue} min={-100} max={100} step={1} onCommit={(v) => call("setHSL", { band, hue: v })} />
-      <Slider label="Saturation" value={b.saturation} min={-100} max={100} step={1} onCommit={(v) => call("setHSL", { band, saturation: v })} />
-      <Slider label="Luminance" value={b.luminance} min={-100} max={100} step={1} onCommit={(v) => call("setHSL", { band, luminance: v })} />
+      <Slider label={t("Hue")} value={b.hue} min={-100} max={100} step={1} onCommit={(v) => call("setHSL", { band, hue: v })} />
+      <Slider label={t("Saturation")} value={b.saturation} min={-100} max={100} step={1} onCommit={(v) => call("setHSL", { band, saturation: v })} />
+      <Slider label={t("Luminance")} value={b.luminance} min={-100} max={100} step={1} onCommit={(v) => call("setHSL", { band, luminance: v })} />
     </>
   );
 }
@@ -1099,11 +1100,11 @@ function EffectsPanel({ el, call, playhead }: { el: Extract<Element, { effects: 
               <b className="grow" style={{ flex: 1 }}>
                 {def?.name ?? fx.effectId}
               </b>
-              <button className="icon ghost" title="Remove" onClick={() => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, remove: true })}>
+              <button className="icon ghost" title={t("Remove")} onClick={() => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, remove: true })}>
                 ✕
               </button>
             </div>
-            <Slider reset={100} label="Intensity" min={0} max={100} step={1} {...animated(fx, "intensity", fx.intensity, (v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, intensity: v }))} />
+            <Slider reset={100} label={t("Intensity")} min={0} max={100} step={1} {...animated(fx, "intensity", fx.intensity, (v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, intensity: v }))} />
             {def?.data.params
               .filter((p) => p.type === "color")
               .map((p) => {
@@ -1118,8 +1119,8 @@ function EffectsPanel({ el, call, playhead }: { el: Extract<Element, { effects: 
                         type="button"
                         className={`icon ghost${picking ? " on" : ""}`}
                         aria-pressed={picking}
-                        title="Pick the color from the preview"
-                        aria-label="Pick the color from the preview"
+                        title={t("Pick the color from the preview")}
+                        aria-label={t("Pick the color from the preview")}
                         onClick={() => ui.set({ eyedropper: picking ? null : { elementId: el.id, effectId: fx.effectId, instanceId: fx.instanceId, param: p.name } })}
                       >
                         <EditorIcon name="eyedropper" />
@@ -1136,7 +1137,7 @@ function EffectsPanel({ el, call, playhead }: { el: Extract<Element, { effects: 
           </div>
         );
       })}
-      <Title>Add effect</Title>
+      <Title>{t("Add effect")}</Title>
       <PreviewTiles kind="effect" items={EFFECTS_CATALOG.filter((e) => !e.data.requiresSubjectMask)} onPick={(effectId) => call("applyEffect", { effectId })} />
     </>
   );
@@ -1164,7 +1165,7 @@ function KeyframesPanel({ el, playhead }: { el: Element; playhead: number }) {
           <Title>{keyframeLabel(el, prop)}</Title>
           {kfs.map((k) => (
             <div key={k.offsetSeconds} className="list-row">
-              <button className="icon ghost" title="Go to keyframe" onClick={() => seek(el.start + k.offsetSeconds)}>
+              <button className="icon ghost" title={t("Go to keyframe")} onClick={() => seek(el.start + k.offsetSeconds)}>
                 ◆
               </button>
               <span className="grow small">
@@ -1175,7 +1176,7 @@ function KeyframesPanel({ el, playhead }: { el: Element; playhead: number }) {
                   <option key={t}>{t}</option>
                 ))}
               </select>
-              <button className="icon ghost" title="Remove" onClick={() => run("removeTransformKeyframe", { elementId: el.id, property: prop, offsetSeconds: k.offsetSeconds })}>
+              <button className="icon ghost" title={t("Remove")} onClick={() => run("removeTransformKeyframe", { elementId: el.id, property: prop, offsetSeconds: k.offsetSeconds })}>
                 ✕
               </button>
             </div>
@@ -1203,10 +1204,10 @@ function TtsPanel({ onSpeak }: { onSpeak: (voice: string, rate: number) => void 
   }, []);
   return (
     <>
-      <Select label="Voice" value={voice} options={[["", "System default"], ...voices.map((v) => [v.name, `${v.name} (${v.locale})`] as [string, string])]} onChange={setVoice} />
-      <Slider reset={180} label="Rate (wpm)" value={rate} min={90} max={360} step={5} onCommit={setRate} />
+      <Select label={t("Voice")} value={voice} options={[["", "System default"], ...voices.map((v) => [v.name, `${v.name} (${v.locale})`] as [string, string])]} onChange={setVoice} />
+      <Slider reset={180} label={t("Rate (wpm)")} value={rate} min={90} max={360} step={5} onCommit={setRate} />
       <button className="primary" onClick={() => onSpeak(voice, rate)}>
-        Generate voice
+        {t("Generate voice")}
       </button>
     </>
   );
@@ -1221,7 +1222,7 @@ function CaptionWords({ el }: { el: Extract<Element, { type: "caption" }> }) {
           <span
             key={String(w.id)}
             className={`word${w.highlighted ? " on" : ""}`}
-            title="Click to highlight · double-click to split before this word"
+            title={t("Click to highlight · double-click to split before this word")}
             onClick={() => run("setCaptionHighlights", { elementId: el.id, wordIds: [w.id], highlighted: !w.highlighted })}
             onDoubleClick={() => run("splitCaption", { elementId: el.id, beforeWordId: w.id })}
           >
@@ -1229,10 +1230,10 @@ function CaptionWords({ el }: { el: Extract<Element, { type: "caption" }> }) {
           </span>
         ))}
       </div>
-      <Title>Edit text</Title>
+      <Title>{t("Edit text")}</Title>
       <textarea rows={3} style={{ width: "100%" }} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== el.words.map((w) => w.text).join(" ") && run("editCaption", { elementId: el.id, text })} />
       <button style={{ marginTop: 8 }} onClick={() => run("generateCaptions", {})}>
-        Regenerate all captions
+        {t("Regenerate all captions")}
       </button>
     </>
   );

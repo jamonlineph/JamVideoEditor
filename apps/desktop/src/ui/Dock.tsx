@@ -8,6 +8,7 @@ import { ui, useUi, type UiState } from "./uiStore.js";
 import { PreviewTile } from "./PreviewTile.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { MediaThumbnail } from "./TimelineFilmstrip.js";
+import { t } from "./i18n.js";
 
 type DockTab = UiState["dockTab"];
 export const DOCK_LABEL: Record<DockTab, string> = {
@@ -51,8 +52,8 @@ export function Dock({ onClose }: { onClose: () => void }) {
   return (
     <div className="dock">
       <div className="dock-heading">
-        <h2><EditorIcon name={tab === "luts" ? "filters" : tab} />{DOCK_LABEL[tab]}</h2>
-        <button className="icon ghost" title="Close library" aria-label="Close library" onClick={onClose}><EditorIcon name="close" /></button>
+        <h2><EditorIcon name={tab === "luts" ? "filters" : tab} />{t(DOCK_LABEL[tab])}</h2>
+        <button className="icon ghost" title={t("Close library")} aria-label={t("Close library")} onClick={onClose}><EditorIcon name="close" /></button>
       </div>
       <div className="pane">
         {tab === "media" && <MediaTab />}
@@ -86,13 +87,13 @@ function MediaTab() {
     >
       <div className="row" style={{ marginBottom: 8 }}>
         <button className="primary" onClick={() => void importFiles()}>
-          Import
+          {t("Import")}
         </button>
-        <select aria-label="Sort media" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} style={{ flex: 1 }}>
-          <option value="date_imported">Date imported</option>
-          <option value="name">Name</option>
-          <option value="duration">Duration</option>
-          <option value="type">Type</option>
+        <select aria-label={t("Sort media")} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} style={{ flex: 1 }}>
+          <option value="date_imported">{t("Date imported")}</option>
+          <option value="name">{t("Name")}</option>
+          <option value="duration">{t("Duration")}</option>
+          <option value="type">{t("Type")}</option>
         </select>
       </div>
       <div className="chips">
@@ -102,12 +103,12 @@ function MediaTab() {
           </button>
         ))}
         <button className={unused ? "on" : ""} onClick={() => setUnused(!unused)}>
-          Unused
+          {t("Unused")}
         </button>
       </div>
       {items.length === 0 && <div className="library-empty">
         <EditorIcon name={filter === "audio" ? "audio" : "media"} />
-        <span>{Object.keys(project.media).length ? "No matching media" : "Drop files here or click Import"}</span>
+        <span>{Object.keys(project.media).length ? t("No matching media") : t("Drop files here or click Import")}</span>
       </div>}
       {items.map((m) => (
         <div
@@ -116,7 +117,7 @@ function MediaTab() {
           draggable
           onDragStart={(e) => e.dataTransfer.setData("application/x-jamcut-media", m.id)}
           onDoubleClick={() => add(m)}
-          title="Double-click to add · drag onto the timeline · drop on a clip to replace"
+          title={t("Double-click to add · drag onto the timeline · drop on a clip to replace")}
         >
           <div className="kind">
             <EditorIcon name={m.kind === "audio" ? "audio" : "media"} />
@@ -129,11 +130,11 @@ function MediaTab() {
               {used.has(m.id) ? "" : " · unused"}
             </div>
           </div>
-          <button className="icon ghost" title="Add to the main track" onClick={() => add(m)}>
+          <button className="icon ghost" title={t("Add to the main track")} onClick={() => add(m)}>
             ＋
           </button>
           {m.kind !== "audio" && (
-            <button className="icon ghost" title="Add as overlay at the playhead" onClick={() => add(m, true)}>
+            <button className="icon ghost" title={t("Add as overlay at the playhead")} onClick={() => add(m, true)}>
               ⧉
             </button>
           )}
@@ -179,7 +180,7 @@ function AudioTab() {
   const selectedAudio = selectedElements(s).find((e) => e.type === "audio" || e.type === "video");
   return (
     <>
-      <input placeholder="Search audio" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: "100%", marginBottom: 8 }} />
+      <input placeholder={t("Search audio")} value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: "100%", marginBottom: 8 }} />
       {["Music", "Sound effects"].map((group) => (
         <div key={group}>
           <div className="section-title">{group}</div>
@@ -194,14 +195,14 @@ function AudioTab() {
                   {playing === l.path ? "❚❚" : "▶"}
                 </button>
                 <span className="grow">{l.name}</span>
-                <button className="icon ghost" title="Add at the playhead" onClick={() => void live.run("addMedia", { path: l.path, start: ui.get().playhead, role: group === "Music" ? "music" : "sfx" })}>
+                <button className="icon ghost" title={t("Add at the playhead")} onClick={() => void live.run("addMedia", { path: l.path, start: ui.get().playhead, role: group === "Music" ? "music" : "sfx" })}>
                   ＋
                 </button>
               </div>
             ))}
         </div>
       ))}
-      <div className="section-title">In this project</div>
+      <div className="section-title">{t("In this project")}</div>
       {imported.map((m) => (
         <div key={m.id} className="list-row">
           <button className="icon ghost" onClick={() => preview(m.path)}>
@@ -213,15 +214,15 @@ function AudioTab() {
           </button>
         </div>
       ))}
-      <div className="section-title">Beats</div>
+      <div className="section-title">{t("Beats")}</div>
       <div className="row">
         <select value={project.beatDensity} onChange={(e) => void live.run("setBeatDensity", { density: e.target.value })}>
           {["off", "lowest", "low", "medium", "high", "extreme"].map((d) => (
             <option key={d}>{d}</option>
           ))}
         </select>
-        <button disabled={!selectedAudio} title={selectedAudio ? "Detect beats in the selected clip" : "Select a music clip first"} onClick={() => void live.run("audioOnsets", { elementId: selectedAudio!.id, addBeatMarkers: true })}>
-          Detect beats
+        <button disabled={!selectedAudio} title={selectedAudio ? t("Detect beats in the selected clip") : t("Select a music clip first")} onClick={() => void live.run("audioOnsets", { elementId: selectedAudio!.id, addBeatMarkers: true })}>
+          {t("Detect beats")}
         </button>
       </div>
       <div className="muted small" style={{ marginTop: 6 }}>
@@ -239,7 +240,7 @@ function TextTab({ captions }: { captions: boolean }) {
   return (
     <>
       <div className="dock-subhead">
-        <strong>{captions ? "Caption styles" : "Styles"}</strong>
+        <strong>{captions ? t("Caption styles") : t("Styles")}</strong>
         {!captions && <button className="ghost" onClick={() => add("classic")}>＋ Add title</button>}
       </div>
       {!captions && <div className="tiles text-style-grid">
@@ -329,13 +330,13 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" |
   return (
     <>
       <div className="chips">
-        {(["filters", "effects", "transitions", "luts", "stickers"] as const).map((t) => (
-          <button key={t} className={tab === t ? "on" : ""} aria-pressed={tab === t} onClick={() => ui.set({ dockTab: t })}>
-            {DOCK_LABEL[t]}
+        {(["filters", "effects", "transitions", "luts", "stickers"] as const).map((id) => (
+          <button key={id} className={tab === id ? "on" : ""} aria-pressed={tab === id} onClick={() => ui.set({ dockTab: id })}>
+            {t(DOCK_LABEL[id])}
           </button>
         ))}
       </div>
-      {tab !== "stickers" && <div className="muted small" style={{ marginBottom: 8 }}>{sel ? `Applies to: ${sel.name ?? sel.type}` : "Select a clip to apply."}</div>}
+      {tab !== "stickers" && <div className="muted small" style={{ marginBottom: 8 }}>{sel ? t("Applies to: {name}", { name: sel.name ?? sel.type }) : t("Select a clip to apply.")}</div>}
       <div className="tiles">
         {(items as { id: string; name: string; category: string; data: { svgPath?: string; requiresSubjectMask?: boolean } }[]).map((i) => {
           if (tab === "stickers" || i.id === "custom") {

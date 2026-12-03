@@ -4,6 +4,7 @@ import { ipcRenderer } from "electron";
 import { EditorIcon } from "./EditorIcon.js";
 import { additiveClick, fileUrl, live, useLive, WEB, WORKSPACE } from "./live.js";
 import { ACTION_GROUPS, keyLabel, SHORTCUT_MAPS, type ShortcutMapId } from "./shortcuts.js";
+import { LANGUAGES, type LanguageId, languageChoice, setLanguage, t } from "./i18n.js";
 
 interface ProjectRow {
   id: string;
@@ -185,25 +186,25 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
   return (
     <div className="home-shell">
       <header className="titlebar home-titlebar">
-        <span className="brand"><Logo />JamCut Studio</span>
+        <span className="brand"><Logo />{t("JamCut Studio")}</span>
         <div className="spacer" />
         <span className="connection-status" role="status">
           <i className={`status-dot ${connected ? "" : "off"}`} />
-          <span>{connected ? "Engine online" : "Reconnecting"}</span>
+          <span>{connected ? t("Engine online") : t("Reconnecting")}</span>
         </span>
-        <button className="home-mcp" aria-haspopup="dialog" onClick={onOpenMcp}><EditorIcon name="plug" />MCP settings</button>
+        <button className="home-mcp" aria-haspopup="dialog" onClick={onOpenMcp}><EditorIcon name="plug" />{t("MCP settings")}</button>
       </header>
       <div className="home">
-        <nav className="home-nav" aria-label="Home">
+        <nav className="home-nav" aria-label={t("Home")}>
           {sections.map((item) => (
             <button key={item.id} className={section === item.id ? "on" : "ghost"} aria-current={section === item.id ? "page" : undefined} onClick={() => setSection(item.id)}>
-              <EditorIcon name={item.icon} />{item.label}
+              <EditorIcon name={item.icon} />{t(item.label)}
               {item.id === "inbox" && !!inbox?.length && <span className="nav-count">{inbox.length}</span>}
             </button>
           ))}
           {workspace && <div className="home-nav-footer">
             {workspace.recentExports.length > 0 && <section aria-labelledby="recent-exports">
-              <h2 id="recent-exports">Recent exports</h2>
+              <h2 id="recent-exports">{t("Recent exports")}</h2>
               <ul>
                 {workspace.recentExports.map((file) => (
                   <li key={file.path}>
@@ -216,15 +217,15 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
                 ))}
               </ul>
             </section>}
-            <section className="home-storage" aria-label="Storage">
+            <section className="home-storage" aria-label={t("Storage")}>
               <div className="storage-bar" aria-hidden="true">
                 {(["projects", "exports", "cache"] as const).map((k) => <i key={k} className={k} style={{ flexGrow: workspace.bytes[k] }} />)}
               </div>
               <dl>
-                <div><dt><i className="projects" />Projects</dt><dd>{bytes(workspace.bytes.projects)}</dd></div>
-                <div><dt><i className="exports" />Exports</dt><dd>{bytes(workspace.bytes.exports)}</dd></div>
-                <div><dt><i className="cache" />Cache</dt><dd>{bytes(workspace.bytes.cache)}</dd></div>
-                {workspace.freeBytes !== null && <div><dt>Free on disk</dt><dd>{bytes(workspace.freeBytes)}</dd></div>}
+                <div><dt><i className="projects" />{t("Projects")}</dt><dd>{bytes(workspace.bytes.projects)}</dd></div>
+                <div><dt><i className="exports" />{t("Exports")}</dt><dd>{bytes(workspace.bytes.exports)}</dd></div>
+                <div><dt><i className="cache" />{t("Cache")}</dt><dd>{bytes(workspace.bytes.cache)}</dd></div>
+                {workspace.freeBytes !== null && <div><dt>{t("Free on disk")}</dt><dd>{bytes(workspace.freeBytes)}</dd></div>}
               </dl>
             </section>
           </div>}
@@ -232,40 +233,40 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
         <main className="home-content" key={section}>
           {section === "projects" && <>
             <header className="home-heading">
-              <div><h1>Projects</h1><p>Find a past edit or start a new one.</p></div>
+              <div><h1>{t("Projects")}</h1><p>{t("Find a past edit or start a new one.")}</p></div>
               <div className="home-actions">
-                <button onClick={() => setCreateMode("files")} disabled={!connected || opening}><EditorIcon name="import" />Start from files</button>
-                <button className="primary" onClick={() => setCreateMode("empty")} disabled={!connected || opening}><EditorIcon name="plus" />New project</button>
+                <button onClick={() => setCreateMode("files")} disabled={!connected || opening}><EditorIcon name="import" />{t("Start from files")}</button>
+                <button className="primary" onClick={() => setCreateMode("empty")} disabled={!connected || opening}><EditorIcon name="plus" />{t("New project")}</button>
               </div>
             </header>
             {recent && <div className="resume-project">
               <ProjectArt project={recent} />
               <div>
-                <span className="muted small">{currentProject ? "Current project" : "Last opened"}</span>
+                <span className="muted small">{currentProject ? t("Current project") : t("Last opened")}</span>
                 <strong title={recent.name}>{recent.name}</strong>
                 <span className="muted small">{recent.aspectRatio} · {duration(recent.durationSeconds)}</span>
               </div>
-              <button disabled={!connected || opening} onClick={() => void open(recent.id)}><EditorIcon name="play" />Resume editing</button>
+              <button disabled={!connected || opening} onClick={() => void open(recent.id)}><EditorIcon name="play" />{t("Resume editing")}</button>
             </div>}
             <div className="project-toolbar">
-              <div className="segmented" role="group" aria-label="Filter projects">
+              <div className="segmented" role="group" aria-label={t("Filter projects")}>
                 {filters.map((item) => (
                   <button key={item.id} className={filter === item.id ? "on" : ""} aria-pressed={filter === item.id} onClick={() => {
                     setFilter(item.id);
                     setSelected([]);
-                  }}>{item.label}</button>
+                  }}>{t(item.label)}</button>
                 ))}
               </div>
               <label className="project-search">
                 <EditorIcon name="search" />
-                <input type="search" aria-label="Search projects" placeholder="Search projects" value={query} onChange={(e) => {
+                <input type="search" aria-label={t("Search projects")} placeholder={t("Search projects")} value={query} onChange={(e) => {
                   setQuery(e.target.value);
                   setSelected([]);
                 }} />
               </label>
-              <select aria-label="Sort projects" value={sort} onChange={(e) => setSort(e.target.value === "name" ? "name" : "updated")}>
-                <option value="updated">Last edited</option>
-                <option value="name">Name</option>
+              <select aria-label={t("Sort projects")} value={sort} onChange={(e) => setSort(e.target.value === "name" ? "name" : "updated")}>
+                <option value="updated">{t("Last edited")}</option>
+                <option value="name">{t("Name")}</option>
               </select>
             </div>
             {!!selectedProjects.length && <div className="selection-bar">
@@ -274,25 +275,25 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
                 await Promise.all(selectedProjects.filter((project) => project.pinned !== pinSelection)
                   .map((project) => live.run("togglePin", { projectId: project.id })));
                 refresh();
-              }}>{pinSelection ? "Pin selection" : "Unpin selection"}</button>
+              }}>{pinSelection ? t("Pin selection") : t("Unpin selection")}</button>
               <button className="danger" disabled={!connected} onClick={async () => {
                 const label = selectedProjects.length === 1 ? "1 project" : `${selectedProjects.length} projects`;
                 if (!confirm(`Move ${label} to the workspace trash?`)) return;
                 await Promise.all(selectedProjects.map((project) => live.run("deleteProject", { projectId: project.id })));
                 setSelected([]);
                 refresh();
-              }}>Move to trash</button>
-              <button className="ghost" onClick={() => setSelected([])}>Clear selection</button>
+              }}>{t("Move to trash")}</button>
+              <button className="ghost" onClick={() => setSelected([])}>{t("Clear selection")}</button>
             </div>}
             {projectsError && <div className="home-message" role="status">
               <span>{projectsError}</span>
-              <button disabled={!connected} onClick={refresh}>Retry</button>
+              <button disabled={!connected} onClick={refresh}>{t("Retry")}</button>
             </div>}
             {!projects && !projectsError && <div className="home-message" role="status">{connected ? "Loading projects…" : "Waiting for the engine…"}</div>}
             {projects && !matching.length && <div className="home-empty">
               <EditorIcon name="projects" />
-              <h2>{filter !== "all" || query.trim() ? "No matching projects" : "No projects yet"}</h2>
-              <p>{filter !== "all" || query.trim() ? "Try another search or filter." : "Create a project or start with media from your device."}</p>
+              <h2>{filter !== "all" || query.trim() ? t("No matching projects") : t("No projects yet")}</h2>
+              <p>{filter !== "all" || query.trim() ? t("Try another search or filter.") : t("Create a project or start with media from your device.")}</p>
             </div>}
             {!!matching.length && <div className="project-grid">
               {matching.map((project) => <ProjectCard key={project.id} project={project} busy={!connected || opening}
@@ -301,13 +302,13 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
             </div>}
           </>}
           {section === "inbox" && <>
-            <header className="home-heading"><div><h1>Inbox</h1><p>Media shared with your workspace.</p></div></header>
-            <section className="home-settings-card" aria-label="Shared media">
+            <header className="home-heading"><div><h1>{t("Inbox")}</h1><p>{t("Media shared with your workspace.")}</p></div></header>
+            <section className="home-settings-card" aria-label={t("Shared media")}>
               {inboxError && <div className="home-message" role="status">
-                <span>Couldn’t load the inbox.</span><button disabled={!connected} onClick={refresh}>Retry</button>
+                <span>{t("Couldn’t load the inbox.")}</span><button disabled={!connected} onClick={refresh}>{t("Retry")}</button>
               </div>}
               {!inbox && !inboxError && <p className="muted" role="status">{connected ? "Loading inbox…" : "Waiting for the engine…"}</p>}
-              {inbox?.length === 0 && <p className="muted">{WEB ? "Files shared to JamCut Studio from other apps appear here." : <>Drop media into <code>{path.join(WORKSPACE, "inbox")}</code>.</>}</p>}
+              {inbox?.length === 0 && <p className="muted">{WEB ? "Files shared to JamCut Studio from other apps appear here." : <>{t("Drop media into")} <code>{path.join(WORKSPACE, "inbox")}</code>.</>}</p>}
               {inbox?.map((file) => (
                 <div className="list-row" key={file.path}>
                   <EditorIcon name={file.kind === "audio" ? "audio" : "media"} />
@@ -319,31 +320,38 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
                     } finally {
                       setOpening(false);
                     }
-                  }}>Edit</button>
+                  }}>{t("Edit")}</button>
                 </div>
               ))}
             </section>
             {showAutopilot && <section className="home-settings-card">
-              <h2>Autopilot</h2>
-              <p className="muted">Videos in the auto-edit folder get a first pass based on STYLE.md.</p>
-              {waiting.map((file) => <div className="list-row" key={file}><span className="grow">{file}</span>Waiting</div>)}
+              <h2>{t("Autopilot")}</h2>
+              <p className="muted">{t("Videos in the auto-edit folder get a first pass based on STYLE.md.")}</p>
+              {waiting.map((file) => <div className="list-row" key={file}><span className="grow">{file}</span>{t("Waiting")}</div>)}
               {jobs.map((job) => <div className="list-row" key={job.id} title={job.error ?? job.output}>
                 <span className="grow">{job.projectName ?? path.basename(job.files[0] ?? "")}</span>
                 <span className="muted">{job.status === "running" ? job.step : job.status}</span>
               </div>)}
-              {!jobs.length && !waiting.length && <p className="muted">No jobs yet.</p>}
+              {!jobs.length && !waiting.length && <p className="muted">{t("No jobs yet.")}</p>}
             </section>}
           </>}
           {section === "settings" && <>
-            <header className="home-heading"><div><h1>Settings</h1><p>Manage connections and keyboard shortcuts.</p></div></header>
+            <header className="home-heading"><div><h1>{t("Settings")}</h1><p>{t("Manage connections, language and keyboard shortcuts.")}</p></div></header>
             <section className="home-settings-card settings-mcp">
-              <div><h2>MCP connection</h2><p className="muted">Connect Antigravity or another Streamable HTTP MCP client to your editor.</p></div>
-              <button aria-haspopup="dialog" onClick={onOpenMcp}><EditorIcon name="plug" />MCP settings</button>
+              <div><h2>{t("MCP connection")}</h2><p className="muted">{t("Connect Antigravity or another Streamable HTTP MCP client to your editor.")}</p></div>
+              <button aria-haspopup="dialog" onClick={onOpenMcp}><EditorIcon name="plug" />{t("MCP settings")}</button>
+            </section>
+            <section className="home-settings-card settings-mcp">
+              <div><h2>{t("Language")}</h2><p className="muted">{t("The language of menus and labels. Your projects, captions and transcripts keep their own language.")}</p></div>
+              <select aria-label={t("Language")} value={languageChoice()} onChange={(e) => setLanguage(e.target.value as LanguageId | "auto")}>
+                <option value="auto">{t("Same as the system")}</option>
+                {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
             </section>
             <section className="home-settings-card">
               <div className="settings-mcp">
-                <h2>Keyboard shortcuts</h2>
-                <select aria-label="Shortcut layout" value={shortcutMap} disabled={!connected} onChange={(e) => {
+                <h2>{t("Keyboard shortcuts")}</h2>
+                <select aria-label={t("Shortcut layout")} value={shortcutMap} disabled={!connected} onChange={(e) => {
                   const value = e.target.value as ShortcutMapId;
                   setShortcutMap(value);
                   void live.run("updateSettings", { shortcutMap: value }).then(refresh);
@@ -353,7 +361,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
               </div>
               <div className="shortcuts">
                 {ACTION_GROUPS.flatMap((group) => group.actions).map(([action, label]) => (
-                  <div className="shortcut" key={action}><span>{label}</span><kbd>{keyLabel(SHORTCUT_MAPS[shortcutMap].keys[action])}</kbd></div>
+                  <div className="shortcut" key={action}><span>{t(label)}</span><kbd>{keyLabel(SHORTCUT_MAPS[shortcutMap].keys[action])}</kbd></div>
                 ))}
               </div>
             </section>
@@ -419,8 +427,8 @@ function ProjectCard({ project, busy, selected, onOpen, onSelect, onChange }: {
         {selected && <EditorIcon name="check" />}
       </button>
       <div className="project-actions">
-        {project.pinned && <span title="Pinned"><EditorIcon name="pin" /></span>}
-        {project.favorite && <span title="Favorite"><EditorIcon name="star" /></span>}
+        {project.pinned && <span title={t("Pinned")}><EditorIcon name="pin" /></span>}
+        {project.favorite && <span title={t("Favorite")}><EditorIcon name="star" /></span>}
         <details ref={actions} className="editor-more" onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
         }} onKeyDown={(e) => {
@@ -428,24 +436,24 @@ function ProjectCard({ project, busy, selected, onOpen, onSelect, onChange }: {
           e.currentTarget.open = false;
           trigger.current?.focus();
         }}>
-          <summary ref={trigger} aria-label={`Actions for ${project.name}`} title="Project actions"><EditorIcon name="more" /></summary>
+          <summary ref={trigger} aria-label={`Actions for ${project.name}`} title={t("Project actions")}><EditorIcon name="more" /></summary>
           <div className="editor-menu">
             <button disabled={busy} onClick={() => {
               if (actions.current) actions.current.open = false;
               setName(project.name);
               setEditing(true);
-            }}>Rename</button>
-            <button disabled={busy} onClick={() => run("togglePin")}>{project.pinned ? "Unpin" : "Pin to projects"}</button>
-            <button disabled={busy} onClick={() => run("toggleFavorite")}>{project.favorite ? "Remove favorite" : "Add to favorites"}</button>
+            }}>{t("Rename")}</button>
+            <button disabled={busy} onClick={() => run("togglePin")}>{project.pinned ? t("Unpin") : t("Pin to projects")}</button>
+            <button disabled={busy} onClick={() => run("toggleFavorite")}>{project.favorite ? t("Remove favorite") : t("Add to favorites")}</button>
           </div>
         </details>
       </div>
       {editing && <form className="project-rename" onSubmit={rename} onKeyDown={(e) => {
         if (e.key === "Escape") setEditing(false);
       }}>
-        <input autoFocus required aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="primary">Save</button>
-        <button type="button" className="icon ghost" aria-label="Cancel rename" onClick={() => setEditing(false)}><EditorIcon name="close" /></button>
+        <input autoFocus required aria-label={t("Project name")} value={name} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="primary">{t("Save")}</button>
+        <button type="button" className="icon ghost" aria-label={t("Cancel rename")} onClick={() => setEditing(false)}><EditorIcon name="close" /></button>
       </form>}
     </article>
   );
@@ -490,9 +498,9 @@ function CreateProjectDialog({ mode, aspect, setAspect, onClose }: {
     <dialog className="dialog setup-dialog" ref={dialog} aria-labelledby="create-title" onClose={onClose} onCancel={(e) => {
       if (busy) e.preventDefault();
     }}>
-      <h3 id="create-title">{fromFiles ? "Start from files" : "New project"}</h3>
+      <h3 id="create-title">{fromFiles ? t("Start from files") : t("New project")}</h3>
       <form onSubmit={create}>
-        <label className="setup-field">Project name<input name="name" placeholder="Optional" maxLength={160} autoFocus disabled={busy} /></label>
+        <label className="setup-field">{t("Project name")}<input name="name" placeholder={t("Optional")} maxLength={160} autoFocus disabled={busy} /></label>
         <label className="setup-field">Canvas format
           <select value={aspect} onChange={(e) => setAspect(e.target.value as Aspect)} disabled={busy}>
             {aspects.map((item) => <option key={item.id} value={item.id}>{item.label} · {item.id}</option>)}
@@ -500,7 +508,7 @@ function CreateProjectDialog({ mode, aspect, setAspect, onClose }: {
         </label>
         {error && <p className="setup-error" role="alert">{error}</p>}
         <div className="dialog-actions">
-          <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
+          <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>{t("Cancel")}</button>
           <button type="submit" className="primary" disabled={busy}>{busy ? "Opening…" : fromFiles ? "Choose files" : "Create project"}</button>
         </div>
       </form>

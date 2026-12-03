@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { editingCache, useEditingCache } from "./editingCache.js";
 import { live } from "./live.js";
 import { invalidateMediaThumbnails } from "./TimelineFilmstrip.js";
+import { t } from "./i18n.js";
 
 interface ProxyJob {
   jobId: string;
@@ -83,25 +84,25 @@ export function EditingCacheDialog({ open, onClose }: { open: boolean; onClose: 
 
   return (
     <dialog ref={dialog} className="dialog editing-cache-dialog" aria-labelledby="editing-cache-title" onClose={onClose}>
-      <h3 id="editing-cache-title">Editing cache</h3>
-      <p className="muted">Proxies are smaller copies of your clips for editing. Exports use the original media.</p>
+      <h3 id="editing-cache-title">{t("Editing cache")}</h3>
+      <p className="muted">{t("Proxies are smaller copies of your clips for editing. Exports use the original media.")}</p>
       <label className="cache-toggle">
         <input type="checkbox" checked={cache.enabled} onChange={(e) => editingCache.setEnabled(e.target.checked)} />
-        Use proxies in preview when available
+        {t("Use proxies in preview when available")}
       </label>
       <dl className="cache-sizes">
-        <div><dt>Editing proxies <span className="muted">({proxyCount} of {cache.eligibleVideos} videos)</span></dt><dd>{storageSize(cache.proxyBytes)}</dd></div>
-        <div><dt>Generated previews and thumbnails</dt><dd>{storageSize(previewBytes)}</dd></div>
+        <div><dt>{t("Editing proxies")} <span className="muted">({proxyCount} of {cache.eligibleVideos} videos)</span></dt><dd>{storageSize(cache.proxyBytes)}</dd></div>
+        <div><dt>{t("Generated previews and thumbnails")}</dt><dd>{storageSize(previewBytes)}</dd></div>
       </dl>
       {job && <div className="cache-progress">
-        {activeId && <progress aria-label="Proxy generation progress" value={job.progress} max={1} />}
+        {activeId && <progress aria-label={t("Proxy generation progress")} value={job.progress} max={1} />}
         <span role="status">{job.error?.message ?? (job.status === "done" ? "Proxies ready" : job.status === "cancelled" ? "Proxy generation cancelled" : job.message ?? "Preparing proxies…")}</span>
       </div>}
       <div className="row cache-actions">
         <button className={activeId ? "" : "primary"} disabled={pending || (!activeId && cache.eligibleVideos <= proxyCount)} onClick={() => void proxyAction()}>{activeId ? "Cancel generation" : "Generate proxies"}</button>
-        <button disabled={pending || !!activeId || !cache.proxyBytes} onClick={() => void clear("proxies")}>Clear proxies</button>
-        <button disabled={pending || !previewBytes} onClick={() => void clear("previews")}>Clear previews</button>
-        <button className="ghost" onClick={() => dialog.current?.close()}>Close</button>
+        <button disabled={pending || !!activeId || !cache.proxyBytes} onClick={() => void clear("proxies")}>{t("Clear proxies")}</button>
+        <button disabled={pending || !previewBytes} onClick={() => void clear("previews")}>{t("Clear previews")}</button>
+        <button className="ghost" onClick={() => dialog.current?.close()}>{t("Close")}</button>
       </div>
     </dialog>
   );

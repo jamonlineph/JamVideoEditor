@@ -17,6 +17,7 @@ import { ipcRenderer } from "electron";
 import { live } from "./live.js";
 import { importFontFiles, refreshUserFonts, userFonts, useUserFonts } from "./userFonts.js";
 import { ui, type UiState } from "./uiStore.js";
+import { t } from "./i18n.js";
 
 const FONT_CATEGORIES: Record<string, string> = { display: "Display", sans: "Sans serif", serif: "Serif", mono: "Monospace", handwritten: "Handwritten", slab: "Slab serif" };
 const WEIGHTS: Record<number, string> = { 100: "Thin", 200: "Extra Light", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semi Bold", 700: "Bold", 800: "Extra Bold", 900: "Black" };
@@ -94,18 +95,18 @@ function FontPicker({ sample, style, onPick, onPickUser }: { sample: string; sty
         setOpen(true);
         void refreshUserFonts().catch(() => {});
       }}>
-        <span>Font</span>
+        <span>{t("Font")}</span>
         <ShortSample sample={`${style.fontFamily}${currentFallback ? " · Fallback" : ""}`} style={{ fontFamily: fontStack(style.fontFamily) }} />
         <span aria-hidden="true">▾</span>
       </button>
       {open && (
         <div id={listId} className="text-style-font-picker">
-          <input type="search" aria-label="Search fonts" placeholder="Search fonts" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
+          <input type="search" aria-label={t("Search fonts")} placeholder={t("Search fonts")} value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
           <div className="text-style-font-list">
-            {matches.length === 0 && myFamilies.length === 0 && <p className="muted small" role="status">No matching fonts</p>}
-            {(myFamilies.length > 0 || !query) && <div role="group" aria-label="Your fonts">
-              <div className="section-title">Your fonts</div>
-              {myFamilies.length === 0 && <p className="muted small text-style-font-hint">Add .ttf, .otf, .woff or .woff2 files. They are kept in the workspace, so exports use them too.</p>}
+            {matches.length === 0 && myFamilies.length === 0 && <p className="muted small" role="status">{t("No matching fonts")}</p>}
+            {(myFamilies.length > 0 || !query) && <div role="group" aria-label={t("Your fonts")}>
+              <div className="section-title">{t("Your fonts")}</div>
+              {myFamilies.length === 0 && <p className="muted small text-style-font-hint">{t("Add .ttf, .otf, .woff or .woff2 files. They are kept in the workspace, so exports use them too.")}</p>}
               {myFamilies.map((family) => (
                 <button type="button" key={`mine-${family}`} aria-label={family} aria-pressed={family === style.fontFamily} onClick={() => { onPickUser(family); close(); }}>
                   <span>{family}</span>
@@ -117,12 +118,12 @@ function FontPicker({ sample, style, onPick, onPickUser }: { sample: string; sty
               const fonts = matches.filter((font) => font.data.builtIn === bundled);
               if (!fonts.length) return null;
               return (
-                <div key={String(bundled)} role="group" aria-label={bundled ? "Included fonts" : "System fonts"}>
+                <div key={String(bundled)} role="group" aria-label={bundled ? t("Included fonts") : t("System fonts")}>
                   <div className="section-title">{bundled ? "Included fonts" : "System fonts · may vary by device"}</div>
                   {fonts.map((font) => {
                     const fallback = !bundled && !systemFontAvailable(font.data.family);
                     return <button type="button" key={font.id} aria-label={`${font.name}${fallback ? ", using fallback" : ""}`} aria-pressed={font.data.family === style.fontFamily} onClick={() => { onPick(font); close(); }}>
-                      <span title={fallback ? "This device uses a fallback for this font" : undefined}>{font.name}{fallback && <small>Fallback</small>}</span>
+                      <span title={fallback ? "This device uses a fallback for this font" : undefined}>{font.name}{fallback && <small>{t("Fallback")}</small>}</span>
                       <ShortSample sample={sample} style={{ fontFamily: fontStack(font.data.family) }} />
                     </button>;
                   })}
@@ -241,9 +242,9 @@ function Presets({ caption, active, sample, onPick }: { caption: boolean; active
   const featured = caption ? FEATURED_CAPTIONS : FEATURED_TITLES;
   const visible = browseAll ? presets.filter((preset) => !category || preset.category === category) : presets.filter((preset) => featured.has(preset.id));
   return (
-    <StyleSection label="Presets" status={presets.find((preset) => preset.id === active)?.name ?? "Custom"}>
-      {browseAll && <select aria-label="Preset category" value={category} onChange={(event) => setCategory(event.currentTarget.value)}>
-        <option value="">All styles</option>
+    <StyleSection label={t("Presets")} status={presets.find((preset) => preset.id === active)?.name ?? "Custom"}>
+      {browseAll && <select aria-label={t("Preset category")} value={category} onChange={(event) => setCategory(event.currentTarget.value)}>
+        <option value="">{t("All styles")}</option>
         {categories.map((key) => <option key={key} value={key}>{key[0].toUpperCase() + key.slice(1)}</option>)}
       </select>}
       <div className="text-style-presets">
@@ -327,15 +328,15 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
     <div className="text-style-panel">
       {caption && captionIds.length > selectedIds.length && (
         <fieldset className="text-style-scope">
-          <legend>Apply to</legend>
-          <label><input type="radio" name="caption-style-scope" checked={!allCaptions} onChange={() => { clearDraft(); setAllCaptions(false); }} />{selectedIds.length === 1 ? "This caption" : "Selected captions"}</label>
-          <label><input type="radio" name="caption-style-scope" checked={allCaptions} onChange={() => { clearDraft(); setAllCaptions(true); }} />All captions</label>
+          <legend>{t("Apply to")}</legend>
+          <label><input type="radio" name="caption-style-scope" checked={!allCaptions} onChange={() => { clearDraft(); setAllCaptions(false); }} />{selectedIds.length === 1 ? t("This caption") : t("Selected captions")}</label>
+          <label><input type="radio" name="caption-style-scope" checked={allCaptions} onChange={() => { clearDraft(); setAllCaptions(true); }} />{t("All captions")}</label>
         </fieldset>
       )}
       <Presets caption={!!caption} active={activePreset} sample={sample} onPick={pickPreset} />
       <FontPicker sample={sample} style={style} onPick={pickFont} onPickUser={pickUserFont} />
       <div className="text-style-control text-style-select">
-        <label htmlFor="text-style-weight">Weight</label>
+        <label htmlFor="text-style-weight">{t("Weight")}</label>
         <select id="text-style-weight" value={style.fontWeight} onChange={(event) => setStyle({ fontWeight: Number(event.currentTarget.value) })}>
           {weights.map((weight) => <option key={weight} value={weight}>{WEIGHTS[weight] ?? weight}</option>)}
         </select>
@@ -343,28 +344,28 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
       <PrecisionControl {...numberProps("fontSizeNorm", "Size (%)")} min={0.1} max={100} step={0.1} scale={100} />
       <ColorControl {...colorProps("color", "Fill")} />
       <div className="text-style-control text-style-select">
-        <label htmlFor="text-style-align">Alignment</label>
+        <label htmlFor="text-style-align">{t("Alignment")}</label>
         <select id="text-style-align" value={style.align} onChange={(event) => setStyle({ align: event.currentTarget.value as TextStyle["align"] })}>
-          <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
+          <option value="left">{t("Left")}</option><option value="center">{t("Center")}</option><option value="right">{t("Right")}</option>
         </select>
       </div>
-      <div className="text-style-toggles" role="group" aria-label="Text formatting">
-        <button type="button" aria-pressed={style.italic} disabled={font?.data.italic === false} onClick={() => setStyle({ italic: !style.italic })}>Italic</button>
-        <button type="button" aria-pressed={style.underline} onClick={() => setStyle({ underline: !style.underline })}>Underline</button>
-        <button type="button" aria-pressed={style.uppercase} onClick={() => setStyle({ uppercase: !style.uppercase })}>Uppercase</button>
+      <div className="text-style-toggles" role="group" aria-label={t("Text formatting")}>
+        <button type="button" aria-pressed={style.italic} disabled={font?.data.italic === false} onClick={() => setStyle({ italic: !style.italic })}>{t("Italic")}</button>
+        <button type="button" aria-pressed={style.underline} onClick={() => setStyle({ underline: !style.underline })}>{t("Underline")}</button>
+        <button type="button" aria-pressed={style.uppercase} onClick={() => setStyle({ uppercase: !style.uppercase })}>{t("Uppercase")}</button>
       </div>
-      {caption && <ColorControl label="Highlight" value={caption.highlightColor} preview={(color) => preview({}, color)} cancel={clearDraft} commit={(color) => void commit("setCaptionHighlightColor", { elementIds: ids, color })} />}
-      <StyleSection label="Spacing and wrapping">
+      {caption && <ColorControl label={t("Highlight")} value={caption.highlightColor} preview={(color) => preview({}, color)} cancel={clearDraft} commit={(color) => void commit("setCaptionHighlightColor", { elementIds: ids, color })} />}
+      <StyleSection label={t("Spacing and wrapping")}>
         <PrecisionControl {...numberProps("letterSpacing", "Letter spacing (em)")} min={-1} max={2} step={0.01} />
         <PrecisionControl {...numberProps("lineHeight", "Line height (×)")} min={0.1} max={4} step={0.05} />
         <PrecisionControl {...numberProps("maxWidthNorm", "Max width (%)")} min={1} max={100} step={1} scale={100} />
       </StyleSection>
-      <StyleSection label="Outline" status={outline ? "On" : "Off"}>
-        <label className="text-style-effect-toggle"><input type="checkbox" checked={outline} onChange={() => setStyle(outline ? { strokeColor: "#00000000" } : { strokeColor: isVisibleHexColor(style.strokeColor) ? style.strokeColor : "#000000", strokeWidth: style.strokeWidth || 0.08 })} />Show outline</label>
+      <StyleSection label={t("Outline")} status={outline ? t("On") : t("Off")}>
+        <label className="text-style-effect-toggle"><input type="checkbox" checked={outline} onChange={() => setStyle(outline ? { strokeColor: "#00000000" } : { strokeColor: isVisibleHexColor(style.strokeColor) ? style.strokeColor : "#000000", strokeWidth: style.strokeWidth || 0.08 })} />{t("Show outline")}</label>
         {outline && <><ColorControl {...colorProps("strokeColor", "Color")} /><PrecisionControl {...numberProps("strokeWidth", "Width (%)")} min={1} max={100} step={1} scale={100} /></>}
       </StyleSection>
-      <StyleSection label="Shadow" status={shadow ? "On" : "Off"}>
-        <label className="text-style-effect-toggle"><input type="checkbox" checked={shadow} onChange={() => setStyle(shadow ? { shadowColor: "#00000000" } : { shadowColor: "#000000B3", ...(!style.shadowBlur && !style.shadowOffsetX && !style.shadowOffsetY ? { shadowBlur: 0.15, shadowOffsetY: 0.08 } : {}) })} />Show shadow</label>
+      <StyleSection label={t("Shadow")} status={shadow ? t("On") : t("Off")}>
+        <label className="text-style-effect-toggle"><input type="checkbox" checked={shadow} onChange={() => setStyle(shadow ? { shadowColor: "#00000000" } : { shadowColor: "#000000B3", ...(!style.shadowBlur && !style.shadowOffsetX && !style.shadowOffsetY ? { shadowBlur: 0.15, shadowOffsetY: 0.08 } : {}) })} />{t("Show shadow")}</label>
         {shadow && <>
           <ColorControl {...colorProps("shadowColor", "Color")} />
           <PrecisionControl {...numberProps("shadowBlur", "Blur (%)")} min={0} max={100} step={1} scale={100} />
@@ -372,15 +373,15 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
           <PrecisionControl {...numberProps("shadowOffsetY", "Vertical (%)")} min={-100} max={100} step={1} scale={100} />
         </>}
       </StyleSection>
-      <StyleSection label="Background" status={background ? "On" : "Off"}>
-        <label className="text-style-effect-toggle"><input type="checkbox" checked={background} onChange={() => setStyle({ backgroundColor: background ? "#00000000" : "#000000B3" })} />Show background</label>
+      <StyleSection label={t("Background")} status={background ? t("On") : t("Off")}>
+        <label className="text-style-effect-toggle"><input type="checkbox" checked={background} onChange={() => setStyle({ backgroundColor: background ? "#00000000" : "#000000B3" })} />{t("Show background")}</label>
         {background && <>
           <ColorControl {...colorProps("backgroundColor", "Color")} />
           <PrecisionControl {...numberProps("backgroundPadding", "Padding (%)")} min={0} max={200} step={1} scale={100} />
           <PrecisionControl {...numberProps("backgroundCornerRadius", "Roundness (%)")} min={0} max={100} step={1} scale={100} />
         </>}
       </StyleSection>
-      <button type="button" className="ghost text-style-reset" disabled={!modified && ids.length === 1} onClick={() => void commit("setTextStyle", { elementIds: ids, reset: true })}>Reset style</button>
+      <button type="button" className="ghost text-style-reset" disabled={!modified && ids.length === 1} onClick={() => void commit("setTextStyle", { elementIds: ids, reset: true })}>{t("Reset style")}</button>
     </div>
   );
 }

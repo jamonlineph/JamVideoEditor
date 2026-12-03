@@ -24,6 +24,9 @@ const workspace =
   process.env.JAMCUT_WORKSPACE ??
   (process.platform === "darwin" || fs.existsSync(legacyWorkspace) ? legacyWorkspace : path.join(os.homedir(), "Videos", "JamCut"));
 const engineFile = path.join(workspace, ".engine.json");
+// UI tests get a browser profile of their own in the test workspace, so settings kept in
+// localStorage (such as the UI language) never carry over between runs or into the real app.
+if (TEST) app.setPath("userData", path.join(workspace, ".electron-profile"));
 const debug = (...a: unknown[]) => process.env.JAMCUT_DEBUG && console.error("[desktop]", ...a);
 
 interface EngineInfo {
