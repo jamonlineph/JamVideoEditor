@@ -345,7 +345,41 @@ async function decodeWindow(o: typeof import("onnxruntime-web"), m: Models, pcm:
 }
 
 /** Words of a segment, with times shared out in proportion to their length. */
-function segmentWords(vocab: Vocab, seg: Segment, offset: number): RawWord[] {
+/**
+ * Where there is sound in `pcm` between `from` and `to` (seconds): runs of 20 ms frames louder
+ * than a tenth of the loudest frame, with gaps shorter than `minGap` bridged (the breaks between
+ * words), so only real pauses split runs.
+ */
+export function voicedRuns(pcm: Float32Array, from: number, to: number, minGap = 0.25): [number, number][] {
+  const hop = Math.round(0.02 * SR);
+  const a = Math.max(0, Math.floor(from * SR));
+  const b = Math.min(pcm.length, Math.ceil(to * SR));
+  const levels: number[] = [];
+  for (let i = a; i < b; i += hop) {
+    let e = 0;
+    const end = Math.min(b, i + hop);
+    for (let j = i; j < end; j++) e += pcm[j] * pcm[j];
+    levels.push(Math.sqrt(e / Math.max(1, end - i)));
+  }
+  const peak = Math.max(0, ...levels);
+  const threshold = Math.max(0.002, peak * 0.1);
+  const runs: [number, number][] = [];
+  levels.forEach((level, k) => {
+    if (level < threshold) return;
+    const t0 = (a + k * hop) / SR;
+    const t1 = Math.min(to, t0 + hop / SR);
+    const last = runs[runs.length - 1];
+    if (last && t0 - last[1] < minGap) last[1] = t1;
+    else runs.push([t0, t1]);
+  });
+  return runs;
+}
+
+/**
+ * Lay out a segment's words in time. Whisper gives times per segment only, so each word gets a
+ * share of the segment's voiced time by its length; pauses in the audio fall between words.
+ */
+function segmentWords(vocab: Vocab, seg: Segment, offset: number, pcm?: Float32Array): RawWord[] {
   const groups: { ids: number[]; probs: number[] }[] = [];
   seg.tokens.forEach((id, i) => {
     const piece = vocab.pieces[id] ?? "";
@@ -357,12 +391,26 @@ function segmentWords(vocab: Vocab, seg: Segment, offset: number): RawWord[] {
   const words = groups.map((g) => ({ text: detokenize(vocab, g.ids).trim(), p: g.probs.reduce((a, b) => a + b, 0) / g.probs.length })).filter((w) => w.text);
   const weight = (w: { text: string }) => w.text.replace(/[^\p{L}\p{N}]/gu, "").length + 1;
   const total = words.reduce((s, w) => s + weight(w), 0);
-  const span = seg.end - seg.start;
-  let t = seg.start;
+  let runs = pcm ? voicedRuns(pcm, seg.start, seg.end) : [];
+  if (!runs.length) runs = [[seg.start, seg.end]];
+  const voiced = runs.reduce((s, [r0, r1]) => s + (r1 - r0), 0);
+  // Position `x` along the voiced time, as a time. At a run's edge, an end stays in the run before
+  // the pause and a start moves to the run after it.
+  const at = (x: number, side: "start" | "end") => {
+    let left = x;
+    for (let k = 0; k < runs.length; k++) {
+      const len = runs[k][1] - runs[k][0];
+      const last = k === runs.length - 1;
+      if (left < len - 1e-9 || last || (side === "end" && left <= len + 1e-9)) return runs[k][0] + Math.min(left, len);
+      left -= len;
+    }
+    return runs[runs.length - 1][1];
+  };
+  let x = 0;
   return words.map((w) => {
-    const d = (span * weight(w)) / total;
-    const word = { text: w.text, start: offset + t, end: offset + t + d, confidence: w.p };
-    t += d;
+    const d = (voiced * weight(w)) / total;
+    const word = { text: w.text, start: offset + at(x, "start"), end: offset + at(x + d, "end"), confidence: w.p };
+    x += d;
     return word;
   });
 }
@@ -392,7 +440,7 @@ export async function transcribeOnnx(modelsDir: string, pcm: Float32Array, fromS
     }
     const r = await decodeWindow(o, m, window, lang);
     lang = r.language;
-    for (const seg of r.segments) words.push(...segmentWords(m.vocab, seg, seek));
+    for (const seg of r.segments) words.push(...segmentWords(m.vocab, seg, seek, window));
     seek += r.consumed;
     onProgress?.(seek);
   }
