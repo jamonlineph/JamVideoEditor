@@ -1,0 +1,264 @@
+# Plan: move JamCut Studio to Rust, on every platform
+
+**Goal:** one Rust engine that runs natively on Windows, macOS, Linux, Android, iOS/iPadOS and ChromeOS, with a browser edition last. Users keep their projects. AI agents keep the same tools.
+
+**Status:** proposal, written Dec 3, 2026. Nothing here is built yet. Start after the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)).
+
+---
+
+## In short
+
+- **What moves to Rust:** the engine, the timeline model, the video compositor, media handling, the AI models and the tool server. This is everything under `packages/`, about 23,000 lines of TypeScript plus 5,700 lines of tests.
+- **What stays:** the React screens (`apps/desktop/src/ui`, about 8,000 lines). They run inside **Tauri 2**, which replaces Electron and also builds for Android and iOS. A little Kotlin and Swift stays for things only the phone can do, such as receiving shared files and saving to Photos.
+- **What goes away:** Electron (two copies today: the window and the hidden render host), the bundled Node.js, the Termux runtime on Android, and every `ffmpeg` or `espeak` subprocess.
+- **What users get:** an iPhone and iPad app (new), much smaller downloads, faster start-up, less memory use and hardware video encoding on every platform. A browser edition comes at the end.
+- **Time:** about **9 months for one full-time developer**, or **5–6 months for two**, because the media and compositor phases can run side by side. These are estimates; the spikes in R0 will firm them up.
+- **How it stays safe:** the current TypeScript app keeps shipping until the Rust engine matches it. A **parity harness** replays the same edits against both engines and compares the results, phase by phase.
+
+---
+
+## Platforms after the move
+
+| Platform | Today | After | Package |
+|---|---|---|---|
+| Windows 10/11 x64 | Electron | Tauri (WebView2) | MSI and NSIS installer |
+| Windows 11 ARM64 | Not built | **New** | MSI |
+| macOS 12+ (Apple silicon and Intel) | Electron | Tauri (WKWebView), universal binary | DMG, signed and notarized |
+| Linux x64 and ARM64 | Electron | Tauri (WebKitGTK) | AppImage, .deb, .rpm, Flatpak later |
+| Android 10+ (arm64, x86_64) | Java shell + Node.js + Termux runtime, 166 MB | Tauri Android, Rust library per processor | APK per processor and AAB for Play |
+| ChromeOS | The Android app | The Android app, or the Linux build | Same as above |
+| iOS / iPadOS 16+ | Not possible (no Node.js or subprocesses allowed) | **New**: Tauri iOS | TestFlight, then App Store |
+| Browser (Chrome, Edge, Safari) | `jamcut serve --web` needs a local engine | **New, optional (R8)**: runs fully in the browser (WebAssembly, WebGPU, WebCodecs) | A web page |
+
+Size estimates (to confirm in R0): Android about **40–60 MB per processor**, compared with 166 MB today and about 95 MB after Phase 5.5. Desktop installers lose the bundled Chromium, which saves roughly 80–100 MB each.
+
+---
+
+## Key decisions
+
+Each decision has a recommendation and a fallback. R0 tests the risky ones before any large work starts.
+
+| # | Decision | Recommendation | Why | Fallback |
+|---|---|---|---|---|
+| D1 | App shell and UI | **Tauri 2 + the existing React UI** | One shell for desktop, Android and iOS. Keeps 8,000 tested lines of UI and the i18n work | Dioxus (an all-Rust, React-like UI) later, if the webview ever limits us |
+| D2 | Compositor (preview and export) | **Rust + `wgpu`**, shaders in WGSL | One renderer on Vulkan, Metal, DirectX 12, OpenGL ES and WebGPU. Preview and export stay the same code, as today | — |
+| D3 | Where the preview is drawn | **A native `wgpu` surface behind a transparent webview** on desktop and phones. The browser edition draws in the page | No copying of decoded frames into the webview. Also avoids WebKitGTK's weak WebGL and video support on Linux | The compositor compiled to WebAssembly, running in the webview with frames from the engine (what browser mode does today) |
+| D4 | Video decode and encode | **FFmpeg linked as libraries** (`ffmpeg-next` or `rsmpeg`) with hardware acceleration: VideoToolbox, MediaCodec, NVENC/QSV/AMF and VAAPI | iOS forbids subprocesses. Hardware encoding makes exports fast on phones | — |
+| D5 | FFmpeg licence | **LGPL build** with hardware encoders for the app stores. A **full GPL build** (x264/x265) for direct downloads | The App Store and LGPL require dynamic linking (iOS frameworks) and no GPL code | Hardware encoders only, everywhere |
+| D6 | AI models | **`ort`** (ONNX Runtime) with CoreML, NNAPI/XNNPACK and DirectML acceleration; the same model files as today | Same results as the current ONNX path, but native, so much faster than WebAssembly | whisper.cpp (`whisper-rs`) for transcripts on phones |
+| D7 | Apple Vision | Called in-process through `objc2` framework bindings (or the existing Swift code built as a library) | iOS cannot run the current helper process | ONNX models (already used off macOS) |
+| D8 | Claude features | **HTTPS calls to the Messages API** (`reqwest`), with JSON-schema structured output (`output_config.format`, schemas from `schemars`) | There is no official Anthropic Rust SDK. Re-check when R4 starts and switch if one exists | — |
+| D9 | Tool server | **`rmcp`** (the Rust MCP SDK) with the **same tool names and schemas**, served over WebSocket, MCP over HTTP and Tauri IPC | Claude Desktop, Claude Code and other agents keep working unchanged | Plain JSON-RPC by hand (the protocol is small) |
+| D10 | The timeline model in the UI | `jamcut-core` compiled to **WebAssembly**, with TypeScript types generated by `specta` or `ts-rs` | One source of truth: the UI and the engine cannot drift apart | Keep a small TypeScript copy of the about 45 functions and catalogs the UI imports |
+| D11 | Text rendering | **`cosmic-text`** (shaping, fallback, emoji, right-to-left) + `tiny-skia`, with the fonts bundled | Canvas 2D in Chromium does not exist outside a browser | — |
+| D12 | Voice-over (TTS) | Each platform's own voices behind one Rust trait: AVSpeechSynthesizer, Android TextToSpeech, Windows speech, speech-dispatcher or eSpeak NG on Linux | The same voices users have today, without subprocesses | Piper voices (ONNX), for identical output everywhere |
+| D13 | Downloads and TLS | `reqwest` + `rustls` with bundled root certificates | Fixes the class of bug Android had this week (missing CA certificates) everywhere | — |
+
+---
+
+## New layout
+
+```
+crates/
+  jamcut-core     timeline model, schema + migrations, ops, keyframes, speed, transcript ops,
+                  catalogs, undo history, scene evaluation        (pure Rust; also builds to WebAssembly)
+  jamcut-media    probe, decode, encode, mux, thumbnails, waveforms, proxies, HDR, audio mix,
+                  DSP, sync, stabilization                         (FFmpeg libraries)
+  jamcut-render   wgpu compositor, WGSL shaders, LUTs, text, transitions, effects, tone mapping
+  jamcut-ml       Whisper, speaker diarization, faces, people, masks, tracking   (ort)
+  jamcut-engine   workspace, project store (SQLite), jobs, library, inbox, fonts, model downloads,
+                  autopilot, Claude client, TTS
+  jamcut-tools    the tool definitions, MCP + WebSocket + Tauri IPC transports
+  jamcut-cli      `jamcut serve`, `jamcut mcp` (for agents and headless use)
+  jamcut-wasm     WebAssembly bindings for the UI and the browser edition
+apps/
+  ui/             the React screens (moved from apps/desktop/src/ui, transport swapped to Tauri IPC)
+  tauri/          the one Tauri 2 app: desktop, Android, iOS, plus small Kotlin/Swift plugins
+```
+
+### From today's packages to the new crates
+
+| Today (TypeScript) | Lines (src / tests) | Becomes | Main Rust libraries |
+|---|---|---|---|
+| `packages/core` | 7,900 / 1,900 | `jamcut-core` | `serde`, `schemars`, `json-patch` (undo, replacing immer patches) |
+| `packages/engine` | 7,400 / 2,300 | `jamcut-media`, `jamcut-ml`, `jamcut-engine` | `ffmpeg-next`, `ort`, `rusqlite` (bundled), `reqwest`, `rustfft`, `tokio` |
+| `packages/renderer` | 2,000 / — | `jamcut-render` | `wgpu`, `naga` (to translate the existing GLSL to WGSL), `cosmic-text`, `tiny-skia` |
+| `packages/render-host` | 750 / 140 | Deleted: `jamcut-render` exports headless directly | — |
+| `packages/mcp` | 5,100 / 1,300 | `jamcut-tools`, `jamcut-cli` | `rmcp`, `axum`, `tokio-tungstenite` |
+| `apps/desktop` (Electron main) | small | `apps/tauri` | `tauri` 2 and its plugins (dialog, fs, updater, deep-link, share) |
+| `apps/desktop/src/ui` | 8,000 / 900 | `apps/ui` (stays React) | — |
+| `apps/android` (Java) | 1,250 | Tauri Android + a small Kotlin plugin (Share to, Save to Movies) | — |
+| Swift Vision helper | small | `objc2` bindings inside `jamcut-ml` | `objc2-vision` |
+
+---
+
+## Rules during the move
+
+1. **The TypeScript app keeps shipping** until a platform passes parity. Fixes go into TypeScript as needed; from R1 on, new features are built in Rust only.
+2. **Projects open both ways.** Both engines read and write the same project JSON and schema version until the switch-over. No user project may break.
+3. **Same tools, same names, same schemas.** Agents and the UI must not notice the swap.
+4. **Parity before features.** A phase is done when its recorded sessions match and every platform builds in CI.
+5. **Every platform in CI from day one:** Windows, macOS, Linux, the Android emulator and the iOS simulator.
+
+### The parity harness (built in R0)
+
+- **Record:** a recorder in today's engine saves every tool call made during the current integration tests and UI tests, with its arguments, its result and the project after it.
+- **Replay:** the Rust engine replays each recording. Project JSON must match exactly, ignoring ids and timestamps. Rendered frames must match within a colour tolerance (ΔE ≤ 2, the same idea as today's HDR test). Transcripts must match word for word on the test clips.
+- **Golden frames:** one frame per effect, transition, text preset, LUT and blend mode, rendered by today's compositor. They become the reference images for R3.
+
+---
+
+## Phases
+
+Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1–3 weeks or more. Week counts assume one full-time developer.
+
+### R0: Groundwork and spikes (3 weeks)
+
+| Item | Approach | Size |
+|---|---|---|
+| R0.1 Cargo workspace and CI | Workspace with empty crates. CI matrix: Windows, macOS (arm64 + x86_64), Linux, Android emulator, iOS simulator; `cargo test`, `clippy`, `cargo deny` for licences | M |
+| R0.2 Spike: Tauri shell | Today's React UI in Tauri 2 on all five native platforms, talking to the current engine over WebSocket | M |
+| R0.3 Spike: native preview surface (D3) | A `wgpu` surface behind a transparent webview, drawing one test video, on Windows, macOS, Linux, Android and iOS. Go/no-go for D3 | L |
+| R0.4 Spike: FFmpeg libraries (D4, D5) | LGPL and GPL builds for every target; hardware decode into a GPU texture; hardware H.264 encode. Measure size per platform | L |
+| R0.5 Spike: `ort` on phones (D6) | Whisper base on Android and iOS; compare speed and output with today's WebAssembly path | M |
+| R0.6 Parity recorder | Add the recorder to today's engine and save the recordings and golden frames | M |
+
+**Exit:** every spike works or has a chosen fallback. The estimates for R1–R8 are revised.
+
+### R1: Timeline model, `jamcut-core` (5 weeks)
+
+| Item | Approach | Size |
+|---|---|---|
+| R1.1 Schema and migrations | Serde types matching `schema.ts`, the same `SCHEMA_VERSION`, all migration steps, JSON Schema generated for tools | L |
+| R1.2 Ops | All 18 op modules (edit, arrange, audio, color, compound, multicam, reframe, stabilize, text, transitions, …) | L |
+| R1.3 Time and keyframes | Keyframes and easing, speed ramps, time maps, units, timecode | M |
+| R1.4 Transcript ops | Words, sentences, retake detection, filler removal, cleanup | M |
+| R1.5 Undo history | One user action is one undo step; JSON-patch diffs in place of immer patches | M |
+| R1.6 Scene and audio plan | `scene.ts`, `audioPlan.ts`, `timeMap.ts`, `luts.ts`: what the compositor and mixer consume | M |
+| R1.7 Catalogs | Effects, filters, transitions, fonts, presets, stickers as data files shared by Rust and the UI | S |
+| R1.8 WebAssembly for the UI (D10) | `jamcut-wasm` exposes what the UI imports; generated TypeScript types; the UI stops importing `@jamcut/core` | M |
+
+**Exit:** the ported core tests pass, and project JSON matches for every recording.
+
+### R2: Media and audio, `jamcut-media` (6 weeks; can run beside R3)
+
+| Item | Approach | Size |
+|---|---|---|
+| R2.1 Probe and import | Streams, rotation, colour tags, HDR detection, variable frame rate | M |
+| R2.2 Decode | Hardware decode to GPU textures; CPU fallback; frame cache; editing proxies | L |
+| R2.3 Encode and mux | H.264, HEVC, ProRes (desktop), AV1 where hardware allows; MP4/MOV/WebM; all current export formats | L |
+| R2.4 Thumbnails and waveforms | Including HDR stills (fixes the FFmpeg-version colour problem for good) | M |
+| R2.5 Audio | Mixing, loudness, DSP, fbank, audio sync between angles | L |
+| R2.6 Stabilization | FFmpeg's vid.stab filter through the library API, or a Rust port of the motion step | M |
+
+**Exit:** probe, thumbnail and audio recordings match; import works on all platforms.
+
+### R3: Compositor, `jamcut-render` (7 weeks; can run beside R2)
+
+| Item | Approach | Size |
+|---|---|---|
+| R3.1 `wgpu` base | Device setup per platform, headless export, live preview surface (from R0.3) | L |
+| R3.2 Shaders | The 7 shader programs translated with `naga`, then hand-checked: blend, color, chroma key, blur, LUT, transitions, HDR tone mapping | L |
+| R3.3 Text | `cosmic-text` layout and rasterization for titles, captions, animations, imported fonts | L |
+| R3.4 Golden-frame tests | Every catalog item compared with the R0 golden frames (ΔE ≤ 2) | M |
+| R3.5 Speed | Export at least as fast as today on each platform; preview at 60 fps on 1080p proxies | M |
+
+**Exit:** all golden frames match, and the export benchmark is equal or better.
+
+### R4: Engine services and AI, `jamcut-ml` and `jamcut-engine` (6 weeks)
+
+| Item | Approach | Size |
+|---|---|---|
+| R4.1 Workspace and storage | Workspace, project store, library, inbox, lock, SQLite through `rusqlite` | M |
+| R4.2 Jobs | Background jobs with progress and cancel, on `tokio` | M |
+| R4.3 Model downloads | `reqwest` + `rustls`, resume, checksums, the same model sources | S |
+| R4.4 Transcripts | Whisper through `ort`, word timing snapped to pauses, caption styling | L |
+| R4.5 Speakers | Diarization (fbank, embeddings, clustering) | M |
+| R4.6 Vision | Faces, people, masks, tracking, shot detection; Apple Vision through `objc2` on macOS and iOS | L |
+| R4.7 Claude features | Messages API client (D8), injectable for tests as today; autopilot | M |
+| R4.8 Voice-over | Platform voices (D12) | M |
+
+**Exit:** the transcript, vision, AI and render recordings match.
+
+### R5: Tool server, `jamcut-tools` and `jamcut-cli` (3 weeks)
+
+| Item | Approach | Size |
+|---|---|---|
+| R5.1 Tools | Every current tool with the same name, schema, errors and undo behaviour | L |
+| R5.2 Transports | MCP over HTTP (agents), WebSocket (browser mode), Tauri IPC (the app); token auth as today | M |
+| R5.3 CLI | `jamcut serve`, `jamcut serve --web`, `jamcut mcp` | S |
+
+**Exit:** the whole parity harness passes, and Claude Desktop and Claude Code work against the Rust engine unchanged.
+
+### R6: Apps on every platform (5 weeks)
+
+| Item | Approach | Size |
+|---|---|---|
+| R6.1 Desktop | The Tauri app on Windows, macOS and Linux; the Rust engine in-process; installers; signing; the Tauri updater | L |
+| R6.2 Android | Tauri Android; a Kotlin plugin for Share to JamCut, Open with, and Save to Movies/Music/Pictures (ports `SharedFiles.java`); the splash and error screen; APK per processor + AAB | L |
+| R6.3 iOS and iPadOS (new) | Import from Photos and Files; save to Photos; long exports that survive the app going to the background; TestFlight | L |
+| R6.4 UI transport | `live.call` uses Tauri IPC instead of a localhost WebSocket (no open port on phones) | S |
+| R6.5 Remove the old stack | Electron, render host, Node.js runtime, Termux packages, `fetch-runtime.mjs`, `stage-app.mjs` | S |
+
+**Exit:** every platform's installer builds in CI and passes a smoke test: import, edit, captions, export.
+
+### R7: Switch-over (3 weeks)
+
+| Item | Approach | Size |
+|---|---|---|
+| R7.1 Beta | GitHub pre-release, Play internal testing, TestFlight. The TypeScript app stays available | M |
+| R7.2 Real devices | The Phase 5.3 device list plus an iPhone, an iPad, a Windows ARM laptop and a Linux ARM board | M |
+| R7.3 Release | `v1.0.0` on the Rust engine; remove the TypeScript engine packages; update the README and PLAN | S |
+
+### R8: Browser edition (optional, 4–6 weeks)
+
+| Item | Approach | Size |
+|---|---|---|
+| R8.1 WebAssembly engine | `jamcut-core`, `jamcut-render` (WebGPU, falling back to WebGL2) and the tools, running in a web worker | L |
+| R8.2 Media in the browser | WebCodecs for decode and encode, a Rust MP4 muxer, OPFS for project storage | L |
+| R8.3 AI in the browser | ONNX Runtime Web with the same models | M |
+
+**Limits:** browser support for WebGPU and WebCodecs varies (best in Chrome and Edge, then Safari, then Firefox). Large files depend on the browser's storage quota.
+
+---
+
+## Timeline
+
+| Months | One developer | Two developers |
+|---|---|---|
+| 1 | R0 spikes, start R1 | R0 spikes, start R1 |
+| 2 | R1 timeline model | R1 timeline model |
+| 3 | R2 media | R2 media ‖ R3 compositor |
+| 4 | R2 media, start R3 | R2 ‖ R3, start R4 |
+| 5 | R3 compositor | R4 engine and AI ‖ R5 tools |
+| 6 | R3, R4 | R6 apps, R7 switch-over |
+| 7 | R4 engine and AI | (R8 browser edition, optional) |
+| 8 | R5 tools, R6 apps | |
+| 9 | R6 apps, R7 switch-over | |
+
+Phase 6 features in [PLAN.md](PLAN.md) wait until R5, then are built in Rust. Anything urgent before then is done in TypeScript and recorded for the parity harness.
+
+---
+
+## Risks
+
+| Risk | Effect | What we do |
+|---|---|---|
+| A native preview surface behind the webview is hard on some platform (mostly Android and iOS) | Preview is slow or looks wrong | R0.3 decides first; fallback D3 (WebAssembly compositor in the webview, fed from proxies) |
+| Text looks slightly different from Chromium's canvas | Titles shift by a pixel or wrap differently | Golden-frame tests in R3.4 and bundled fonts, so layout is the same on every platform |
+| FFmpeg licensing on the App Store | Rejection, or licence breach | D5: LGPL dynamic frameworks with hardware encoders in store builds; `cargo deny` in CI |
+| iOS stops background work | Long exports fail when the app is switched away | Background processing tasks, a progress notification, resume from the last finished segment |
+| ONNX Runtime binary size on phones | Download larger than planned | Minimal ORT builds with only the operators our models use, and ORT-format models |
+| `rmcp` or Tauri mobile still maturing | Missing features or bugs | Pin versions, keep thin wrappers, fall back to JSON-RPC by hand or a small platform plugin |
+| The rewrite stalls halfway | Two engines to maintain | Strict phase exits; the TypeScript app ships the whole time; no new features in TypeScript after R1 |
+| Rust skills for upkeep | Harder for others to maintain | Plain, documented crates; the parity harness and tests stay as the safety net |
+
+---
+
+## What to decide before R0
+
+1. **Start date:** after `v0.1.0` (recommended), or alongside Phase 5.
+2. **Browser edition:** in scope (R8) or not.
+3. **App Store:** publish on iOS, or TestFlight and direct downloads only at first.
+4. **People:** one or two developers, which sets 9 months or 5–6.
+5. **Desktop software encoders:** keep the GPL x264/x265 build for direct downloads, or use hardware encoders only everywhere (simpler licensing).
