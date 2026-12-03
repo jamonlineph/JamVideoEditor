@@ -41,10 +41,11 @@ Installers are built by the **Build apps** GitHub Actions workflow on every push
 
 <details><summary>How the Android app works</summary>
 
-The app is a thin Android shell (`apps/android`, three Java classes, no libraries) around the same engine the desktop apps run:
+The app is a thin Android shell (`apps/android`, five Java classes, no libraries) around the same engine the desktop apps run:
 
 - `Engine.java` starts `node cli.mjs serve --web` with Node.js built for Android, and waits for its link. Android only lets apps run files installed from the APK's `lib/<abi>/` folder under `lib*.so` names, so every program and library ships as `lib_<name>.so`; at start-up the app recreates their real names as symlinks (`files/runtime/bin`, `files/runtime/lib`) and points `PATH` and `LD_LIBRARY_PATH` there. The engine's JavaScript and the UI are unpacked from the APK's assets when the app is installed or updated.
 - `MainActivity.java` shows the editor's page in a WebView. A second WebView, behind it, runs the compositor page (`render-host.html`). The engine runs with `JAMCUT_RENDER_HOST=web`, so instead of starting a hidden Electron window it waits for that page to connect over `/web/render-host` and sends it the same render requests. Previews, frame captures and exports all go through it.
+- `SplashScreen.java` is the start-up screen, with the engine's log and a restart button if it cannot start. `SharedFiles.java` copies files shared to the app into the workspace inbox, and saves exports to Movies, Music, Pictures or Downloads.
 - `EngineService.java` is a foreground service that keeps the engine running while the window is in the background.
 
 The native programs come from [Termux](https://termux.dev)'s package repository (`nodejs-lts`, `ffmpeg`, `espeak` and the libraries they need), which builds them for Android's own C library. `apps/android/fetch-runtime.mjs` downloads them and works out which libraries each program loads.

@@ -8,9 +8,8 @@ import { ACTION_GROUPS } from "../src/ui/shortcuts.js";
 // Every English string the UI passes to t() as a literal needs a Spanish entry, with the same
 // {placeholders}; entries nothing uses any more are flagged too, so the catalog stays in step.
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/ui");
-const sources = fs
-  .readdirSync(dir)
-  .filter((f) => /\.tsx?$/.test(f))
+const sources = (fs.readdirSync(dir, { recursive: true }) as string[])
+  .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("locales"))
   .map((f) => fs.readFileSync(path.join(dir, f), "utf8"));
 const literal = /\bt\("((?:[^"\\]|\\.)*)"/g;
 const used = new Set(sources.flatMap((s) => [...s.matchAll(literal)].map((m) => JSON.parse(`"${m[1]}"`) as string)));
