@@ -1,6 +1,7 @@
 import fs from "node:fs";
-import { compositionDuration, evaluateScene, exactFps, frameDuration, renderContextFor, renderSizeFor, sceneMediaLayers, type Project, type Scene } from "@jamcut/core";
+import { compositionDuration, evaluateScene, exactFps, frameDuration, renderContextFor, renderSizeFor, sceneMediaLayers, type Project, type Scene, type UserFont } from "@jamcut/core";
 import { Compositor, loadSceneFonts } from "@jamcut/renderer";
+import { checkProjectFonts, userFonts } from "./userFonts.js";
 import { MediaManager } from "@jamcut/render-host/media";
 import { AdaptivePreviewQuality } from "./adaptiveQuality.js";
 import { live } from "./live.js";
@@ -39,6 +40,7 @@ export class Preview {
   private preparedProject: Project | null = null;
   private proxies?: EditingProxies;
   private preparedProxies?: EditingProxies;
+  private preparedFonts?: UserFont[];
   androidMediaCodec = false;
   private disposed = false;
   private errorReported = false;
@@ -100,8 +102,11 @@ export class Preview {
     try {
       const size = renderSizeFor(project, this.quality.shortSide);
       this.media.setAndroidMediaCodec(this.androidMediaCodec);
-      if (project !== this.preparedProject || proxies !== this.preparedProxies) {
-        this.media.use(renderContextFor(project, { ffmpeg: FFMPEG, editingProxies: proxies }).ctx);
+      const fonts = userFonts();
+      if (project !== this.preparedProject || proxies !== this.preparedProxies || fonts !== this.preparedFonts) {
+        if (project !== this.preparedProject) checkProjectFonts(project);
+        this.media.use(renderContextFor(project, { ffmpeg: FFMPEG, editingProxies: proxies, fonts }).ctx);
+        this.preparedFonts = fonts;
         this.preparedProject = project;
         this.preparedProxies = proxies;
       }

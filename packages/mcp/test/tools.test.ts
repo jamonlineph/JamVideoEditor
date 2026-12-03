@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -336,6 +337,16 @@ describe("MCP tool surface", () => {
 
     // Text.
     await call("editText", { elementId: text, text: "Three quick tips" });
+    {
+      const fontFile = fileURLToPath(new URL("../../renderer/fonts/bebas-neue.woff2", import.meta.url));
+      const imported = await call("importFont", { path: fontFile, family: "Brand Display" });
+      expect(imported.family).toBe("Brand Display");
+      expect((await call("listUserFonts")).families).toContain("Brand Display");
+      await call("setTextFont", { elementId: text, fontFamily: "Brand Display" });
+      expect((host.project.elements[text] as { style: { fontFamily: string } }).style.fontFamily).toBe("Brand Display");
+      expect((await call("removeFont", { family: "Brand Display" })).removed).toHaveLength(1);
+      expect((await call("listUserFonts")).families).not.toContain("Brand Display");
+    }
     await call("setTextFont", { elementId: text, fontFamily: "Futura", fontWeight: 800 });
     await call("setTextStyle", { elementId: text, color: "#FFE14D", fontSizeNorm: 0.08 });
     await call("setTextPosition", { elementId: text, preset: "top" });

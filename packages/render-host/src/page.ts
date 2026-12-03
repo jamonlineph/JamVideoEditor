@@ -19,8 +19,8 @@ const media = new MediaManager(compositor);
 
 async function renderScene(ctx: RenderContext, time: number, width: number, height: number): Promise<string[]> {
   const scene = evaluateScene(ctx.project, time, { width, height }, { hideCaptions: ctx.hideCaptions });
-  const [warnings] = await Promise.all([media.prepare(sceneMediaLayers(scene)), loadSceneFonts(scene)]);
-  return [...warnings, ...compositor.render(scene, media)];
+  const [warnings, fontWarnings] = await Promise.all([media.prepare(sceneMediaLayers(scene)), loadSceneFonts(scene)]);
+  return [...warnings, ...fontWarnings, ...compositor.render(scene, media)];
 }
 
 async function saveCanvas(target: HTMLCanvasElement, file: string, format: "jpeg" | "png", quality: number) {

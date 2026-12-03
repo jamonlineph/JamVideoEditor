@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { EFFECTS_CATALOG, TRANSITIONS_CATALOG, addMediaToTimeline, addShape, addText, addTransition, applyEffect, applyLut, setColorGrade, setOpacity, setReversed, setSpeed, setTextAnimation, setTextStyle, setTransform, trimElement, type VideoElement } from "@jamcut/core";
-import { EngineHost, fpsExpression, type RenderOutput } from "../src/index.js";
-import { counterLeftLevel, frameTime, level, readCounter, rgbAt, tempWorkspace, testMedia } from "./media.js";
+import { EngineHost, importUserFont, removeUserFont, fpsExpression, type RenderOutput } from "../src/index.js";
+import { ROOT, counterLeftLevel, frameTime, level, readCounter, rgbAt, tempWorkspace, testMedia } from "./media.js";
 
 let host: EngineHost;
 let clip: string;
@@ -238,6 +239,22 @@ describe("frame server", () => {
     expect(blurIn.count).toBeGreaterThan(sharp.count + 12);
     expect(blurIn.peak).toBeLessThan(sharp.peak);
     expect(blurOut.count).toBeGreaterThan(sharp.count + 8);
+  });
+
+  it("draws imported fonts and warns about missing ones", async () => {
+    host.mutate("black", "t", (c) => addShape(c, { shape: "rectangle", start: 0, duration: 2, widthNorm: 1, heightNorm: 1, fillColor: "#000000" }));
+    const id = host.mutate("title", "t", (c) => addText(c, { text: "BRAND 2026", start: 0, duration: 2, style: { fontFamily: "Brand Display", fontWeight: 400, fontSizeNorm: 0.3, color: "#FFFFFF" } }).id).result;
+    const missing = await capture(0.5);
+    expect(missing.warnings.join(" ")).toMatch(/"Brand Display" is not installed/);
+    importUserFont(host.paths.fonts, path.join(ROOT, "packages/renderer/fonts/bebas-neue.woff2"), "Brand Display");
+    const imported = await capture(0.5);
+    expect(imported.warnings.join(" ")).not.toMatch(/Brand Display/);
+    // The same file as the bundled Bebas Neue, so the pixels match it exactly.
+    host.mutate("font", "t", (c) => setTextStyle(c, id, { fontFamily: "Bebas Neue" }));
+    const bundled = await capture(0.5);
+    expect(fs.readFileSync(imported.path).equals(fs.readFileSync(bundled.path))).toBe(true);
+    expect(fs.readFileSync(imported.path).equals(fs.readFileSync(missing.path))).toBe(false);
+    removeUserFont(host.paths.fonts, "Brand Display");
   });
 
   it("renders text over video and a labelled frame sheet", async () => {

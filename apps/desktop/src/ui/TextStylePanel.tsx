@@ -13,7 +13,9 @@ import {
   type TextElement,
   type TextStyle,
 } from "@jamcut/core";
+import { ipcRenderer } from "electron";
 import { live } from "./live.js";
+import { importFontFiles, refreshUserFonts, userFonts, useUserFonts } from "./userFonts.js";
 import { ui, type UiState } from "./uiStore.js";
 
 const FONT_CATEGORIES: Record<string, string> = { display: "Display", sans: "Sans serif", serif: "Serif", mono: "Monospace", handwritten: "Handwritten", slab: "Slab serif" };
@@ -46,8 +48,10 @@ function ShortSample({ sample, style }: { sample: string; style: CSSProperties }
   return <span className="text-style-sample" dir="auto" style={style}>{sample}</span>;
 }
 
-function FontPicker({ sample, style, onPick }: { sample: string; style: TextStyle; onPick: (font: (typeof FONTS)[number]) => void }) {
+function FontPicker({ sample, style, onPick, onPickUser }: { sample: string; style: TextStyle; onPick: (font: (typeof FONTS)[number]) => void; onPickUser: (family: string) => void }) {
   const [open, setOpen] = useState(false);
+  const mine = useUserFonts();
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -58,8 +62,26 @@ function FontPicker({ sample, style, onPick }: { sample: string; style: TextStyl
   };
   const words = query.toLowerCase().trim().split(/\s+/);
   const matches = FONTS.filter((font) => words.every((word) => `${font.name} ${FONT_CATEGORIES[font.category] ?? font.category}`.toLowerCase().includes(word)));
+  const myFamilies = [...new Set(mine.map((f) => f.family))].filter((family) => words.every((word) => family.toLowerCase().includes(word)));
   const currentFont = FONTS.find((font) => font.data.family === style.fontFamily);
-  const currentFallback = !currentFont?.data.builtIn && !systemFontAvailable(style.fontFamily);
+  const currentFallback = !currentFont?.data.builtIn && !mine.some((f) => f.family === style.fontFamily) && !systemFontAvailable(style.fontFamily);
+  const addFonts = async () => {
+    setAdding(true);
+    try {
+      const files = (await ipcRenderer.invoke("pick-files", { title: "Add fonts", extensions: ["ttf", "otf", "woff", "woff2"], multi: true })) as string[];
+      if (!files.length) return;
+      const families = await importFontFiles(files);
+      live.toast("info", families.length === 1 ? `Added ${families[0]}` : `Added ${families.length} fonts`);
+      if (families[0]) {
+        onPickUser(families[0]);
+        close();
+      }
+    } catch (error) {
+      live.toast("error", (error as Error).message);
+    } finally {
+      setAdding(false);
+    }
+  };
   return (
     <div className="text-style-font" onKeyDown={(event) => {
       if (open && event.key === "Escape") {
@@ -67,7 +89,11 @@ function FontPicker({ sample, style, onPick }: { sample: string; style: TextStyl
         close();
       }
     }}>
-      <button type="button" className="text-style-font-trigger" aria-label={`Font, ${style.fontFamily}${currentFallback ? ", using fallback" : ""}`} aria-expanded={open} aria-controls={open ? listId : undefined} ref={trigger} onClick={() => open ? close() : setOpen(true)}>
+      <button type="button" className="text-style-font-trigger" aria-label={`Font, ${style.fontFamily}${currentFallback ? ", using fallback" : ""}`} aria-expanded={open} aria-controls={open ? listId : undefined} ref={trigger} onClick={() => {
+        if (open) return close();
+        setOpen(true);
+        void refreshUserFonts().catch(() => {});
+      }}>
         <span>Font</span>
         <ShortSample sample={`${style.fontFamily}${currentFallback ? " · Fallback" : ""}`} style={{ fontFamily: fontStack(style.fontFamily) }} />
         <span aria-hidden="true">▾</span>
@@ -76,7 +102,17 @@ function FontPicker({ sample, style, onPick }: { sample: string; style: TextStyl
         <div id={listId} className="text-style-font-picker">
           <input type="search" aria-label="Search fonts" placeholder="Search fonts" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
           <div className="text-style-font-list">
-            {matches.length === 0 && <p className="muted small" role="status">No matching fonts</p>}
+            {matches.length === 0 && myFamilies.length === 0 && <p className="muted small" role="status">No matching fonts</p>}
+            {(myFamilies.length > 0 || !query) && <div role="group" aria-label="Your fonts">
+              <div className="section-title">Your fonts</div>
+              {myFamilies.length === 0 && <p className="muted small text-style-font-hint">Add .ttf, .otf, .woff or .woff2 files. They are kept in the workspace, so exports use them too.</p>}
+              {myFamilies.map((family) => (
+                <button type="button" key={`mine-${family}`} aria-label={family} aria-pressed={family === style.fontFamily} onClick={() => { onPickUser(family); close(); }}>
+                  <span>{family}</span>
+                  <ShortSample sample={sample} style={{ fontFamily: `"${family.replace(/"/g, "")}", sans-serif` }} />
+                </button>
+              ))}
+            </div>}
             {([true, false] as const).map((bundled) => {
               const fonts = matches.filter((font) => font.data.builtIn === bundled);
               if (!fonts.length) return null;
@@ -93,6 +129,9 @@ function FontPicker({ sample, style, onPick }: { sample: string; style: TextStyl
                 </div>
               );
             })}
+          </div>
+          <div className="text-style-font-footer">
+            <button type="button" className="ghost small" disabled={adding} onClick={() => void addFonts()}>{adding ? "Adding…" : "+ Add font file"}</button>
           </div>
         </div>
       )}
@@ -262,6 +301,15 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
     const weight = available.reduce((closest, candidate) => Math.abs(candidate - style.fontWeight) < Math.abs(closest - style.fontWeight) ? candidate : closest);
     setStyle({ fontFamily: family, fontWeight: weight, ...(italic === false ? { italic: false } : {}) });
   };
+  const pickUserFont = (family: string) => {
+    // Keep the weight when the family covers it (variable fonts); otherwise use the nearest file's weight.
+    const weights = userFonts().filter((f) => f.family === family).flatMap((f) => {
+      const [lo, hi = lo] = f.weight.split(/\s+/).map(Number);
+      return style.fontWeight >= lo && style.fontWeight <= hi ? [style.fontWeight] : [lo, hi];
+    });
+    const weight = weights.length ? weights.reduce((a, b) => Math.abs(b - style.fontWeight) < Math.abs(a - style.fontWeight) ? b : a) : style.fontWeight;
+    setStyle({ fontFamily: family, fontWeight: weight });
+  };
   const numberProps = (key: NumericKey, label: string): PreviewControl<number> => ({ label, value: style[key], preview: (value) => preview({ [key]: value }), commit: (value) => setStyle({ [key]: value }), cancel: clearDraft });
   const colorProps = (key: "color" | "strokeColor" | "shadowColor" | "backgroundColor", label: string): PreviewControl<string> => ({ label, value: style[key] ?? "#000000", preview: (value) => preview({ [key]: value }), commit: (value) => setStyle({ [key]: value }), cancel: clearDraft });
   const pickPreset = (id: string) => {
@@ -285,7 +333,7 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
         </fieldset>
       )}
       <Presets caption={!!caption} active={activePreset} sample={sample} onPick={pickPreset} />
-      <FontPicker sample={sample} style={style} onPick={pickFont} />
+      <FontPicker sample={sample} style={style} onPick={pickFont} onPickUser={pickUserFont} />
       <div className="text-style-control text-style-select">
         <label htmlFor="text-style-weight">Weight</label>
         <select id="text-style-weight" value={style.fontWeight} onChange={(event) => setStyle({ fontWeight: Number(event.currentTarget.value) })}>

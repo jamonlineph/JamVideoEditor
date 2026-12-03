@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { refreshUserFonts } from "./userFonts.js";
 import { compositionDuration, exactFps, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
 import { ui, useUi, type UiState } from "./uiStore.js";
@@ -38,6 +39,10 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
   const recorderBusy = useSyncExternalStore(recorder.subscribe, () => recorder.state.phase !== "idle");
   const exportActive = job?.status === "running" || job?.status === "queued";
   const seek = useCallback((time: number) => viewport.current?.player?.seek(time), []);
+
+  useEffect(() => {
+    if (s.connected) void refreshUserFonts().catch(() => {});
+  }, [s.connected]);
 
   useEffect(() => {
     const media = matchMedia(compactEditor);

@@ -27,7 +27,7 @@ import {
   type CaptionElement,
   type TextStyle,
 } from "@jamcut/core";
-import { expandHome, uniquePath } from "@jamcut/engine";
+import { expandHome, importUserFont, listUserFonts, removeUserFont, uniquePath } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
 import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, round } from "./common.js";
 
@@ -50,6 +50,34 @@ function captionIds(ctx: { host: { project: { elements: Record<string, { type: s
 }
 
 export const textTools = [
+  defineTool({
+    name: "listUserFonts",
+    title: "List imported fonts",
+    category: "text",
+    description: "Font files imported into the workspace (its fonts folder): family, file, weight and italic. Use the family with setTextFont; previews and exports load these files on any machine with the workspace.",
+    input: z.object({}),
+    readOnly: true,
+    handler: (_a, ctx) => {
+      const fonts = listUserFonts(ctx.host.paths.fonts);
+      return { folder: ctx.host.paths.fonts, families: [...new Set(fonts.map((f) => f.family))], fonts };
+    },
+  }),
+  defineTool({
+    name: "importFont",
+    title: "Import font",
+    category: "text",
+    description: "Copy a .ttf, .otf, .woff or .woff2 file into the workspace's fonts folder so text can use it (setTextFont with the returned family). The family name is read from the file; pass family to override it (WOFF2 files are named from the file name).",
+    input: z.object({ path: z.string().min(1), family: z.string().min(1).max(100).optional() }),
+    handler: (a, ctx) => importUserFont(ctx.host.paths.fonts, expandHome(a.path), a.family),
+  }),
+  defineTool({
+    name: "removeFont",
+    title: "Remove font",
+    category: "text",
+    description: "Delete an imported font family's files from the workspace. Text that uses it falls back to another font.",
+    input: z.object({ family: z.string().min(1) }),
+    handler: (a, ctx) => ({ removed: removeUserFont(ctx.host.paths.fonts, a.family) }),
+  }),
   defineTool({
     name: "editText",
     title: "Edit text",

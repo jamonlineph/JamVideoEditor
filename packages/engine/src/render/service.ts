@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { listUserFonts } from "../fonts.js";
 import { EditError, compositionDuration, exactFps, fpsExpression, fpsRational, frameTimes, renderContextFor, renderSizeFor, type Project } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobInfo } from "../jobs.js";
@@ -136,7 +137,7 @@ export class RenderService {
 
   /** Everything the render host needs to draw this project, plus warnings about sources it cannot show faithfully. */
   private context(project: Project, opts: { hideCaptions?: boolean } = {}) {
-    return renderContextFor(project, { ffmpeg: ffmpegPath(), hideCaptions: opts.hideCaptions, ...(process.env.JAMCUT_NO_HWACCEL ? { hwaccel: false } : {}) });
+    return renderContextFor(project, { ffmpeg: ffmpegPath(), hideCaptions: opts.hideCaptions, fonts: listUserFonts(this.host.paths.fonts), ...(process.env.JAMCUT_NO_HWACCEL ? { hwaccel: false } : {}) });
   }
 
   private clampTime(project: Project, t: number): number {

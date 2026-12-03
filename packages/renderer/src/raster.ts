@@ -1,4 +1,5 @@
 import { fontStack, isVisibleHexColor, type CaptionLayer, type ShapeLayer, type StickerLayer, type TextLayer, type TextStyle } from "@jamcut/core";
+import { fontGeneration } from "./fonts.js";
 
 export interface Raster {
   canvas: OffscreenCanvas;
@@ -289,10 +290,10 @@ export function rasterSticker(layer: StickerLayer): Raster {
 export function rasterKey(layer: TextLayer | CaptionLayer | ShapeLayer | StickerLayer): string {
   switch (layer.kind) {
     case "text":
-      return JSON.stringify(["t", layer.text, layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.emphasis, layer.reveal < 1 ? layer.reveal.toFixed(4) : 1, layer.revealUnit, layer.blurPadPx]);
+      return JSON.stringify(["t", fontGeneration(), layer.text, layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.emphasis, layer.reveal < 1 ? layer.reveal.toFixed(4) : 1, layer.revealUnit, layer.blurPadPx]);
     case "caption": {
       const w = captionWindow(layer);
-      return JSON.stringify(["c", layer.elementId, layer.words.map((x) => [x.text, x.highlighted]), layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.mode, layer.highlightColor, w]);
+      return JSON.stringify(["c", fontGeneration(), layer.elementId, layer.words.map((x) => [x.text, x.highlighted]), layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.mode, layer.highlightColor, w]);
     }
     case "shape":
       return JSON.stringify(["s", layer.shape, layer.width.toFixed(1), layer.height.toFixed(1), layer.fillColor, layer.gradientToColor, layer.strokeColor, layer.strokeWidthPx.toFixed(2), layer.cornerRadius]);

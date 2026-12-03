@@ -2562,3 +2562,13 @@ kbd {
   margin-top: 8px;
 }
 .stabilize-progress progress { width: 100%; accent-color: var(--accent); }
+
+.text-style-font-hint { margin: 2px 4px 8px; line-height: 1.4; }
+.text-style-font-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 6px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line-2);
+}
+.text-style-font-footer button { padding: 3px 10px; font-size: 11px; min-height: 0; }
