@@ -26,6 +26,7 @@ export * from "./audio/service.js";
 export * from "./render/hostClient.js";
 export * from "./render/service.js";
 export * from "./transcript/service.js";
+export * from "./transcript/onnxWhisper.js";
 export * from "./transcript/style.js";
 export * from "./vision/shots.js";
 export * from "./tts.js";

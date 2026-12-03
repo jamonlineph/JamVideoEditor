@@ -9,6 +9,7 @@ import { timelineWords } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobContext, JobInfo } from "../jobs.js";
 import { decodePcm, runFfmpeg } from "../ffmpeg.js";
+import { transcribeOnnx } from "./onnxWhisper.js";
 import { findPauses, levelStats, quietPoint, rmsEnvelope, type Envelope } from "../audio/dsp.js";
 
 const execFileAsync = promisify(execFile);
@@ -24,6 +25,12 @@ const WHISPER_MISSING =
   "Transcription needs whisper.cpp (the whisper-cli program), which is not installed. macOS: `brew install whisper-cpp`. Windows and Linux: download it from github.com/ggml-org/whisper.cpp/releases and add it to PATH, or set JAMCUT_WHISPER to its full path.";
 
 let whisperFound: { path: string; ok: boolean } | undefined;
+
+/** Which Whisper transcribes here: whisper.cpp ("cli", when it and its model are installed) or ONNX. */
+export async function transcriptionBackend(modelPath: string): Promise<"cli" | "onnx"> {
+  if (process.env.JAMCUT_TRANSCRIBE_BACKEND === "onnx") return "onnx";
+  return (await whisperAvailable()) && fs.existsSync(modelPath) ? "cli" : "onnx";
+}
 
 /** Whether the whisper.cpp CLI can be started (checked once per path). */
 export async function whisperAvailable(): Promise<boolean> {
@@ -228,10 +235,9 @@ export class TranscriptService {
     if (!media) throw new EditError("MEDIA_NOT_FOUND", `No media with id "${mediaId}"`);
     if (!media.hasAudio) throw new EditError("UNSUPPORTED_MEDIA", `${media.name} has no audio to transcribe`);
     const model = host.settings.whisperModelPath;
-    if (!(await whisperAvailable())) throw new EditError("NOT_IMPLEMENTED", WHISPER_MISSING);
-    if (!fs.existsSync(model)) {
-      throw new EditError("FILE_NOT_FOUND", `Transcription needs a Whisper model and none was found at ${model}. Download ${path.basename(model)} (or another ggml model) from huggingface.co/ggerganov/whisper.cpp and put it there, or point whisperModelPath in settings.json at the model you have.`, { path: model });
-    }
+    // whisper.cpp with its model when both are installed (faster, larger models); otherwise
+    // Whisper base as ONNX, downloaded on first use (Android, or a desktop without whisper.cpp).
+    const backend = await transcriptionBackend(model);
     const language = opts.language ?? host.settings.language ?? "auto";
     const dir = path.join(host.projectDirPath, "cache", "transcripts");
     fs.mkdirSync(dir, { recursive: true });
@@ -246,11 +252,17 @@ export class TranscriptService {
       const results: { words: RawWord[]; language?: string }[] = new Array(chunks.length);
       let done = 0;
       let next = 0;
+      if (backend === "onnx") job.progress(0.03, "Loading the Whisper model (downloaded once, about 78 MB)");
+      const total = pcm.length / SAMPLE_RATE;
       await Promise.all(
-        Array.from({ length: Math.min(2, chunks.length) }, async () => {
+        // ONNX runs one chunk at a time (it already uses several threads).
+        Array.from({ length: Math.min(backend === "onnx" ? 1 : 2, chunks.length) }, async () => {
           while (next < chunks.length) {
             const c = chunks[next++];
-            const r = await this.runWhisper(wav, path.join(dir, `${mediaId}-${c.i}`), c.from, c.to, language, job.signal);
+            const r =
+              backend === "cli"
+                ? await this.runWhisper(wav, path.join(dir, `${mediaId}-${c.i}`), c.from, c.to, language, job.signal)
+                : await transcribeOnnx(host.paths.models, pcm, c.from, c.to, language, job, (t) => job.progress(0.05 + 0.85 * Math.min(1, t / total), `Transcribed ${Math.round(t)} of ${Math.round(total)} s`));
             // A word belongs to the chunk its start falls in (whisper may run past the chunk end).
             results[c.i] = { ...r, words: r.words.filter((w) => w.start >= c.from - 1e-3 && w.start < c.to) };
             job.progress(0.05 + 0.85 * (++done / chunks.length), `Transcribed ${done}/${chunks.length} chunk${chunks.length > 1 ? "s" : ""}`);
@@ -274,7 +286,7 @@ export class TranscriptService {
       const transcript: MediaTranscript = {
         mediaId,
         language: results.find((r) => r.language)?.language ?? language,
-        model: path.basename(model),
+        model: backend === "cli" ? path.basename(model) : "whisper-base (onnx)",
         createdAt: host.now(),
         durationSourceSeconds: pcm.length / SAMPLE_RATE,
         words,
@@ -403,7 +415,7 @@ export class TranscriptService {
     if (missing.length) {
       // Silence removal works from the audio alone; everything else needs words, so transcribe first.
       const onlySilences = rawOps.every((o) => o.op === "remove_silences");
-      if (onlySilences && rawOps.length && !(await whisperAvailable())) return this.removeSilencesFromAudio(rawOps[0] as Extract<TranscriptOp, { op: "remove_silences" }>, source, opts);
+      if (onlySilences && rawOps.length && (await transcriptionBackend(host.settings.whisperModelPath)) === "onnx") return this.removeSilencesFromAudio(rawOps[0] as Extract<TranscriptOp, { op: "remove_silences" }>, source, opts);
       await this.ensure(missing, 30 * 60_000);
     }
     const { ops, notes } = await this.prepareOps(rawOps);

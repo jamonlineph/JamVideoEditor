@@ -280,7 +280,7 @@ async function cmdDoctor() {
     ["H.264 encoder", h264, "install a full ffmpeg build (with libx264)"],
   ];
   const optional: [string, string | null, string][] = [
-    ["whisper-cli", (await whisperAvailable()) ? "installed (transcripts, captions, filler and retake removal)" : null, mac ? "brew install whisper-cpp" : "download whisper.cpp from github.com/ggml-org/whisper.cpp/releases, add whisper-cli to PATH (or set JAMCUT_WHISPER)"],
+    ["whisper-cli", (await whisperAvailable()) ? "installed (transcripts, captions, filler and retake removal)" : null, `${mac ? "brew install whisper-cpp" : "download whisper.cpp from github.com/ggml-org/whisper.cpp/releases, add whisper-cli to PATH (or set JAMCUT_WHISPER)"}; without it, Whisper base (ONNX, about 78 MB) downloads on first use`],
     ["whisper model", fs.existsSync(settings.whisperModelPath) ? settings.whisperModelPath : null, `download ggml-large-v3-turbo-q5_0.bin from huggingface.co/ggerganov/whisper.cpp to ${settings.whisperModelPath}`],
     ["text to speech", (await speechAvailable()) ? (mac ? "macOS voices" : win ? "Windows voices" : "eSpeak NG") : null, mac || win ? "no system voice found" : "sudo apt install espeak-ng"],
     ["subject vision", visionBackend() === "apple" ? "Apple Vision" : "ONNX models (about 42 MB, downloaded on first use)", ""],

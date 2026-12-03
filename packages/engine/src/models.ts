@@ -58,6 +58,38 @@ export const MODELS = {
     bytes: 6632188,
     about: "MODNet portrait matting (Apache 2.0), quantized ONNX export from Xenova/modnet",
   },
+  whisperEncoder: {
+    id: "whisperEncoder",
+    file: "whisper-base-encoder_model_quantized.onnx",
+    url: "https://huggingface.co/onnx-community/whisper-base/resolve/main/onnx/encoder_model_quantized.onnx",
+    sha256: "5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46",
+    bytes: 23201314,
+    about: "OpenAI Whisper base (MIT), quantized ONNX encoder from onnx-community/whisper-base",
+  },
+  whisperDecoder: {
+    id: "whisperDecoder",
+    file: "whisper-base-decoder_model_merged_quantized.onnx",
+    url: "https://huggingface.co/onnx-community/whisper-base/resolve/main/onnx/decoder_model_merged_quantized.onnx",
+    sha256: "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b",
+    bytes: 53693315,
+    about: "OpenAI Whisper base (MIT), quantized ONNX decoder from onnx-community/whisper-base",
+  },
+  whisperVocab: {
+    id: "whisperVocab",
+    file: "whisper-base-vocab.json",
+    url: "https://huggingface.co/onnx-community/whisper-base/resolve/main/vocab.json",
+    sha256: "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+    bytes: 1036584,
+    about: "Whisper's token vocabulary",
+  },
+  whisperAddedTokens: {
+    id: "whisperAddedTokens",
+    file: "whisper-base-added_tokens.json",
+    url: "https://huggingface.co/onnx-community/whisper-base/resolve/main/added_tokens.json",
+    sha256: "9715fd2243b6f06a5858b5e32950d2853f73dd5bc201aafcf76f5082a2d8acd1",
+    bytes: 34604,
+    about: "Whisper's special tokens (languages, tasks, timestamps)",
+  },
 } satisfies Record<string, ModelSpec>;
 
 export type ModelId = keyof typeof MODELS;

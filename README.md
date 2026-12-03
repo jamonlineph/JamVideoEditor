@@ -25,7 +25,7 @@ Installers are built by the **Build apps** GitHub Actions workflow on every push
 
 **Googlebook and Android.** Install `JamCut-Studio-<version>-android.apk`: open the file on the Googlebook (or tablet, or phone) and allow installing apps from that source when asked. Then start **JamCut Studio** from the launcher. That is all: no Linux Terminal, no `.deb`, no account.
 
-- The app contains the whole editor: the engine, FFmpeg and ffprobe, eSpeak NG for text to speech, and the same UI and compositor as the desktop app. One `.apk` covers 64-bit ARM (`arm64-v8a`) and Intel/AMD (`x86_64`) devices, Android 10 and later.
+- The app contains the whole editor: the engine, FFmpeg and ffprobe, eSpeak NG for text to speech, and the same UI and compositor as the desktop app. Transcripts and captions run on the device with Whisper base (downloaded once, about 78 MB), as do subject and speaker detection. One `.apk` covers 64-bit ARM (`arm64-v8a`) and Intel/AMD (`x86_64`) devices, Android 10 and later.
 - **Projects:** JamCut Studio starts on Home. Search or filter your past projects, or choose **Resume editing**. Use **Home** in the editor to visit your projects without closing the current edit.
 - **Importing:** **Import media** in the editor and **Start from files** on Home open Android's file picker. You can also share videos, music or pictures to JamCut Studio from Files, Photos or any other app (or use *Open with* for videos). Shared files land in the Home screen's **Inbox** and in the open project's media library.
 - **Exports** are kept in the app's workspace; the export dialog's **Download** button copies a video to *Movies/JamCut Studio* (it then shows up in Photos and Files), audio to *Music* and pictures to *Pictures*.
@@ -36,7 +36,7 @@ Installers are built by the **Build apps** GitHub Actions workflow on every push
 - **Export progress** stays in the editor header if you hide the dialog. Reopen **Export** to cancel an active render or download a finished video.
 - **Voiceovers** use the device's microphone (the app asks the first time).
 - **Exports keep going in the background**: while the editor is open the app shows a quiet notification, which keeps Android from pausing it.
-- What is not in the app: transcripts and captions from speech (whisper.cpp and its model are not bundled); the editor greys these out. Subject detection and speaker detection download their models (about 42 MB and 29 MB) the first time they are used.
+- Transcripts, subject detection and speaker detection download their models the first time they are used (about 78 MB, 42 MB and 29 MB). Transcripts use whisper.cpp instead when it and its model are installed, which is faster and more accurate.
 - Preview and export run on the device's processor and GPU. Long 4K exports take a while on a small device.
 
 <details><summary>How the Android app works</summary>
@@ -96,7 +96,7 @@ The editor runs on macOS, Windows and Linux. You need Node.js 22+ and FFmpeg on 
 | Editing, effects, transitions, color, LUTs, text, audio, export | yes | yes | yes |
 | Export encoders | VideoToolbox | libx264 / libx265 (software) | libx264 / libx265 (software) |
 | Remove silences | yes | yes | yes (from the audio when there is no transcript) |
-| Transcripts, captions, filler and retake removal, auto edit | whisper.cpp | whisper.cpp | whisper.cpp |
+| Transcripts, captions, filler and retake removal, auto edit | whisper.cpp, else Whisper base (ONNX, 78 MB download) | same | same |
 | Speaker detection (who speaks when) | yes | yes | yes (29 MB model downloaded on first use) |
 | Text to speech | system voices | Windows voices | eSpeak NG (`sudo apt install espeak-ng`) |
 | Auto reframe, cutouts, tracking, subject effects | Apple Vision | ONNX models (42 MB, downloaded on first use) | ONNX models (42 MB, downloaded on first use) |
@@ -234,6 +234,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 
 - `transcribeClip` runs whisper.cpp locally (reusing the model in `~/Movies/OpenCut/models`), in parallel chunks split at quiet points for long media. Every word gets a stable `#id` that never changes or gets reused, so edits stay valid after other cuts.
 - Word timing combines Whisper's DTW token alignment with the audio energy, so pauses are where the audio is actually silent.
+- Without whisper.cpp (Android, or a computer where it is not installed) the same tool runs [Whisper](https://github.com/openai/whisper) base (MIT; quantized ONNX export from `onnx-community/whisper-base`) with onnxruntime's WebAssembly build: log-mel features in JavaScript, greedy decoding with Whisper's timestamp rules, 30 s at a time. Words share their segment's time in proportion to their length and are then aligned to the audio energy. It is smaller than large-v3-turbo, so it mishears more and drops some fillers; `JAMCUT_TRANSCRIBE_BACKEND=onnx` forces it where whisper.cpp is installed.
 - `get_transcript` shows the words currently on the timeline with `[pause]` and `[cut]` markers and filler tags.
 - `edit` applies `remove_silences`, `remove_fillers`, `remove_retakes`, `cut {from,to}`, `move_to_start`, `auto_zoom`, `captions`, `title` and `brief` as one undo step, saving a revision first. Cuts land inside pauses with padding; generated captions carry the word ids and re-sync after cuts.
 - `diarizeSpeakers` works out who speaks when, on this computer: 1.5 s windows of speech are turned into voice fingerprints by the [WeSpeaker](https://github.com/wenet-e2e/wespeaker) CAM++ model (trained on VoxCeleb, CC BY 4.0; the ONNX export from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)), run with onnxruntime's WebAssembly build, and grouped by similarity. The model (29 MB) downloads into `<workspace>/models` on first use and is checked against its SHA-256; offline, put it there yourself (or point `JAMCUT_MODEL_DIR` at a folder that has it). Transcript words get a speaker, `get_transcript` shows `[Speaker 1]` lines, and generated captions break at speaker changes. `renameSpeaker` names them and `getSpeakers` lists their turns. Pass `numSpeakers` when you know the count: the automatic count can over-split a busy conversation. Overlapping speech goes to one speaker.

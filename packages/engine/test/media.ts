@@ -196,3 +196,23 @@ export async function visionFixtures(): Promise<{ modelDir: string; portrait: st
     return null;
   }
 }
+
+/** Whisper base as ONNX, downloaded once into .test-media/models. Null offline. */
+export async function whisperFixtures(): Promise<{ modelDir: string } | null> {
+  const { MODELS, ensureModel } = await import("../src/models.js");
+  const modelDir = path.join(MEDIA_DIR, "models");
+  try {
+    for (const spec of [MODELS.whisperEncoder, MODELS.whisperDecoder, MODELS.whisperVocab, MODELS.whisperAddedTokens]) await ensureModel(modelDir, spec);
+    return { modelDir };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether transcripts can be made here: whisper.cpp, or the ONNX model (fetched once and pointed at). */
+export async function transcriptionReady(): Promise<boolean> {
+  if (haveWhisper) return true;
+  const w = await whisperFixtures();
+  if (w) process.env.JAMCUT_MODEL_DIR = w.modelDir;
+  return !!w;
+}

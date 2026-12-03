@@ -7,7 +7,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { EngineHost, visionBackend } from "@jamcut/engine";
 import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
-import { MEDIA_DIR, canSpeak, haveWhisper, rgbAt, speakerFixtures, speechClip, tempWorkspace, testMedia, visionFixtures } from "../../engine/test/media.js";
+import { MEDIA_DIR, canSpeak, haveWhisper, transcriptionReady, rgbAt, speakerFixtures, speechClip, tempWorkspace, testMedia, visionFixtures } from "../../engine/test/media.js";
 import { execFileSync } from "node:child_process";
 import { FakeAi } from "../../engine/test/fakeAi.js";
 
@@ -31,7 +31,9 @@ const fakeAi = new FakeAi((req) => {
 const visionModels = visionBackend() === "apple" ? null : await visionFixtures();
 if (visionModels) process.env.JAMCUT_MODEL_DIR = visionModels.modelDir;
 const haveVision = visionBackend() === "apple" || !!visionModels;
-const fullStack = haveWhisper && canSpeak && haveVision;
+// whisper.cpp, or Whisper base as ONNX (same JAMCUT_MODEL_DIR).
+const canTranscribe = await transcriptionReady();
+const fullStack = canTranscribe && canSpeak && haveVision;
 const NEEDS_FULL_STACK = ["transcribeClip", "get_transcript", "edit", "auto_edit", "generateCaptions"];
 const NEEDS_VISION = ["detectSubjects", "trackObject", "addStickerFromCutout", "applySubjectEffect", "autoReframe", "describeClip"];
 
@@ -519,7 +521,7 @@ describe("MCP tool surface", () => {
     expect(tr.status, JSON.stringify(tr.error)).toBe("done");
     const text = await call("get_transcript");
     expect(text.transcript).toMatch(/#1 Here/);
-    expect(text.fillers.length).toBe(2);
+    expect(text.fillers.length).toBe(haveWhisper ? 2 : 1); // the ONNX base model drops the "uh"
     const edited = await call("edit", { ops: [{ op: "remove_retakes" }, { op: "remove_fillers" }, { op: "remove_silences" }] });
     expect(edited.notes.join(" ")).toMatch(/chosen by fake-model/);
     expect(edited.revisionBefore).toBeGreaterThan(0);
@@ -557,12 +559,6 @@ describe("MCP tool surface", () => {
       expect(JSON.stringify(await callError("applyTextToSpeech", { text: "Hello" }))).toMatch(/not available/i);
     }
     // Tools that need software this machine lacks answer with a clear error, never a hang.
-    if (!haveWhisper) {
-      await call("addMedia", { mediaId: (imp.addedIds as string[])[1] });
-      const tr = await call("transcribeClip", { waitSeconds: 30 });
-      expect(tr.status).toBe("failed");
-      expect(tr.error.message).toMatch(/whisper/i);
-    }
   });
 
   it("drives the desktop-app support tools", { timeout: 120_000 }, async () => {
@@ -580,7 +576,7 @@ describe("MCP tool surface", () => {
     const settings = await call("getSettings");
     expect(settings.shortcutMap).toBe("edits");
     // What this computer can do, so the app can grey out the rest.
-    expect(settings.features).toEqual({ transcription: haveWhisper && fs.existsSync(host.settings.whisperModelPath), speech: canSpeak, vision: true });
+    expect(settings.features).toEqual({ transcription: true, speech: canSpeak, vision: true });
     expect((await call("updateSettings", { shortcutMap: "premiere", minSilenceSeconds: 0.4 })).shortcutMap).toBe("premiere");
     expect((await call("getSettings")).minSilenceSeconds).toBe(0.4);
     // Voiceover recording needs the desktop app (tested end to end in apps/desktop/test).

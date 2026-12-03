@@ -62,6 +62,21 @@ if (!voices.count) throw new Error("eSpeak NG has no voices");
 const tts = await call("applyTextToSpeech", { text: "Made on Android", start: 0.5 });
 console.log(`voiceover ${tts.elementId} (${tts.durationSeconds}s)`);
 
+if (process.env.JAMCUT_EMULATOR_SKIP_TRANSCRIPT !== "1") {
+  // Whisper base (ONNX, about 78 MB) downloads into the app's workspace on first use. A full
+  // sentence: a one-second phrase in eSpeak's voice is too little for the small model.
+  step("transcribe a spoken sentence with Whisper on the device");
+  const said = await call("applyTextToSpeech", { text: "This short video was edited on a phone. The captions come from the words you hear.", start: 3 });
+  const tr = await call("transcribeClip", { elementId: said.elementId, waitSeconds: 1500 });
+  if (tr.status !== "done") throw new Error(`transcription ${tr.status}: ${JSON.stringify(tr.error ?? tr.message)}`);
+  const transcript = await call("get_transcript", { mediaId: tr.result.transcribed[0].mediaId });
+  const text = transcript.words.map((w) => w.text).join(" ");
+  console.log(`transcript (${transcript.model}): ${text}`);
+  const heard = ["video", "edited", "phone", "captions", "words"].filter((w) => new RegExp(`\\b${w}\\b`, "i").test(text));
+  if (heard.length < 4) throw new Error(`the transcript misses most of the sentence: ${text}`);
+  await call("undo");
+}
+
 step("render a frame with the WebView compositor");
 const frame = await call("captureFrame", { timeSeconds: 1 });
 console.log(`frame ${frame.path} ${frame.width}x${frame.height}`);
