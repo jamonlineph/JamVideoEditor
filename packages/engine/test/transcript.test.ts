@@ -157,3 +157,18 @@ describe.runIf(!haveWhisper && !!onnx && canSpeak)("transcription with Whisper b
     expect(Object.values(host.project.elements).filter((e) => e.type === "caption").length).toBeGreaterThanOrEqual(6);
   });
 });
+
+describe("word timing from the audio", () => {
+  it("finds voiced runs and keeps pauses between them", async () => {
+    const { voicedRuns } = await import("../src/transcript/onnxWhisper.js");
+    const SR = 16000;
+    const pcm = new Float32Array(SR * 3);
+    // Tone 0.2-1.0 s, a 0.1 s dip (a break between words), tone to 1.3 s, a 0.9 s pause, tone 2.2-2.8 s.
+    const tone = (a: number, b: number) => { for (let i = Math.round(a * SR); i < Math.round(b * SR); i++) pcm[i] = 0.3 * Math.sin(i / 5); };
+    tone(0.2, 1.0);
+    tone(1.1, 1.3);
+    tone(2.2, 2.8);
+    const runs = voicedRuns(pcm, 0, 3).map(([a, b]) => [Number(a.toFixed(2)), Number(b.toFixed(2))]);
+    expect(runs).toEqual([[0.2, 1.3], [2.2, 2.8]]);
+  });
+});

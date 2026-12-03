@@ -6,9 +6,11 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const tsc = path.join(root, "node_modules", ".bin", "tsc");
-execFileSync(tsc, ["-b", "packages/core", "packages/renderer", "packages/engine", "packages/mcp"], { cwd: root, stdio: "inherit" });
-execFileSync(tsc, ["-p", "packages/render-host"], { cwd: root, stdio: "inherit" });
+// TypeScript's own entry point run with this Node, which works the same on Windows (where
+// node_modules/.bin holds tsc.cmd, which execFileSync cannot start without a shell).
+const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
+execFileSync(process.execPath, [tsc, "-b", "packages/core", "packages/renderer", "packages/engine", "packages/mcp"], { cwd: root, stdio: "inherit" });
+execFileSync(process.execPath, [tsc, "-p", "packages/render-host"], { cwd: root, stdio: "inherit" });
 
 const host = path.join(root, "packages", "render-host");
 const common = { bundle: true, platform: "node", format: "cjs", external: ["electron"], sourcemap: true, logLevel: "warning", conditions: ["@jamcut/source"] };

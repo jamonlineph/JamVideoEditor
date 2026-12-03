@@ -67,7 +67,9 @@ function buildVision() {
   if (platform !== "darwin" || process.platform !== "darwin") return;
   const src = path.join(root, "packages", "engine", "native", "vision.swift");
   const file = path.join(out, "jamcut-vision");
-  const target = arch === "arm64" ? "arm64-apple-macos12" : "x86_64-apple-macos12";
+  // macOS 14: the helper uses Vision's instance masks (VNGenerateForegroundInstanceMaskRequest).
+  // On older macOS the engine uses its ONNX models instead (visionBackend in vision/helper.ts).
+  const target = arch === "arm64" ? "arm64-apple-macos14" : "x86_64-apple-macos14";
   execFileSync("swiftc", ["-O", "-target", target, "-o", file, src], { stdio: "inherit" });
   console.log(`vision  -> ${path.relative(root, file)}`);
 }

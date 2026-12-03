@@ -1,5 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -31,6 +32,8 @@ export function visionAvailable(): boolean {
 /** Which implementation detects subjects here: "apple" (Vision framework) or "onnx". */
 export function visionBackend(): "apple" | "onnx" {
   if (process.env.JAMCUT_VISION_BACKEND === "onnx") return "onnx";
+  // The helper is built for macOS 14 (Darwin 23) and later.
+  if (process.platform === "darwin" && Number(os.release().split(".")[0]) < 23 && !process.env.JAMCUT_VISION) return "onnx";
   try {
     return visionHelperPath() ? "apple" : "onnx";
   } catch {

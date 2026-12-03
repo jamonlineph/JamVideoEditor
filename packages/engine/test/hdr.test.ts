@@ -54,8 +54,10 @@ function hdrClip(name: string, transfer: "smpte2084" | "arib-std-b67", patches: 
   const tmp = path.join(MEDIA_DIR, `${process.pid}-${name}`);
   execFileSync("ffmpeg", [
     "-v", "error", "-y", "-stream_loop", "-1", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", `${W}x${H}`, "-r", "30", "-i", rawFile, "-t", "1",
-    "-vf", "scale=out_color_matrix=bt2020:out_range=tv,format=yuv420p10le",
-    "-c:v", "libx265", "-x265-params", `lossless=1:log-level=error${x265}`,
+    // The color tags go on the frames (setparams) and into x265's own settings as well as the
+    // output options: FFmpeg 8 takes them from the frames and dropped the output options alone.
+    "-vf", `scale=out_color_matrix=bt2020:out_range=tv,format=yuv420p10le,setparams=range=tv:color_primaries=bt2020:color_trc=${transfer}:colorspace=bt2020nc`,
+    "-c:v", "libx265", "-x265-params", `lossless=1:log-level=error:colorprim=bt2020:transfer=${transfer}:colormatrix=bt2020nc${x265}`,
     "-color_primaries", "bt2020", "-color_trc", transfer, "-colorspace", "bt2020nc", tmp,
   ]);
   fs.rmSync(rawFile);
