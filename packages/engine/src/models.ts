@@ -143,6 +143,9 @@ export async function ensureModel(workspaceModels: string, spec: ModelSpec, job?
   } catch (e) {
     fs.rmSync(tmp, { force: true });
     if (job?.signal.aborted) throw new EditError("INTERNAL", "Cancelled");
-    throw new EditError("FILE_NOT_FOUND", `Could not download the ${spec.id} model (${(e as Error).message}). Download ${spec.url} yourself and put it in ${workspaceModels} as ${spec.file}.`, { path: out });
+    // fetch() reports "fetch failed" and keeps the reason (DNS, TLS, refused) in `cause`.
+    const cause = (e as { cause?: { message?: string; code?: string } }).cause;
+    const why = [(e as Error).message, cause?.code ?? cause?.message].filter(Boolean).join(": ");
+    throw new EditError("FILE_NOT_FOUND", `Could not download the ${spec.id} model (${why}). Download ${spec.url} yourself and put it in ${workspaceModels} as ${spec.file}.`, { path: out });
   }
 }

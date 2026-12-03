@@ -139,12 +139,23 @@ function runs(indices: number[]): [number, number][] {
   return out;
 }
 
+const stem = (t: string) => (t.length > 3 ? t.replace(/(es|s)$/, "") : t);
 const tokenize = (words: TimelineWord[]) =>
   words
     .filter((w) => !w.isFiller)
     .map((w) => normalizeWord(w.text))
     .filter(Boolean)
-    .map((t) => (t.length > 3 ? t.replace(/(es|s)$/, "") : t));
+    .map(stem);
+
+/** The first two tokens from word index `i` on, skipping fillers. */
+function openingAt(words: TimelineWord[], i: number): string {
+  const out: string[] = [];
+  for (let k = i; k < words.length && out.length < 2; k++) {
+    const t = words[k].isFiller ? "" : stem(normalizeWord(words[k].text));
+    if (t) out.push(t);
+  }
+  return out.length === 2 ? out.join(" ") : "";
+}
 
 interface Sentence {
   from: number;
@@ -152,13 +163,19 @@ interface Sentence {
   tokens: string[];
 }
 
-/** Split timeline words into sentences at punctuation or long pauses. */
-export function sentences(words: TimelineWord[], pauseSeconds = 0.6): Sentence[] {
+/**
+ * Split timeline words into sentences at punctuation or long pauses, and where the speaker starts
+ * over: a short pause, then the sentence's first two words again ("second, cut the silences …
+ * second, cut every single silence"). Transcripts often leave out the period between such takes.
+ */
+export function sentences(words: TimelineWord[], pauseSeconds = 0.6, restartPauseSeconds = 0.25): Sentence[] {
   const out: Sentence[] = [];
   let from = 0;
   for (let i = 0; i < words.length; i++) {
     const next = words[i + 1];
-    if (!next || endsSentence(words[i].text) || next.start - words[i].end >= pauseSeconds) {
+    const gap = next ? next.start - words[i].end : 0;
+    const restart = !!next && i > from && gap >= restartPauseSeconds && openingAt(words, from) !== "" && openingAt(words, i + 1) === openingAt(words, from);
+    if (!next || endsSentence(words[i].text) || gap >= pauseSeconds || restart) {
       out.push({ from, to: i, tokens: tokenize(words.slice(from, i + 1)) });
       from = i + 1;
     }

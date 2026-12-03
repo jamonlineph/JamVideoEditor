@@ -88,16 +88,17 @@ describe.runIf(canTranscribe && canSpeak)("retake detection in edits", () => {
 
     // Same engine, model switched on: the model picks the first "Second, cut the silences." take.
     const words = timelineWords(host.project, host.transcripts.all()).words;
-    const second = words.filter((x) => normalizeWord(x.text) === "second").map((x) => x.id);
-    // (whisper.cpp's large model hears "silences", the ONNX base model "silence".)
-    const silences = words.find((x) => /^silences?$/.test(normalizeWord(x.text)))!.id;
-    const ai = new FakeAi(() => ({ retakes: [{ fromId: second[0], toId: silences, reason: "repeated" }] }));
+    // The first take runs from the first "second" to the word before the next one (its last word
+    // is "silences" or "silence", depending on the model and the processor it ran on).
+    const seconds = words.map((x, i) => (normalizeWord(x.text) === "second" ? i : -1)).filter((i) => i >= 0);
+    expect(seconds).toHaveLength(2);
+    const ai = new FakeAi(() => ({ retakes: [{ fromId: words[seconds[0]].id, toId: words[seconds[1] - 1].id, reason: "repeated" }] }));
     Object.defineProperty(host, "ai", { value: ai });
     const r2 = await host.transcripts.edit([{ op: "remove_retakes" }], "t");
     expect(r2.notes[0]).toMatch(/1 retake chosen by fake-model/);
     const text = timelineWords(host.project, host.transcripts.all()).words.map((x) => normalizeWord(x.text)).join(" ");
     expect(text).toContain("second cut every single silence");
-    expect(text).not.toMatch(/the silences?\b/);
+    expect(text.match(/\bsecond\b/g)).toHaveLength(1);
   });
 });
 

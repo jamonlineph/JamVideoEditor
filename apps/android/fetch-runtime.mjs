@@ -206,6 +206,11 @@ for (const abi of abis) {
   const assets = path.join(stage, "assets", "runtime");
   fs.mkdirSync(assets, { recursive: true });
   fs.writeFileSync(path.join(assets, `${abi}.json`), JSON.stringify(manifest, null, 2) + "\n");
+  // Root certificates for HTTPS (model downloads). Android's own store names its files with
+  // OpenSSL's old hash, which OpenSSL 3 does not look up, so the app points SSL_CERT_FILE here.
+  const certs = path.join(usr, "etc", "tls", "cert.pem");
+  if (!fs.existsSync(certs)) throw new Error(`${abi}: the ca-certificates package has no etc/tls/cert.pem`);
+  fs.copyFileSync(certs, path.join(assets, "cert.pem"));
   const bytes = fs.readdirSync(out).reduce((n, f) => n + fs.statSync(path.join(out, f)).size, 0);
   console.log(`  ${Object.keys(manifest.bin).length} programs and ${packaged.size - Object.keys(manifest.bin).length} libraries, ${(bytes / 1e6).toFixed(1)} MB`);
 

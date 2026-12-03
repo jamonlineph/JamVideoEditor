@@ -170,8 +170,10 @@ final class Engine {
         } catch (Exception e) {
             throw new IOException("Could not set up the engine's programs: " + e.getMessage());
         }
-        // An empty OpenSSL configuration, so nothing looks for Termux's.
+        // An empty OpenSSL configuration, so nothing looks for Termux's, and the root certificates
+        // HTTPS checks against (from Termux's ca-certificates; see fetch-runtime.mjs).
         writeText(new File(runtime, "openssl.cnf"), "");
+        copyAssets("runtime/cert.pem", new File(runtime, "cert.pem"));
 
         // The engine and the editor's page: unpacked again whenever the app changes.
         rt.app = new File(files, "app");
@@ -221,6 +223,7 @@ final class Engine {
         env.put("PATH", rt.bin.getPath() + ":/system/bin");
         env.put("LD_LIBRARY_PATH", rt.lib.getPath());
         env.put("OPENSSL_CONF", new File(rt.bin.getParentFile(), "openssl.cnf").getPath());
+        env.put("SSL_CERT_FILE", new File(rt.bin.getParentFile(), "cert.pem").getPath());
         env.put("SSL_CERT_DIR", "/system/etc/security/cacerts");
         env.put("ESPEAK_DATA_PATH", rt.app.getPath());
         env.put("JAMCUT_WORKSPACE", workspace().getPath());
