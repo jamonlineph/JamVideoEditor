@@ -1,6 +1,7 @@
 import type {
   CaptionElement,
   CaptionWord,
+  CompoundElement,
   ColorGrade,
   ColorSettings,
   Crop,
@@ -26,6 +27,7 @@ import { defaultTextStyle } from "../defaults.js";
 import type { CaptionStyleData } from "../catalog/text.js";
 import { sourceTimeAt } from "./timeMap.js";
 import { pictureMediaId } from "../ops/stabilize.js";
+import { MAX_NESTING, sequenceProject } from "../timeline/sequences.js";
 
 export interface RenderSize {
   width: number;
@@ -123,6 +125,15 @@ export interface StickerLayer extends LayerCommon {
   fillColor: string;
 }
 
+/** A compound clip: its nested sequence's layers, drawn together and then placed like one picture. */
+export interface GroupLayer extends LayerCommon {
+  kind: "group";
+  /** Size of the group's picture (the canvas size times the clip's scale). */
+  width: number;
+  height: number;
+  layers: SceneLayer[];
+}
+
 export interface AdjustmentLayer {
   kind: "adjustment";
   elementId: string;
@@ -137,11 +148,11 @@ export interface TransitionLayer {
   type: string;
   /** 0..1 */
   progress: number;
-  from: MediaLayer | null;
-  to: MediaLayer | null;
+  from: MediaLayer | GroupLayer | null;
+  to: MediaLayer | GroupLayer | null;
 }
 
-export type DrawLayer = MediaLayer | TextLayer | CaptionLayer | ShapeLayer | StickerLayer;
+export type DrawLayer = MediaLayer | TextLayer | CaptionLayer | ShapeLayer | StickerLayer | GroupLayer;
 export type SceneLayer = DrawLayer | AdjustmentLayer | TransitionLayer;
 
 export interface Scene {
@@ -404,9 +415,27 @@ export function resolveCaptionStyle(el: CaptionElement): { style: TextStyle; dat
   return { style: defaultTextStyle({ ...data.style, ...el.styleOverrides }), data };
 }
 
-function drawLayer(project: Project, el: Element, t: number, size: RenderSize): DrawLayer | AdjustmentLayer | null {
+/** Nesting depth of the compound clip being evaluated (evaluation is synchronous). */
+let nesting = 0;
+
+function groupLayer(project: Project, el: CompoundElement, t: number, size: RenderSize, opts: SceneOptions): GroupLayer | null {
+  const seq = project.sequences?.[el.sequenceId];
+  if (!seq || nesting >= MAX_NESTING) return null;
+  const { scale, ...base } = common(el, t, size);
+  nesting++;
+  try {
+    const inner = evaluateScene(sequenceProject(project, seq), el.sourceInSourceSeconds + (t - el.start), size, opts);
+    return { ...base, kind: "group", width: size.width * scale, height: size.height * scale, layers: inner.layers };
+  } finally {
+    nesting--;
+  }
+}
+
+function drawLayer(project: Project, el: Element, t: number, size: RenderSize, opts: SceneOptions = {}): DrawLayer | AdjustmentLayer | null {
   const short = Math.min(size.width, size.height);
   switch (el.type) {
+    case "compound":
+      return groupLayer(project, el, t, size, opts);
     case "video":
     case "image":
       return mediaLayer(project, el, t, size);
@@ -481,7 +510,11 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize): 
 
 const active = (el: Element, t: number) => el.start <= t + EPS && t < el.start + el.duration - EPS;
 
-function mainLayers(project: Project, t: number, size: RenderSize): SceneLayer[] {
+interface SceneOptions {
+  hideCaptions?: boolean;
+}
+
+function mainLayers(project: Project, t: number, size: RenderSize, opts: SceneOptions): SceneLayer[] {
   const main = mainTrack(project);
   if (main.hidden) return [];
   for (const tr of project.transitions) {
@@ -491,14 +524,14 @@ function mainLayers(project: Project, t: number, size: RenderSize): SceneLayer[]
     const cut = to.start;
     const half = tr.durationSeconds / 2;
     if (t >= cut - half - EPS && t < cut + half - EPS) {
-      const asMedia = (el: Element) => (el.type === "video" || el.type === "image" ? mediaLayer(project, el, t, size, true) : null);
+      const asMedia = (el: Element) => (el.type === "video" || el.type === "image" ? mediaLayer(project, el, t, size, true) : el.type === "compound" ? groupLayer(project, el, t, size, opts) : null);
       return [{ kind: "transition", elementId: tr.id, type: tr.type, progress: Math.max(0, Math.min(1, (t - (cut - half)) / tr.durationSeconds)), from: asMedia(from), to: asMedia(to) }];
     }
   }
   for (const id of main.elementIds) {
     const el = project.elements[id];
     if (el && active(el, t)) {
-      const layer = drawLayer(project, el, t, size);
+      const layer = drawLayer(project, el, t, size, opts);
       return layer ? [layer] : [];
     }
   }
@@ -506,31 +539,34 @@ function mainLayers(project: Project, t: number, size: RenderSize): SceneLayer[]
 }
 
 /** Everything the compositor needs to draw one frame, bottom layer first. */
-export function evaluateScene(project: Project, timeSeconds: number, size: RenderSize, opts: { hideCaptions?: boolean } = {}): Scene {
-  const layers: SceneLayer[] = mainLayers(project, timeSeconds, size);
+export function evaluateScene(project: Project, timeSeconds: number, size: RenderSize, opts: SceneOptions = {}): Scene {
+  const layers: SceneLayer[] = mainLayers(project, timeSeconds, size, opts);
   for (let i = 1; i < project.tracks.length; i++) {
     const track = project.tracks[i];
     if (track.hidden || isAudioKind(track.kind) || (opts.hideCaptions && track.kind === "caption")) continue;
     for (const id of track.elementIds) {
       const el = project.elements[id];
       if (!el || !active(el, timeSeconds)) continue;
-      const layer = drawLayer(project, el, timeSeconds, size);
+      const layer = drawLayer(project, el, timeSeconds, size, opts);
       if (layer) layers.push(layer);
     }
   }
   return { timeSeconds, width: size.width, height: size.height, backgroundColor: project.canvas.backgroundColor, layers };
 }
 
-/** Media layers in a scene, including both sides of a transition. */
-export function sceneMediaLayers(scene: Scene): MediaLayer[] {
+/** Media layers in a scene, including both sides of a transition and those inside compound clips. */
+export function sceneMediaLayers(scene: Pick<Scene, "layers">): MediaLayer[] {
   const out: MediaLayer[] = [];
-  for (const l of scene.layers) {
+  const visit = (l: SceneLayer | null) => {
+    if (!l) return;
     if (l.kind === "media") out.push(l);
+    else if (l.kind === "group") l.layers.forEach(visit);
     else if (l.kind === "transition") {
-      if (l.from) out.push(l.from);
-      if (l.to) out.push(l.to);
+      visit(l.from);
+      visit(l.to);
     }
-  }
+  };
+  scene.layers.forEach(visit);
   return out;
 }
 

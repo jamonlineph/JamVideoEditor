@@ -503,6 +503,23 @@ export const AdjustmentElementSchema = z.object({
   effects: z.array(EffectInstanceSchema),
 });
 
+/**
+ * A compound clip: a stretch of a nested sequence (Project.sequences) drawn as one clip. Every
+ * instance of the same sequence shows the same contents; its own transform, look and volume apply
+ * to the whole group.
+ */
+export const CompoundElementSchema = z.object({
+  type: z.literal("compound"),
+  ...timedBase,
+  ...visualProps,
+  sequenceId: Id,
+  /** Where in the sequence this clip starts (seconds of sequence time). */
+  sourceInSourceSeconds: z.number().min(0),
+  /** Gain applied to all the sound inside (1 = as mixed inside). */
+  volume: z.number().min(0).max(4),
+  muted: z.boolean(),
+});
+
 export const ElementSchema = z.discriminatedUnion("type", [
   VideoElementSchema,
   ImageElementSchema,
@@ -512,6 +529,7 @@ export const ElementSchema = z.discriminatedUnion("type", [
   ShapeElementSchema,
   StickerElementSchema,
   AdjustmentElementSchema,
+  CompoundElementSchema,
 ]);
 
 export type VideoElement = z.infer<typeof VideoElementSchema>;
@@ -522,9 +540,10 @@ export type CaptionElement = z.infer<typeof CaptionElementSchema>;
 export type ShapeElement = z.infer<typeof ShapeElementSchema>;
 export type StickerElement = z.infer<typeof StickerElementSchema>;
 export type AdjustmentElement = z.infer<typeof AdjustmentElementSchema>;
+export type CompoundElement = z.infer<typeof CompoundElementSchema>;
 export type Element = z.infer<typeof ElementSchema>;
 export type ElementType = Element["type"];
-export const ELEMENT_TYPES: ElementType[] = ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment"];
+export const ELEMENT_TYPES: ElementType[] = ["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment", "compound"];
 
 export type VisualElement = Exclude<Element, AudioElement | AdjustmentElement>;
 export type SourcedElement = VideoElement | AudioElement;
@@ -678,6 +697,22 @@ export const MulticamGroupSchema = z.object({
 });
 export type MulticamGroup = z.infer<typeof MulticamGroupSchema>;
 
+/**
+ * A nested sequence: its own tracks, elements and transitions on a clock that starts at 0. Its
+ * elements live only here (not in Project.elements); compound elements show it on the timeline.
+ */
+export const SequenceSchema = z.object({
+  id: Id,
+  name: z.string(),
+  /** Index 0 is the sequence's main track. */
+  tracks: z.array(TrackSchema).min(1),
+  elements: z.record(Id, ElementSchema),
+  transitions: z.array(TransitionSchema),
+  /** Length of the sequence: the end of its last element. */
+  durationSeconds: z.number().positive(),
+});
+export type Sequence = z.infer<typeof SequenceSchema>;
+
 export const ProjectSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   id: Id,
@@ -701,5 +736,7 @@ export const ProjectSchema = z.object({
   brief: z.string(),
   /** Multicam groups by id (see VideoElement.multicam). */
   multicams: z.record(Id, MulticamGroupSchema).optional(),
+  /** Nested sequences shown by compound clips, by id. */
+  sequences: z.record(Id, SequenceSchema).optional(),
 });
 export type Project = z.infer<typeof ProjectSchema>;

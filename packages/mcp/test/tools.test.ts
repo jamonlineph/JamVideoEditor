@@ -7,7 +7,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { EngineHost, visionHelperPath } from "@jamcut/engine";
 import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
-import { MEDIA_DIR, canSpeak, haveWhisper, speechClip, tempWorkspace, testMedia } from "../../engine/test/media.js";
+import { MEDIA_DIR, canSpeak, haveWhisper, rgbAt, speechClip, tempWorkspace, testMedia } from "../../engine/test/media.js";
 import { execFileSync } from "node:child_process";
 import { FakeAi } from "../../engine/test/fakeAi.js";
 
@@ -647,6 +647,43 @@ describe("MCP tool surface", () => {
     const direct = await call("createMulticam", { angles: [{ mediaId: medWide, offsetSeconds: 0, label: "Wide" }, { mediaId: medClose, offsetSeconds: 3.2, label: "Close" }] });
     expect(host.project.multicams![direct.groupId].angles[1].label).toBe("Close");
     expect(JSON.stringify(await callError("createMulticam", { angles: [{ mediaId: medWide, offsetSeconds: 0 }, { mediaId: medClose }] }))).toMatch(/every angle or for none/);
+  });
+
+  it("groups clips into a compound clip and breaks it apart", async () => {
+    const m = testMedia();
+    await call("newProject", { name: "Compound", canvas: { aspectRatio: "9:16", resolution: "720p" } });
+    const imp = await call("importToMediaPanel", { paths: [m.clipA, m.clipB] });
+    const [medA, medB] = imp.addedIds as string[];
+    const a = (await call("addMedia", { mediaId: medA })).elementId;
+    const b = (await call("addMedia", { mediaId: medB })).elementId;
+    const title = (await call("addText", { text: "Part one", start: 1, duration: 3 })).elementId;
+    const probe = async () => {
+      const f = await call("captureFrame", { time: 2, shortSide: 180, format: "png" });
+      expect(f.warnings ?? []).toEqual([]);
+      return [[0.3, 0.2], [0.5, 0.5], [0.7, 0.8]].map(([x, y]) => rgbAt(f.path, x, y));
+    };
+    const before = await probe();
+    await call("setSelection", { elementIds: [a, title] });
+    const made = await call("createCompoundClip", { name: "Part one" });
+    expect(made.groupedIds).toEqual(expect.arrayContaining([a, title]));
+    const info = await call("getCompoundClip", { elementId: made.elementId });
+    expect(info.name).toBe("Part one");
+    expect(info.tracks.map((t: Json) => t.kind)).toEqual(["main", "text"]);
+    expect(info.shows).toEqual({ fromSeconds: 0, toSeconds: 6 });
+    // Renders the same as the clips it holds.
+    const after = await probe();
+    after.forEach((px, i) => px.forEach((c, k) => expect(Math.abs(c - before[i][k]), `probe ${i}`).toBeLessThanOrEqual(3)));
+    // Its own transform applies to the whole group: at half size the corner shows the background.
+    await call("setTransform", { elementId: made.elementId, scale: 0.5 });
+    const f = await call("captureFrame", { time: 2, shortSide: 180, format: "png" });
+    expect(rgbAt(f.path, 0.05, 0.05).every((c) => c < 10)).toBe(true);
+    await call("undo");
+    const broken = await call("breakApartCompoundClip", { elementId: made.elementId });
+    expect(broken.elementIds).toHaveLength(2);
+    expect(host.project.sequences ?? {}).toEqual({});
+    expect(host.project.tracks[0].elementIds.map((id) => host.project.elements[id].type)).toEqual(["video", "video"]);
+    expect(host.project.tracks[0].elementIds[1]).toBe(b);
+    expect(JSON.stringify(await callError("getCompoundClip", { elementId: b }))).toMatch(/not a compound clip/);
   });
 
   it("covers every registered tool", () => {

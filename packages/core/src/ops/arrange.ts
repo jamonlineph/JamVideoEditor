@@ -41,7 +41,7 @@ export function insertIntoMain(ctx: EditContext, el: Element, opts: { index?: nu
   const project = ctx.draft;
   const main = mainTrack(project);
   if (main.locked) throw new EditError("TRACK_LOCKED", "The main track is locked");
-  if (el.type !== "video" && el.type !== "image") throw new EditError("INCOMPATIBLE_TRACK", `${el.type} elements cannot go on the main track`);
+  if (el.type !== "video" && el.type !== "image" && el.type !== "compound") throw new EditError("INCOMPATIBLE_TRACK", `${el.type} elements cannot go on the main track`);
   let index = main.elementIds.length;
   if (opts.index !== undefined) index = Math.max(0, Math.min(opts.index, main.elementIds.length));
   else if (opts.atTime !== undefined) {
@@ -266,7 +266,7 @@ export function convertToOverlay(ctx: EditContext, el: Element, opts: { start?: 
 export function convertToMain(ctx: EditContext, el: Element, opts: { index?: number } = {}) {
   const project = ctx.draft;
   if (isOnMain(project, el)) throw new EditError("INVALID_ARGUMENT", `${el.id} is already on the main track`);
-  if (el.type !== "video" && el.type !== "image") throw new EditError("INCOMPATIBLE_TRACK", `${el.type} elements cannot go on the main track`);
+  if (el.type !== "video" && el.type !== "image" && el.type !== "compound") throw new EditError("INCOMPATIBLE_TRACK", `${el.type} elements cannot go on the main track`);
   assertUnlocked(project, el);
   const index = opts.index ?? mainIndexAtTime(ctx, el.start);
   el.transform = defaultTransform({ fit: "cover" });

@@ -16,6 +16,7 @@ const COLORS: Record<string, string> = {
   shape: "var(--shape)",
   sticker: "var(--sticker)",
   adjustment: "var(--adjust)",
+  compound: "repeating-linear-gradient(135deg, var(--compound) 0 10px, #93294d 10px 20px)",
 };
 const SNAP_PX = 8;
 const MIN_ZOOM = 0.05;

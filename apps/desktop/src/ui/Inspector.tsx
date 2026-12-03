@@ -16,6 +16,7 @@ import {
   WHEELS,
   evaluateKeyframes,
   mainTrack,
+  sequenceUsers,
   parseEffectProperty,
   type EffectInstance,
   type Element,
@@ -197,6 +198,7 @@ export function Inspector() {
           {el.start.toFixed(2)}s → {(el.start + el.duration).toFixed(2)}s ({el.duration.toFixed(2)}s)
         </div>
         {el.type === "video" && el.multicam && <AngleStrip el={el} project={project} />}
+        {el.type === "compound" && <CompoundStrip el={el} project={project} />}
       </div>
       {tabs.length > 1 && (
         <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
@@ -222,6 +224,37 @@ export function Inspector() {
       </div>
     </div>
   );
+}
+
+/** What a compound clip holds, and the way back to its clips. */
+function CompoundStrip({ el, project }: { el: Extract<Element, { type: "compound" }>; project: Project }) {
+  const seq = project.sequences?.[el.sequenceId];
+  if (!seq) return null;
+  const count = Object.keys(seq.elements).length;
+  const others = sequenceUsers(project, seq.id).length - 1;
+  return (
+    <div className="angle-strip compound-strip">
+      <div className="angle-strip-title">
+        <EditorIcon name="layers" /> Compound clip
+      </div>
+      <div className="compound-strip-row">
+        <span className="muted small">
+          {count} {count === 1 ? "clip" : "clips"} inside{others > 0 ? ` · shared with ${others} other${others === 1 ? "" : "s"}` : ""}
+        </span>
+        <button title="Put the clips inside back on the timeline" onClick={() => void breakApart(el.id)}>Break apart</button>
+      </div>
+    </div>
+  );
+}
+
+async function breakApart(elementId: string) {
+  const r = await live.run<{ elementIds: string[] }>("breakApartCompoundClip", { elementId });
+  if (r?.elementIds.length) void live.call("setSelection", { elementIds: r.elementIds }).catch(() => {});
+}
+
+async function groupIntoCompound(elementIds: string[]) {
+  const r = await live.run<{ elementId: string }>("createCompoundClip", { elementIds });
+  if (r) void live.call("setSelection", { elementIds: [r.elementId] }).catch(() => {});
 }
 
 /** Camera angles of a multicam clip: click (or press 1-9) to cut to one at the playhead. */
@@ -430,6 +463,7 @@ function Unavailable({ features, need }: { features: Features | null; need: keyo
 function MultiPanel({ project, ids }: { project: Project; ids: string[] }) {
   const media = ids.filter((id) => ["video", "image"].includes(project.elements[id]?.type));
   const videos = ids.filter((id) => project.elements[id]?.type === "video");
+  const grouping = ids.filter((id) => project.elements[id]);
   const selectedCaption = project.elements[ids[0]];
   const allSelectedAreCaptions = selectedCaption?.type === "caption" && ids.every((id) => project.elements[id]?.type === "caption");
   return (
@@ -443,6 +477,7 @@ function MultiPanel({ project, ids }: { project: Project; ids: string[] }) {
         <div className="row" style={{ flexWrap: "wrap" }}>
           <button onClick={() => run("splitAt", { times: [ui.get().playhead], elementIds: ids })}>Split at playhead</button>
           {media.length === 2 && <button onClick={() => run("splitScreen", { elementIds: media })}>Split screen</button>}
+          {grouping.length === ids.length && <button title="Group these clips into one compound clip you can move, trim, grade and reuse as one" onClick={() => void groupIntoCompound(ids)}>Group into compound clip</button>}
           {videos.length >= 2 && videos.length <= 16 && <button title="Sync these clips by their sound and make one multicam clip you can cut between" onClick={() => void createMulticamFrom(videos)}>Create multicam</button>}
           <button onClick={() => run("delete", { elementIds: ids })}>Delete</button>
         </div>

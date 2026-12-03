@@ -267,4 +267,20 @@ describe("desktop app", () => {
     const angles = await app.eval<number[]>(`window.jamcut.live.state.project.tracks.find((t) => t.kind === "main").elementIds.map((id) => window.jamcut.live.state.project.elements[id]).filter((e) => e.multicam?.groupId === ${JSON.stringify(mc.groupId)}).map((e) => e.multicam.angle)`);
     expect(angles).toEqual([0, 1, 0]);
   });
+
+  it("groups clips into a compound clip and breaks it apart from the inspector", async () => {
+    const [first] = await mainIds();
+    const title = (await agent.call<{ elementId: string }>("addText", { text: "Grouped", start: 0, duration: 1.5 })).elementId;
+    await app.call("setSelection", { elementIds: [first, title] });
+    await app.waitFor(`!!document.querySelector(".inspector .kind")?.textContent.startsWith("Selection")`);
+    expect(await app.eval(clickButton("Group into compound clip", ".inspector"))).toBe(true);
+    await app.waitFor(`window.jamcut.live.state.project.elements[window.jamcut.live.state.project.tracks[0].elementIds[0]]?.type === "compound"`);
+    await app.waitFor(`!!document.querySelector(".compound-strip")`);
+    expect(await app.eval(`document.querySelector(".compound-strip .muted").textContent`)).toMatch(/^2 clips inside/);
+    expect(await app.eval(`!!document.querySelector(".lane.main .clip-compound")`)).toBe(true);
+    await shot("compound-inspector");
+    expect(await app.eval(clickButton("Break apart", ".compound-strip"))).toBe(true);
+    await app.waitFor(`window.jamcut.live.state.project.elements[window.jamcut.live.state.project.tracks[0].elementIds[0]]?.type === "video"`);
+    expect(await app.eval(`Object.keys(window.jamcut.live.state.project.sequences ?? {}).length`)).toBe(0);
+  });
 });

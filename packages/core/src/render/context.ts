@@ -2,6 +2,7 @@ import type { MediaAsset, Project } from "../schema.js";
 import { isBuiltinLut } from "./luts.js";
 import { resolveCaptionStyle } from "./scene.js";
 import { exactFps, fpsRational } from "../units.js";
+import { allElements } from "../timeline/sequences.js";
 
 /** What a compositor host needs to read each media file the project draws. */
 export interface MediaRenderInfo {
@@ -48,7 +49,7 @@ export interface UserFont {
 /** Font families a project's text and captions use. */
 export function projectFontFamilies(project: Project): Set<string> {
   const families = new Set<string>();
-  for (const el of Object.values(project.elements)) {
+  for (const el of allElements(project)) {
     if (el.type === "text") families.add(el.style.fontFamily);
     if (el.type === "caption") families.add(resolveCaptionStyle(el).style.fontFamily);
   }
@@ -68,7 +69,7 @@ export function renderContextFor(project: Project, opts: { ffmpeg: string; hideC
   const warnings: string[] = [];
   const used = new Set<string>();
   const luts: Record<string, string> = {};
-  for (const el of Object.values(project.elements)) {
+  for (const el of allElements(project)) {
     if (el.type === "video" || el.type === "image") used.add(el.mediaId);
     if (el.type === "video" && el.stabilization) used.add(el.stabilization.mediaId);
     if (el.type === "sticker" && el.cutoutMaskId) used.add(el.cutoutMaskId);

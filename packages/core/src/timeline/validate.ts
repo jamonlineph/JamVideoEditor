@@ -2,6 +2,7 @@ import type { Project } from "../schema.js";
 import { ProjectSchema } from "../schema.js";
 import { EPS } from "../units.js";
 import { compatibleKinds, mainTrack } from "./query.js";
+import { nestedSequenceIds } from "./sequences.js";
 import { timelineDurationFor } from "../speed.js";
 
 /** Returns a list of invariant violations (empty when the project is consistent). */
@@ -54,6 +55,25 @@ export function validateProject(project: Project): string[] {
     if (el.type === "video" && el.stabilization && !project.media[el.stabilization.mediaId]) problems.push(`element ${el.id} references missing stabilized media ${el.stabilization.mediaId}`);
     if (el.type === "image" && !project.media[el.mediaId]) problems.push(`element ${el.id} references missing media ${el.mediaId}`);
     if (el.start < -EPS) problems.push(`element ${el.id} starts before 0`);
+    if (el.type === "compound") {
+      const seq = project.sequences?.[el.sequenceId];
+      if (!seq) problems.push(`element ${el.id} references missing sequence ${el.sequenceId}`);
+      else if (el.sourceInSourceSeconds + el.duration > seq.durationSeconds + 1e-4) problems.push(`element ${el.id} runs past the end of sequence ${seq.id}`);
+    }
+  }
+  for (const seq of Object.values(project.sequences ?? {})) {
+    if (seq.tracks[0]?.kind !== "main") problems.push(`sequence ${seq.id}: tracks[0] must be a main track`);
+    if (nestedSequenceIds(project, seq.id).has(seq.id)) problems.push(`sequence ${seq.id} contains itself`);
+    for (const track of seq.tracks) {
+      for (const id of track.elementIds) {
+        const el = seq.elements[id];
+        if (!el) problems.push(`sequence ${seq.id}: track ${track.id} lists missing element ${id}`);
+        else if (el.trackId !== track.id) problems.push(`sequence ${seq.id}: element ${id} trackId mismatch`);
+        else if (project.elements[id]) problems.push(`element ${id} is both on the timeline and in sequence ${seq.id}`);
+        else if ("mediaId" in el && !project.media[el.mediaId]) problems.push(`sequence ${seq.id}: element ${id} references missing media ${el.mediaId}`);
+        else if (el.type === "compound" && !project.sequences?.[el.sequenceId]) problems.push(`sequence ${seq.id}: element ${id} references missing sequence ${el.sequenceId}`);
+      }
+    }
   }
   const order = main.elementIds;
   for (const tr of project.transitions) {

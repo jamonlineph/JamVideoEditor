@@ -1,6 +1,7 @@
 import type { AudioElement, Keyframe, Project, Speed, VideoElement } from "../schema.js";
 import { evaluateKeyframes } from "../keyframes.js";
 import { isAudioKind } from "../timeline/query.js";
+import { MAX_NESTING, sequenceProject } from "../timeline/sequences.js";
 import { speedSegments, type SpeedSegment } from "./timeMap.js";
 
 export interface AudioClipPlan {
@@ -29,11 +30,82 @@ export interface AudioClipPlan {
 
 /** Every audible clip on the timeline, honoring element/track mutes and detached audio. */
 export function buildAudioPlan(project: Project): AudioClipPlan[] {
+  return planTracks(project, 0);
+}
+
+/**
+ * The part of a clip inside [from, to) of its own timeline: the cut ends drop out of the source
+ * window (following its speed segments) and its keyframes and fades shift with it.
+ */
+export function clipToWindow(clip: AudioClipPlan, from: number, to: number): AudioClipPlan | null {
+  const start = clip.startSeconds;
+  const end = start + clip.durationSeconds;
+  if (end <= from + 1e-6 || start >= to - 1e-6) return null;
+  const head = Math.max(0, from - start);
+  const tail = Math.max(0, end - to);
+  if (head <= 1e-6 && tail <= 1e-6) return clip;
+  const span = clip.sourceDurationSourceSeconds;
+  // Playback position (0..1) at a clip-local time, walking the constant-rate segments.
+  const positionAt = (local: number) => {
+    let t = 0;
+    for (const seg of clip.segments) {
+      const len = ((seg.p1 - seg.p0) * span) / seg.rate;
+      if (local <= t + len) return seg.p0 + ((local - t) * seg.rate) / span;
+      t += len;
+    }
+    return clip.segments[clip.segments.length - 1]?.p1 ?? 1;
+  };
+  const pA = positionAt(head);
+  const pB = positionAt(clip.durationSeconds - tail);
+  if (pB - pA <= 1e-9) return null;
+  const scale = (p: number) => (p - pA) / (pB - pA);
+  const segments = clip.segments
+    .filter((seg) => seg.p1 > pA + 1e-9 && seg.p0 < pB - 1e-9)
+    .map((seg) => ({ p0: scale(Math.max(seg.p0, pA)), p1: scale(Math.min(seg.p1, pB)), rate: seg.rate }));
+  const durationSeconds = clip.durationSeconds - head - tail;
+  return {
+    ...clip,
+    startSeconds: start + head,
+    durationSeconds,
+    sourceInSourceSeconds: clip.reversed ? clip.sourceInSourceSeconds + (1 - pB) * span : clip.sourceInSourceSeconds + pA * span,
+    sourceDurationSourceSeconds: (pB - pA) * span,
+    segments,
+    volumeKeyframes: clip.volumeKeyframes.length
+      ? [
+          { ...clip.volumeKeyframes[0], offsetSeconds: 0, value: evaluateKeyframes(clip.volumeKeyframes, head, clip.volume) },
+          ...clip.volumeKeyframes.filter((k) => k.offsetSeconds > head && k.offsetSeconds < head + durationSeconds).map((k) => ({ ...k, offsetSeconds: k.offsetSeconds - head })),
+        ]
+      : [],
+    fadeInSeconds: Math.max(0, clip.fadeInSeconds - head),
+    fadeOutSeconds: Math.max(0, clip.fadeOutSeconds - tail),
+  };
+}
+
+function planTracks(project: Project, depth: number): AudioClipPlan[] {
   const out: AudioClipPlan[] = [];
   for (const track of project.tracks) {
     if (track.muted) continue;
     for (const id of track.elementIds) {
       const el = project.elements[id];
+      if (el?.type === "compound") {
+        // The sound inside a compound clip, cut to the clip's window and moved to where it plays.
+        const seq = project.sequences?.[el.sequenceId];
+        if (!seq || el.muted || el.volume <= 0 || depth >= MAX_NESTING) continue;
+        const from = el.sourceInSourceSeconds;
+        const shift = el.start - from;
+        for (const inner of planTracks(sequenceProject(project, seq), depth + 1)) {
+          const cut = clipToWindow(inner, from, from + el.duration);
+          if (!cut) continue;
+          out.push({
+            ...cut,
+            elementId: `${el.id}/${cut.elementId}`,
+            startSeconds: cut.startSeconds + shift,
+            volume: cut.volume * el.volume,
+            volumeKeyframes: cut.volumeKeyframes.map((k) => ({ ...k, value: k.value * el.volume })),
+          });
+        }
+        continue;
+      }
       if (!el || (el.type !== "video" && el.type !== "audio")) continue;
       if (el.muted || el.volume <= 0 && !el.keyframes.volume?.length) continue;
       const media = project.media[el.mediaId];

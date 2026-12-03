@@ -1,4 +1,4 @@
-import type { AdjustmentLayer, DrawLayer, EffectInstance, Mask, MediaLayer, ResolvedColor, Scene, TransitionLayer } from "@jamcut/core";
+import type { AdjustmentLayer, DrawLayer, EffectInstance, GroupLayer, Mask, MediaLayer, ResolvedColor, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
 import {
   BLEND_FS,
   BLEND_MODES,
@@ -629,7 +629,7 @@ export class Compositor {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  private raster(layer: Exclude<DrawLayer, MediaLayer>): TextureInfo {
+  private raster(layer: Exclude<DrawLayer, MediaLayer | GroupLayer>): TextureInfo {
     const key = rasterKey(layer);
     const hit = this.rasters.get(key);
     if (hit) {
@@ -656,7 +656,13 @@ export class Compositor {
     let width: number;
     let height: number;
     let uv: [number, number, number, number] = [0, 0, 1, 1];
-    if (layer.kind === "media") {
+    let group: Target | null = null;
+    if (layer.kind === "group") {
+      group = this.renderGroup(layer, res, time);
+      src = group;
+      width = layer.width;
+      height = layer.height;
+    } else if (layer.kind === "media") {
       src = res.media(layer);
       if (!src) {
         this.warnings.add(`No frame available for media ${layer.mediaId}`);
@@ -715,6 +721,34 @@ export class Compositor {
       this.release(tmp);
     }
     if (owned) this.release(owned);
+    if (group) this.release(group);
+  }
+
+  /**
+   * Draw a compound clip's layers into their own transparent canvas-sized target (the pipeline is
+   * premultiplied, so it composites like any picture). Blend modes and adjustment layers inside
+   * act on the group only.
+   */
+  private renderGroup(layer: GroupLayer, res: SceneResources, time: number): Target {
+    const outer = [this.acc, this.accAlt] as const;
+    this.acc = this.acquire(this.width, this.height);
+    this.accAlt = this.acquire(this.width, this.height);
+    this.clear(this.acc, [0, 0, 0, 0]);
+    try {
+      this.drawLayers(layer.layers, [0, 0, 0, 0], res, time);
+      return this.acc;
+    } finally {
+      this.release(this.accAlt);
+      [this.acc, this.accAlt] = outer;
+    }
+  }
+
+  private drawLayers(layers: SceneLayer[], background: [number, number, number, number], res: SceneResources, time: number) {
+    for (const layer of layers) {
+      if (layer.kind === "adjustment") this.drawAdjustment(layer, res, time);
+      else if (layer.kind === "transition") this.drawTransition(layer, background, res, time);
+      else this.drawLayer(this.acc, layer, res, time);
+    }
   }
 
   private drawAdjustment(layer: AdjustmentLayer, res: SceneResources, time: number) {
@@ -759,11 +793,7 @@ export class Compositor {
     const bg = hexToRgba(scene.backgroundColor);
     bg[3] = 1;
     this.clear(this.acc, bg);
-    for (const layer of scene.layers) {
-      if (layer.kind === "adjustment") this.drawAdjustment(layer, res, scene.timeSeconds);
-      else if (layer.kind === "transition") this.drawTransition(layer, bg, res, scene.timeSeconds);
-      else this.drawLayer(this.acc, layer, res, scene.timeSeconds);
-    }
+    this.drawLayers(scene.layers, bg, res, scene.timeSeconds);
     this.trimPool();
     return [...this.warnings];
   }

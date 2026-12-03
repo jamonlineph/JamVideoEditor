@@ -35,6 +35,7 @@
   --shape: #8a8f99;
   --sticker: #d64f9a;
   --adjust: #4a9fbf;
+  --compound: #a8325a;
   --radius: 10px;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   --control-h: 30px;
@@ -2608,3 +2609,8 @@ kbd {
 .angle-key { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; background: var(--panel-4); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .angle-buttons button.on .angle-key { background: var(--accent); color: var(--on-accent); }
 .angle-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+
+/* Compound clip summary in the Inspector header. */
+.compound-strip-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.clip-compound .name { top: 50%; transform: translateY(-50%); }
+.clip-compound .name::before { content: "▤ "; opacity: 0.8; }

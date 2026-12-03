@@ -41,6 +41,7 @@ import {
   TextStyleSchema,
   type MediaAsset,
   type TextStyle,
+  allElements,
 } from "@jamcut/core";
 import fs from "node:fs";
 import path from "node:path";
@@ -57,7 +58,7 @@ async function mediaFrom(ctx: ToolContext, a: { mediaId?: string; path?: string 
 
 function referencedMediaIds(ctx: ToolContext): Set<string> {
   const used = new Set<string>();
-  for (const el of Object.values(ctx.host.project.elements)) if ("mediaId" in el) used.add(el.mediaId);
+  for (const el of allElements(ctx.host.project)) if ("mediaId" in el) used.add(el.mediaId);
   return used;
 }
 

@@ -212,7 +212,7 @@ export const discoveryTools = [
     description: "Elements on any track, filtered by track, type and time range.",
     input: z.object({
       trackId: z.string().optional(),
-      type: z.enum(["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment"]).optional(),
+      type: z.enum(["video", "image", "audio", "text", "caption", "shape", "sticker", "adjustment", "compound"]).optional(),
       ...rangeInput,
       ...pageInput,
     }),

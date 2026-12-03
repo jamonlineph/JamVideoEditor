@@ -47,6 +47,7 @@ const paths = {
   keyboard: "M3 7h18v11H3z M7 11h.01 M11 11h.01 M15 11h.01 M8 15h8",
   freeze: "M12 3v18 M4.5 7.5l15 9 M19.5 7.5l-15 9",
   marker: "M6 21V4h11l-2 4 2 4H6",
+  layers: "M12 3l9 5-9 5-9-5z M3 13l9 5 9-5",
   camera: "M3 7h12v10H3z M15 11l6-3v8l-6-3",
   eyedropper: "M14.5 4.5l5 5 M17 3l4 4-3 3-4-4z M15 8l-9 9-2 4 4-2 9-9",
 } satisfies Record<string, string>;

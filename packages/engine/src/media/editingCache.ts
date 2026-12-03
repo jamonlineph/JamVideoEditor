@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { EditError, type EditingProxy, type MediaAsset, type Project } from "@jamcut/core";
+import { EditError, allElements, type EditingProxy, type MediaAsset, type Project } from "@jamcut/core";
 import { runFfmpeg } from "../ffmpeg.js";
 import type { EngineHost } from "../host.js";
 
@@ -30,7 +30,7 @@ function proxyPlan(media: MediaAsset, dir: string): ProxyPlan | undefined {
 }
 
 function proxyPlans(project: Project, dir: string) {
-  const masks = new Set(Object.values(project.elements).flatMap((element) =>
+  const masks = new Set(allElements(project).flatMap((element) =>
     "effects" in element ? element.effects.flatMap((effect) => effect.subjectMaskId ? [effect.subjectMaskId] : []) : []));
   const plans = new Map<string, ProxyPlan>();
   for (const media of Object.values(project.media)) {
