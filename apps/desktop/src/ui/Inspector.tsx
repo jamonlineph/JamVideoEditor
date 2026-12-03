@@ -460,7 +460,10 @@ function PanelBody({ id, el, project, playhead, onMain }: { id: string; el: Elem
           {(["left", "top", "right", "bottom"] as const).map((k) => (
             <Slider key={k} label={k[0].toUpperCase() + k.slice(1)} value={c[k]} min={0} max={0.9} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set(k, v)} />
           ))}
-          <button onClick={() => call("clearCrop")}>Clear crop</button>
+          <div className="row" style={{ marginTop: 8 }}>
+            <button onClick={() => ui.set({ cropping: el.id })} title="Drag the edges and corners on the preview (or double-click the clip)">Crop on preview</button>
+            <button onClick={() => call("clearCrop")}>Clear crop</button>
+          </div>
         </>
       );
     }

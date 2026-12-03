@@ -14,7 +14,7 @@ import { KEYFRAME_PROPERTIES } from "../schema.js";
 import { EditError } from "../errors.js";
 import { EPS, cleanTime } from "../units.js";
 import { evaluateKeyframes, upsertKeyframe } from "../keyframes.js";
-import { aspectValue, canvasPixelSize, centerCropToAspect } from "../canvas.js";
+import { aspectValue, baselineFit, canvasPixelSize, centerCropToAspect, croppedSize } from "../canvas.js";
 import { assertUnlocked, isOnMain, requireElement, requireMedia } from "../timeline/query.js";
 import { attachToTrack, findOrCreateLane } from "../timeline/tracks.js";
 import { defaultColor, defaultMask, defaultTransform } from "../defaults.js";
@@ -195,6 +195,45 @@ export function setCrop(ctx: EditContext, el: Element, crop: Crop | undefined) {
     el.crop = crop;
   } else delete el.crop;
   ctx.touch(el.id);
+}
+
+/**
+ * Crop without moving what stays: the kept part of the picture stays exactly where it is on the
+ * canvas (same size and place), as when cropping in a photo editor. Without this, a new crop is
+ * re-fitted to the canvas around the clip's center. Position and scale keyframes are left alone.
+ */
+export function cropInPlace(ctx: EditContext, el: Element, crop: Crop | undefined) {
+  requireCroppable(el);
+  const before = el.crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  setCrop(ctx, el, crop);
+  const after = crop ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  const media = ctx.draft.media[el.mediaId];
+  if (!media?.width || !media.height) return;
+  const size = { width: media.width, height: media.height };
+  const canvas = canvasPixelSize(ctx.draft.canvas);
+  const t = el.transform;
+  const keyed = (p: string) => (el.keyframes as Record<string, unknown[] | undefined>)[p]?.length;
+  // The whole (uncropped) frame as it is drawn now.
+  const shown = baselineFit(canvas, croppedSize(size, before), t.fit);
+  const fullW = (shown.width * t.scale) / Math.max(0.01, 1 - before.left - before.right);
+  const fullH = (shown.height * t.scale) / Math.max(0.01, 1 - before.top - before.bottom);
+  // Center of a crop window relative to the frame's center, before rotation (flips mirror it).
+  const offset = (c: Crop) => ({
+    x: ((c.left - c.right) / 2) * fullW * (el.flip.horizontal ? -1 : 1),
+    y: ((c.top - c.bottom) / 2) * fullH * (el.flip.vertical ? -1 : 1),
+  });
+  const o0 = offset(before);
+  const o1 = offset(after);
+  const a = (t.rotationDegrees * Math.PI) / 180;
+  const dx = o1.x - o0.x;
+  const dy = o1.y - o0.y;
+  if (!keyed("x")) t.x = cleanTime(t.x + (dx * Math.cos(a) - dy * Math.sin(a)) / canvas.width);
+  if (!keyed("y")) t.y = cleanTime(t.y + (dx * Math.sin(a) + dy * Math.cos(a)) / canvas.height);
+  if (!keyed("scale")) {
+    const base = baselineFit(canvas, croppedSize(size, after), t.fit);
+    const want = fullW * Math.max(0.01, 1 - after.left - after.right);
+    if (base.width > 0) t.scale = Math.min(50, Math.max(0.01, want / base.width));
+  }
 }
 
 export function setFlip(ctx: EditContext, el: Element, flip: Partial<Flip>) {

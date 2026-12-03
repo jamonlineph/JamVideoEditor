@@ -16,9 +16,11 @@ export interface UiState {
   textStyleDraft: { elementIds: string[]; patch: Partial<TextStyle>; highlightColor?: string } | null;
   /** Picking a color from the preview for an effect parameter (green screen key). */
   eyedropper: { elementId: string; effectId: string; instanceId: string; param: string } | null;
+  /** Element being cropped with the handles on the preview. */
+  cropping: string | null;
 }
 
-let state: UiState = { playhead: 0, playing: false, loop: false, pxPerSecond: 60, dockTab: "media", panel: null, showGuides: false, previewQuality: "auto", recorder: false, exportOpen: false, textStyleDraft: null, eyedropper: null };
+let state: UiState = { playhead: 0, playing: false, loop: false, pxPerSecond: 60, dockTab: "media", panel: null, showGuides: false, previewQuality: "auto", recorder: false, exportOpen: false, textStyleDraft: null, eyedropper: null, cropping: null };
 const listeners = new Set<() => void>();
 
 export const ui = {

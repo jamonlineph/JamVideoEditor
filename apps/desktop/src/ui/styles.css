@@ -2497,3 +2497,61 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   button, .tile { transition: none; }
 }
+
+/* Crop handles on the preview: the uncropped frame, the kept window and its handles. */
+.crop-frame {
+  position: absolute;
+  overflow: hidden;
+  outline: 1px dashed rgb(255 255 255 / .35);
+  transform-origin: center;
+  touch-action: none;
+}
+.crop-window {
+  position: absolute;
+  border: 1.5px solid var(--select);
+  box-shadow: 0 0 0 9999px rgb(10 8 10 / .62);
+  cursor: move;
+}
+.crop-third {
+  position: absolute;
+  background: rgb(255 255 255 / .28);
+  pointer-events: none;
+}
+.crop-third.v { top: 0; bottom: 0; width: 1px; }
+.crop-third.h { left: 0; right: 0; height: 1px; }
+.crop-handle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 3px;
+  background: white;
+  border: 2px solid var(--select);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .45);
+}
+.crop-handle.t, .crop-handle.b { width: 26px; height: 8px; margin: -4px 0 0 -13px; left: 50%; cursor: ns-resize; }
+.crop-handle.l, .crop-handle.r { width: 8px; height: 26px; margin: -13px 0 0 -4px; top: 50%; cursor: ew-resize; }
+.crop-handle.t, .crop-handle.tl, .crop-handle.tr { top: 0; }
+.crop-handle.b, .crop-handle.bl, .crop-handle.br { top: 100%; }
+.crop-handle.l, .crop-handle.tl, .crop-handle.bl { left: 0; }
+.crop-handle.r, .crop-handle.tr, .crop-handle.br { left: 100%; }
+.crop-handle.tl, .crop-handle.br { cursor: nwse-resize; }
+.crop-handle.tr, .crop-handle.bl { cursor: nesw-resize; }
+.crop-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 12px;
+  background: rgb(15 13 16 / .9);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .4);
+  white-space: nowrap;
+  z-index: 3;
+}
+.crop-bar .segmented button { padding: 4px 9px; font-size: 12px; }
+.crop-bar > button { padding: 5px 12px; font-size: 12px; }

@@ -7,6 +7,7 @@ import {
   removeKeyframe,
   requireElement,
   setCrop,
+  cropInPlace,
   setFlip,
   setKeyframe,
   setKeyframeEasing,
@@ -140,11 +141,11 @@ export const transformTools = [
     name: "setCrop",
     title: "Set crop",
     category: "transform",
-    description: "Crop a video/image with normalized insets from each edge (0..1 of the source size).",
-    input: crop.extend({ elementId: z.string().optional(), expectedVersion }),
-    handler: ({ elementId, expectedVersion: ev, ...c0 }, ctx) => {
+    description: "Crop a video/image with normalized insets from each edge (0..1 of the source size). By default the cropped picture is re-fitted to the canvas; keepInPlace leaves what stays exactly where it is on screen (adjusting position and scale), like the crop handles on the preview.",
+    input: crop.extend({ elementId: z.string().optional(), keepInPlace: z.boolean().optional(), expectedVersion }),
+    handler: ({ elementId, keepInPlace, expectedVersion: ev, ...c0 }, ctx) => {
       const id = resolveElementId(ctx, elementId);
-      return mutate(ctx, "Crop", (c) => setCrop(c, requireElement(c.draft, id), c0), { expectedVersion: ev });
+      return mutate(ctx, "Crop", (c) => (keepInPlace ? cropInPlace : setCrop)(c, requireElement(c.draft, id), c0), { expectedVersion: ev });
     },
   }),
   defineTool({
