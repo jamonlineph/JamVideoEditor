@@ -244,6 +244,31 @@ What a rename touches: 473 occurrences of "OpenEdits" or "openedits" in 119 file
 | UI translations (i18n) | Every UI label is hard-coded English | Pull strings into a message catalog. Start with English plus one more language | M–L |
 | Split up large files | `Inspector.tsx` (918 lines), `MainActivity.java` (671) | Split while doing 2.2; split Android into WebView, file intents and notifications | M |
 
+## Phase 5: Release (next, about 2 weeks)
+
+Everything through Phase 4 is built, but nothing has shipped to users yet. This phase gets the apps into people's hands and keeps updates working.
+
+| Item | Why | Approach | Size |
+|---|---|---|---|
+| 5.1 Green CI | Every build on this branch and on `main` has failed since Nov 19, so the workflow produces no installers | Fixed so far: libcurl for Termux's ffmpeg 9.1, FFmpeg 8 HDR test clips, ONNX word timing, `tsc` on Windows, macOS 14 target for the Vision helper. Confirm all five jobs pass, then merge to `main` | S |
+| 5.2 Android release key | The APK is signed with a throwaway key, so a later build will not install over it (Android refuses a different key) | Make one keystore and keep it safe (losing it means users must uninstall to update). Add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` as repository secrets; the workflow already uses them | S |
+| 5.3 Test on real devices | The emulator check covers one x86_64 image; phones and Chromebooks differ in memory, GPU and storage | A mid-range arm64 phone (4 GB RAM), a recent phone, and a Chromebook. Check: first start (unpacks the engine), import from the gallery, Share to JamCut, a 1080p export, captions (78 MB download), cutout (42 MB), and that a second build installs over the first | M |
+| 5.4 Target Android 15 (API 35) | Google Play requires API 35 for new apps and updates; Android 15 draws apps edge to edge | Raise `--target-sdk-version` in `build.sh`, replace the status and navigation bar colors with window insets, retest 5.3 | S–M |
+| 5.5 Smaller download | One APK with both processors is 166 MB | Build one APK per processor (about 95 MB each) for direct downloads, and an App Bundle (.aab) for Google Play, which delivers only what a device needs | M |
+| 5.6 Desktop signing and updates | macOS asks users to approve an unsigned app; Windows SmartScreen warns; nothing updates itself | Apple Developer ID signing and notarization, a Windows code-signing certificate, and `electron-updater` against GitHub Releases | M |
+| 5.7 First release | One place to download every platform | Tag `v0.1.0`; the workflow attaches the installers to a GitHub Release. Write short release notes and a privacy note (everything stays on the device; models download from Hugging Face on first use) | S |
+
+## Phase 6: After the first release (pick by user feedback)
+
+| Item | Why | Approach | Size |
+|---|---|---|---|
+| Edit inside compound clips | Today you break a compound clip apart to change what is in it | Open the nested sequence as its own timeline with a breadcrumb back | L |
+| Captions inside compound clips | They are not in exported .srt/.vtt files yet | Flatten nested captions with the clip's time offset when exporting | S |
+| More accurate transcripts on phones | The built-in Whisper base mishears more than whisper.cpp | Offer Whisper small (about 250 MB) as an optional download, or bundle whisper.cpp for arm64 | M |
+| Tracking that follows size | Tracking keeps position only, so a subject walking toward the camera drifts out of the crop | Re-detect the subject every few frames and smooth the box size | M |
+| Faster exports on Android | Long 4K exports run on the CPU | Use the device's hardware encoder (MediaCodec) for H.264/HEVC | L |
+| Translate the rest | Engine messages, toasts and a few counts are still English | Pass message ids from the engine, add plural rules to `t()`; add a third language users ask for | M |
+
 ---
 
 ## Suggested order
