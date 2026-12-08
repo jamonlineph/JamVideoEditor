@@ -1,0 +1,18 @@
+[package]
+name = "jamcut-wasm"
+description = "WebAssembly bindings: the timeline model for the editor screens and the browser edition."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jamcut-core.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

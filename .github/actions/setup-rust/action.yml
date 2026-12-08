@@ -1,0 +1,37 @@
+name: Set up Rust
+description: >
+  Installs the Rust version pinned in rust-toolchain.toml (and rustup itself on runners without
+  it), adds the requested targets, and caches Cargo's downloads and build output.
+inputs:
+  targets:
+    description: Extra targets to install, separated by spaces
+    default: ""
+  cache-key:
+    description: Extra cache key, for jobs that build different things on the same runner
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Install rustup if this runner has none
+      shell: bash
+      run: |
+        command -v rustup >/dev/null 2>&1 && exit 0
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          arch=x86_64; [ "$RUNNER_ARCH" = "ARM64" ] && arch=aarch64
+          curl -sSfL -o "$RUNNER_TEMP/rustup-init.exe" "https://static.rust-lang.org/rustup/dist/$arch-pc-windows-msvc/rustup-init.exe"
+          "$RUNNER_TEMP/rustup-init.exe" -y --default-toolchain none --profile minimal
+          echo "$USERPROFILE\\.cargo\\bin" >> "$GITHUB_PATH"
+        else
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        fi
+    - name: Install the pinned Rust version and targets
+      shell: bash
+      run: |
+        channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+        rustup toolchain install "$channel" --profile minimal --component rustfmt,clippy
+        for target in ${{ inputs.targets }}; do rustup target add --toolchain "$channel" "$target"; done
+        rustc --version --verbose
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: ${{ inputs.cache-key }}

@@ -1,0 +1,36 @@
+# The Rust engine for JamCut Studio (see docs/RUST-PLAN.md). It grows beside the TypeScript
+# packages until it matches them, then replaces them.
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+repository = "https://github.com/jamonlineph/JamVideoEditor"
+
+[workspace.dependencies]
+jamcut-core = { path = "crates/jamcut-core" }
+jamcut-media = { path = "crates/jamcut-media" }
+jamcut-render = { path = "crates/jamcut-render" }
+jamcut-ml = { path = "crates/jamcut-ml" }
+jamcut-engine = { path = "crates/jamcut-engine" }
+jamcut-tools = { path = "crates/jamcut-tools" }
+wasm-bindgen = "0.2"
+serde_json = "1"
+
+[workspace.lints.rust]
+# FFI crates (FFmpeg, ONNX Runtime, Apple frameworks) opt in with #![allow(unsafe_code)].
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
