@@ -119,7 +119,7 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 | R0.1 Cargo workspace and CI | Workspace with empty crates. CI matrix: Windows, macOS (arm64 + x86_64), Linux, Android emulator, iOS simulator; `cargo test`, `clippy`, `cargo deny` for licences | M |
 | R0.2 Spike: Tauri shell | Today's React UI in Tauri 2 on all five native platforms, talking to the current engine over WebSocket | M |
 | R0.3 Spike: native preview surface (D3) | A `wgpu` surface behind a transparent webview, drawing one test video, on Windows, macOS, Linux, Android and iOS. Go/no-go for D3 | L |
-| R0.4 Spike: FFmpeg libraries (D4, D5) | LGPL and GPL builds for every target; hardware decode into a GPU texture; hardware H.264 encode. Measure size per platform | L |
+| R0.4 Spike: FFmpeg libraries (D4, D5) | The LGPL build for every target; hardware decode into a GPU texture; hardware H.264 and HEVC encode; the OpenH264 and SVT-AV1 fallback. Measure size per platform | L |
 | R0.5 Spike: `ort` on phones (D6) | Whisper base on Android and iOS; compare speed and output with today's WebAssembly path | M |
 | R0.6 Parity recorder | Add the recorder to today's engine and save the recordings and golden frames | M |
 
