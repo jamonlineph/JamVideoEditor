@@ -311,6 +311,9 @@ describe("desktop app", () => {
   it("switches the interface to Spanish from Home settings and back", async () => {
     const pick = (value: string) =>
       app.eval(`(() => { const s = document.querySelector('select[aria-label="${value === "en" ? "Idioma" : "Language"}"]'); s.value = "${value}"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    // Nothing selected, whatever earlier tests left (the speakers test is skipped when its
+    // recording cannot be downloaded), so the editor shows the empty Inspector checked below.
+    await app.call("setSelection", { elementIds: [] });
     expect(await app.eval(clickButton("Home", ".editor-titlebar"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".home-nav")`);
     expect(await app.eval(clickButton("Settings", ".home-nav"))).toBe(true);
@@ -327,7 +330,7 @@ describe("desktop app", () => {
     await shot("home-es");
     expect(await app.eval(clickButton("Seguir editando", ".resume-project"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".editor .timeline")`);
-    expect(await app.eval(`document.querySelector(".inspector-empty strong")?.textContent`)).toBe("Selecciona un clip");
+    await app.waitFor(`document.querySelector(".inspector-empty strong")?.textContent === "Selecciona un clip"`);
     await shot("editor-es");
     expect(await app.eval(clickButton("Inicio", ".editor-titlebar"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".home-nav")`);
