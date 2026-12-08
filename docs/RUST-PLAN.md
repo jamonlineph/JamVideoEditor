@@ -2,7 +2,7 @@
 
 **Goal:** one Rust engine that runs natively on Windows, macOS, Linux, Android, iOS/iPadOS and ChromeOS, with a browser edition last. Users keep their projects. AI agents keep the same tools.
 
-**Status:** approved to start, Dec 3, 2026. Nothing is built yet. R0 runs **alongside** the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)). One developer, with AI help. Decisions are listed at the end.
+**Status:** started Dec 8, 2026: R0.1 is done (the workspace in `crates/`, with CI on every platform; see [crates/README.md](../crates/README.md)). R0 runs **alongside** the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)). One developer, with AI help. Decisions are listed at the end.
 
 ---
 
@@ -116,7 +116,7 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 
 | Item | Approach | Size |
 |---|---|---|
-| R0.1 Cargo workspace and CI | Workspace with empty crates. CI matrix: Windows, macOS (arm64 + x86_64), Linux, Android emulator, iOS simulator; `cargo test`, `clippy`, `cargo deny` for licences | M |
+| R0.1 Cargo workspace and CI ✅ | Done Dec 8: the eight crates; `jamcut-core` starts with the units port (frame rates, timecode, frame snapping, gain), checked against values recorded from TypeScript (`scripts/parity/`). `.github/workflows/rust.yml` runs formatting, Clippy, `cargo deny` and the parity check, then the tests on Linux, Windows and macOS (x64 and ARM64), in WebAssembly, on an Android 10 emulator and in the iPhone simulator; all 10 jobs pass | M |
 | R0.2 Spike: Tauri shell | Today's React UI in Tauri 2 on all five native platforms, talking to the current engine over WebSocket | M |
 | R0.3 Spike: native preview surface (D3) | A `wgpu` surface behind a transparent webview, drawing one test video, on Windows, macOS, Linux, Android and iOS. Go/no-go for D3 | L |
 | R0.4 Spike: FFmpeg libraries (D4, D5) | The LGPL build for every target; hardware decode into a GPU texture; hardware H.264 and HEVC encode; the OpenH264 and SVT-AV1 fallback. Measure size per platform | L |
