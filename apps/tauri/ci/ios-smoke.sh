@@ -9,10 +9,10 @@ test -n "$app"
 echo "app: $app"
 xcrun simctl install "$JAMCUT_IOS_SIMULATOR" "$app"
 status=0
-node apps/tauri/smoke.mjs --port 47615 --timeout 300 --out tauri-smoke-ios.json -- \
+# The app stays open on the editor: keep a picture of it while the engine is still up.
+node apps/tauri/smoke.mjs --port 47615 --timeout 300 --out tauri-smoke-ios.json \
+  --after "sleep 1; xcrun simctl io '$JAMCUT_IOS_SIMULATOR' screenshot tauri-smoke-ios.png" -- \
   xcrun simctl launch "$JAMCUT_IOS_SIMULATOR" app.jamcut.studio.tauri || status=$?
-sleep 2
-xcrun simctl io "$JAMCUT_IOS_SIMULATOR" screenshot tauri-smoke-ios.png || true
 if [ "$status" -ne 0 ]; then
   xcrun simctl spawn "$JAMCUT_IOS_SIMULATOR" log show --last 5m --style compact --predicate 'process CONTAINS "JamCut" OR subsystem CONTAINS "WebKit"' | tail -150 || true
 fi

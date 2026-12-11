@@ -11,11 +11,10 @@ adb install -r "$apk"
 adb reverse tcp:47615 tcp:47615
 adb logcat -c || true
 status=0
-node apps/tauri/smoke.mjs --port 47615 --timeout 300 --out tauri-smoke-android.json -- \
+# The app stays open on the editor: keep a picture of it while the engine is still up.
+node apps/tauri/smoke.mjs --port 47615 --timeout 300 --out tauri-smoke-android.json \
+  --after "sleep 1; adb exec-out screencap -p > tauri-smoke-android.png" -- \
   adb shell monkey -p app.jamcut.studio.tauri -c android.intent.category.LAUNCHER 1 || status=$?
-# The app stays open on the editor: keep a picture of it.
-sleep 2
-adb exec-out screencap -p > tauri-smoke-android.png || true
 if [ "$status" -ne 0 ]; then
   adb logcat -d | grep -iE "chromium|tauri|jamcut|webview|AndroidRuntime|RustStdoutStderr" | tail -150 || true
 fi

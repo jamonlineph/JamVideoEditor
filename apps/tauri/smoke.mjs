@@ -1,16 +1,18 @@
 // Smoke test for the Tauri shell (R0.2 in docs/RUST-PLAN.md), the same on every platform:
 //
-//   node apps/tauri/smoke.mjs [--port N] [--timeout S] [--out report.json] [-- command that starts the app …]
+//   node apps/tauri/smoke.mjs [--port N] [--timeout S] [--out report.json] [--after "shell command"]
+//                             [-- command that starts the app …]
 //
 // 1. Starts today's engine in browser mode for a fresh workspace, allowing Tauri's origins.
 // 2. Runs the command (with JAMCUT_ENGINE_URL, JAMCUT_ENGINE_TOKEN and JAMCUT_SMOKE=1 set for a
 //    desktop app). For a phone it only launches the installed app; that build has the address
 //    staged already (stage.mjs, with the same token from JAMCUT_ENGINE_TOKEN).
 // 3. Waits for the page's report (web/boot.js), which it writes into the workspace through the
-//    engine, prints it, and exits 0 only if every check passed.
+//    engine, prints it, runs --after while the engine is still up (a screenshot, say), and exits 0
+//    only if every check passed.
 //
 // Needs `npm run build` at the repository root first (the engine and the browser UI).
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,6 +31,7 @@ const option = (name, fallback) => {
 const port = Number(option("--port", "47615"));
 const timeout = Number(option("--timeout", "240")) * 1000;
 const out = option("--out");
+const after = option("--after");
 const origins = "tauri://localhost,http://tauri.localhost,https://tauri.localhost";
 
 const token = process.env.JAMCUT_ENGINE_TOKEN || randomBytes(24).toString("hex");
@@ -100,6 +103,7 @@ await sleep(250); // the write may still be finishing
 const text = fs.readFileSync(report, "utf8");
 console.log(text);
 if (out) fs.writeFileSync(out, text);
+if (after) spawnSync(after, { shell: true, stdio: "inherit" });
 let result;
 try {
   result = JSON.parse(text);

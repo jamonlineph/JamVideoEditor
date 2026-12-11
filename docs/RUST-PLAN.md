@@ -2,7 +2,7 @@
 
 **Goal:** one Rust engine that runs natively on Windows, macOS, Linux, Android, iOS/iPadOS and ChromeOS, with a browser edition last. Users keep their projects. AI agents keep the same tools.
 
-**Status:** started Dec 8, 2026: R0.1 is done (the workspace in `crates/`, with CI on every platform; see [crates/README.md](../crates/README.md)). R0 runs **alongside** the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)). One developer, with AI help. Decisions are listed at the end.
+**Status:** started Dec 8, 2026. R0.1 is done (the workspace in `crates/`, with CI on every platform; see [crates/README.md](../crates/README.md)). R0.2 is done (Dec 11): today's UI runs in the Tauri app on all five native platforms ([apps/tauri](../apps/tauri/README.md)). R0 runs **alongside** the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)). One developer, with AI help. Decisions are listed at the end.
 
 ---
 
@@ -30,7 +30,7 @@
 | iOS / iPadOS 16+ | Not possible (no Node.js or subprocesses allowed) | **New**: Tauri iOS | TestFlight, then App Store |
 | Browser (Chrome, Edge, Safari) | `jamcut serve --web` needs a local engine | **New, optional (R8)**: runs fully in the browser (WebAssembly, WebGPU, WebCodecs) | A web page |
 
-Size estimates (to confirm in R0): Android about **40–60 MB per processor**, compared with 166 MB today and about 95 MB after Phase 5.5. Desktop installers lose the bundled Chromium, which saves roughly 80–100 MB each.
+Size estimates (to confirm in R0): Android about **40–60 MB per processor**, compared with 166 MB today and about 95 MB after Phase 5.5. Desktop installers lose the bundled Chromium, which saves roughly 80–100 MB each. Measured in R0.2: the Tauri app with the whole UI, but no engine yet, is a **2.7 MB** Windows installer, a **3.1 MB** .deb and a **4.8 MB** macOS app (today's Windows installer is 165 MB). So the final sizes are mostly FFmpeg (measured in R0.4) and the AI models, which are downloaded on first use.
 
 ---
 
@@ -40,7 +40,7 @@ Each decision has a recommendation and a fallback. R0 tests the risky ones befor
 
 | # | Decision | Recommendation | Why | Fallback |
 |---|---|---|---|---|
-| D1 | App shell and UI | **Tauri 2 + the existing React UI** | One shell for desktop, Android and iOS. Keeps 8,000 tested lines of UI and the i18n work | Dioxus (an all-Rust, React-like UI) later, if the webview ever limits us |
+| D1 | App shell and UI | **Tauri 2 + the existing React UI** | One shell for desktop, Android and iOS. Keeps 8,000 tested lines of UI and the i18n work. R0.2 runs today's UI in it unchanged | Where one system webview falls short (most likely WebKitGTK on Linux): Tauri 3, in alpha now, can bundle Chromium (CEF) instead. Dioxus (an all-Rust, React-like UI) later, if the webview ever limits us |
 | D2 | Compositor (preview and export) | **Rust + `wgpu`**, shaders in WGSL | One renderer on Vulkan, Metal, DirectX 12, OpenGL ES and WebGPU. Preview and export stay the same code, as today | — |
 | D3 | Where the preview is drawn | **A native `wgpu` surface behind a transparent webview** on desktop and phones. The browser edition draws in the page | No copying of decoded frames into the webview. Also avoids WebKitGTK's weak WebGL and video support on Linux | The compositor compiled to WebAssembly, running in the webview with frames from the engine (what browser mode does today) |
 | D4 | Video decode and encode | **FFmpeg linked as libraries** (`ffmpeg-next` or `rsmpeg`) with hardware acceleration: VideoToolbox, MediaCodec, NVENC/QSV/AMF and VAAPI | iOS forbids subprocesses. Hardware encoding makes exports fast on phones | — |
@@ -117,11 +117,32 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 | Item | Approach | Size |
 |---|---|---|
 | R0.1 Cargo workspace and CI ✅ | Done Dec 8: the eight crates; `jamcut-core` starts with the units port (frame rates, timecode, frame snapping, gain), checked against values recorded from TypeScript (`scripts/parity/`). `.github/workflows/rust.yml` runs formatting, Clippy, `cargo deny` and the parity check, then the tests on Linux, Windows and macOS (x64 and ARM64), in WebAssembly, on an Android 10 emulator and in the iPhone simulator; all 10 jobs pass | M |
-| R0.2 Spike: Tauri shell | Today's React UI in Tauri 2 on all five native platforms, talking to the current engine over WebSocket | M |
+| R0.2 Spike: Tauri shell ✅ | Done Dec 11: `apps/tauri` bundles today's UI unchanged and talks to today's engine over HTTP and WebSocket (`jamcut serve --web --allow-origin`). `.github/workflows/tauri.yml` builds it on Linux, Windows and macOS (release builds and installers), on an Android 14 emulator and in the iPhone simulator. The smoke test passes on all five: connect, Home, a tool call, a synchronous request, Tauri IPC, the editor with its WebGL preview, the bundled fonts. Findings below | M |
 | R0.3 Spike: native preview surface (D3) | A `wgpu` surface behind a transparent webview, drawing one test video, on Windows, macOS, Linux, Android and iOS. Go/no-go for D3 | L |
 | R0.4 Spike: FFmpeg libraries (D4, D5) | The LGPL build for every target; hardware decode into a GPU texture; hardware H.264 and HEVC encode; the OpenH264 and SVT-AV1 fallback. Measure size per platform | L |
 | R0.5 Spike: `ort` on phones (D6) | Whisper base on Android and iOS; compare speed and output with today's WebAssembly path | M |
 | R0.6 Parity recorder | Add the recorder to today's engine and save the recordings and golden frames | M |
+
+**What R0.2 found** (Tauri 2.13; the webviews CI had in December 2026):
+
+| | Linux | Windows | macOS | Android 14 | iOS 18.7 |
+|---|---|---|---|---|---|
+| Webview | WebKitGTK 2.52 | WebView2 158 | WKWebView | Android System WebView 113 | WKWebView |
+| Page origin | `tauri://localhost` | `http://tauri.localhost` | `tauri://localhost` | `http://tauri.localhost` | `tauri://localhost` |
+| WebGL 2, WebCodecs, OffscreenCanvas, AudioWorklet | yes | yes | yes | yes | yes |
+| WebGPU (`navigator.gpu`)¹ | no | yes | yes | yes | yes |
+| `getUserMedia` (microphone) | yes | yes | yes | yes | **no** |
+| SharedArrayBuffer | no | no | no | no | no |
+
+¹ Present, not yet proven usable (WebView 113 on Android is unlikely to give an adapter). The smoke test now asks for an adapter, so the next run shows which can really use WebGPU.
+
+- **The UI needed no changes.** Everything that knows where the engine is now sits in one file (`apps/desktop/src/web/engine.ts`), which is where Tauri IPC goes in R6.4. The engine allows a bundled page's origin only when told (`--allow-origin`), and such a page must send the token; the browser cookie never counts for it.
+- **WebKitGTK is better than feared.** WebGL 2 and WebCodecs work on Linux, and the current preview draws there. It has no WebGPU, so D3's native `wgpu` surface (R0.3) still matters most on Linux. If a system webview falls short, Tauri 3 (in alpha) can bundle Chromium (D1).
+- **iPhone needs work for the microphone.** WKWebView offers `getUserMedia` only to a secure page in an app that declares microphone use, and the app's page is neither yet. R6.3 either fixes both or records voice-overs through a small Swift plugin (AVAudioRecorder). The page also stops short of the status bar and home indicator (white bars), so the phone layout needs safe-area insets.
+- **No SharedArrayBuffer anywhere,** because the page is not cross-origin isolated. That matters only for threads in WebAssembly (the D3 fallback and R8). The app can send the COOP and COEP headers from its own protocol when that is needed.
+- **Licences:** Tauri's tree has five MPL-2.0 crates. Four run only at build time; `option-ext` ships in the app. They are allowed by name in `deny.toml`; no GPL or LGPL crates.
+- **Builds:** a release build with its installer takes 2–5 minutes per desktop platform in CI, before any caching; the Android debug APK takes 3 minutes and the iOS simulator app 6, both without signing. Debug builds for phones are large (123 MB APK, 82 MB app) because of debug symbols; release sizes come in R6.
+- **The Android and Xcode projects are generated in CI** (`tauri android init`, `tauri ios init`) and committed once the app has Kotlin or Swift code of its own (R6.2, R6.3).
 
 **Exit:** every spike works or has a chosen fallback. The estimates for R1–R8 are revised.
 
@@ -197,8 +218,8 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 |---|---|---|
 | R6.1 Desktop | The Tauri app on Windows, macOS and Linux; the Rust engine in-process; installers; signing; the Tauri updater | L |
 | R6.2 Android | Tauri Android; a Kotlin plugin for Share to JamCut, Open with, and Save to Movies/Music/Pictures (ports `SharedFiles.java`); the splash and error screen; APK per processor + AAB | L |
-| R6.3 iOS and iPadOS (new) | Import from Photos and Files; save to Photos; long exports that survive the app going to the background; TestFlight (needs the Apple Developer account from Phase 5.6). App Store or not is decided here, at the latest; the build stays App Store-ready either way | L |
-| R6.4 UI transport | `live.call` uses Tauri IPC instead of a localhost WebSocket (no open port on phones) | S |
+| R6.3 iOS and iPadOS (new) | Import from Photos and Files; save to Photos; voice-over recording (the webview's microphone access, or a Swift plugin; R0.2); safe-area insets in the phone layout; long exports that survive the app going to the background; TestFlight (needs the Apple Developer account from Phase 5.6). App Store or not is decided here, at the latest; the build stays App Store-ready either way | L |
+| R6.4 UI transport | Tauri IPC instead of a localhost port (none is open on phones). R0.2 put everything that knows where the engine is in one file, `apps/desktop/src/web/engine.ts`: `/live` becomes an IPC channel; files and media come from a custom `jamcut://` protocol with range requests, which also serves the few synchronous file reads (`fs.ts`), because IPC is asynchronous only; the `ffmpeg` stand-in goes away with the native preview (R3) | M |
 | R6.5 Remove the old stack | Electron, render host, Node.js runtime, Termux packages, `fetch-runtime.mjs`, `stage-app.mjs` | S |
 
 **Exit:** every platform's installer builds in CI and passes a smoke test: import, edit, captions, export.
@@ -260,6 +281,8 @@ Phase 6 features in [PLAN.md](PLAN.md) wait until R5, then are built in Rust. An
 | iOS stops background work | Long exports fail when the app is switched away | Background processing tasks, a progress notification, resume from the last finished segment |
 | ONNX Runtime binary size on phones | Download larger than planned | Minimal ORT builds with only the operators our models use, and ORT-format models |
 | `rmcp` or Tauri mobile still maturing | Missing features or bugs | Pin versions, keep thin wrappers, fall back to JSON-RPC by hand or a small platform plugin |
+| The system webviews differ (WebKitGTK, WKWebView, WebView2, Android WebView) | A screen works on one platform and not another | The R0.2 smoke test runs the UI on all five in CI and records each webview's features; it runs weekly, so a webview update shows up without a commit |
+| A dependency changes under us (a yanked crate, a new advisory) | CI fails with no change of ours | Both Rust workflows also run weekly; `cargo deny` names the crate (serde 1.0.229 was yanked during R0.2) |
 | The rewrite stalls halfway | Two engines to maintain | Strict phase exits; the TypeScript app ships the whole time; no new features in TypeScript after R1 |
 | Rust skills for upkeep | Harder for others to maintain | Plain, documented crates; the parity harness and tests stay as the safety net |
 

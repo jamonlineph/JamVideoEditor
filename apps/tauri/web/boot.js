@@ -101,7 +101,8 @@ async function smoke(url) {
     webglRenderer: gl ? gl.getParameter(gl.RENDERER) : null,
     offscreenCanvas: typeof OffscreenCanvas !== "undefined",
     webCodecs: typeof VideoDecoder !== "undefined",
-    webGpu: !!navigator.gpu,
+    // Exposed is not enough (Android's WebView 113 has navigator.gpu): ask for an adapter.
+    webGpu: !!(await navigator.gpu?.requestAdapter().catch(() => null)),
     sharedArrayBuffer: typeof SharedArrayBuffer !== "undefined",
     audioWorklet: typeof AudioWorkletNode !== "undefined",
     mediaRecorder: typeof MediaRecorder !== "undefined",
