@@ -9,6 +9,9 @@ inputs:
   cache-key:
     description: Extra cache key, for jobs that build different things on the same runner
     default: ""
+  workspaces:
+    description: Cargo workspaces to cache, as "path -> target dir" lines (Swatinem/rust-cache)
+    default: ". -> target"
 runs:
   using: composite
   steps:
@@ -35,3 +38,4 @@ runs:
     - uses: Swatinem/rust-cache@v2
       with:
         key: ${{ inputs.cache-key }}
+        workspaces: ${{ inputs.workspaces }}

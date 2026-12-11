@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The engine runs beside the app on loopback (R0.2): its address is allowed for data, media and
+         WebSockets. ipc: and http://ipc.localhost are Tauri's own channel. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:* http://localhost:*; media-src 'self' blob: data: http://127.0.0.1:* http://localhost:*; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; font-src 'self' data:" />
+    <meta name="theme-color" content="#141215" />
+    <title>JamCut Studio</title>
+    <link rel="icon" href="icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="fonts/fonts.css" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <p id="boot" style="font: 14px system-ui; color: #b9adb2; padding: 24px">Starting…</p>
+    <script src="boot.js"></script>
+  </body>
+</html>

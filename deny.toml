@@ -27,6 +27,17 @@ allow = [
   "Unicode-3.0",
   "Zlib",
 ]
+# MPL-2.0 (file-level copyleft: using the files unchanged only asks for the notice and a pointer to
+# their source) for named crates only, found in the Tauri shell (R0.2). Servo's CSS crates run at
+# build time, when Tauri's code generator reads the page; they are not in the app. option-ext is in
+# the app (through `dirs`); it is listed in the app's notices.
+exceptions = [
+  { allow = ["MPL-2.0"], crate = "cssparser" },
+  { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+  { allow = ["MPL-2.0"], crate = "dtoa-short" },
+  { allow = ["MPL-2.0"], crate = "selectors" },
+  { allow = ["MPL-2.0"], crate = "option-ext" },
+]
 confidence-threshold = 0.9
 # The list is the policy, not an inventory: a licence no dependency uses yet is fine.
 unused-allowed-license = "allow"

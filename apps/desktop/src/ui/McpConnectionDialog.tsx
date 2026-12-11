@@ -3,6 +3,7 @@ import { ipcRenderer } from "electron";
 import { EditorIcon } from "./EditorIcon.js";
 import { useLive, WEB } from "./live.js";
 import { t } from "./i18n.js";
+import { engineUrl } from "../web/engine.js";
 
 interface McpConnection {
   port: number;
@@ -15,7 +16,7 @@ interface McpConnection {
 
 async function loadConnection(signal: AbortSignal): Promise<McpConnection> {
   if (WEB) {
-    const response = await fetch("/web/mcp-connection", { method: "POST", signal });
+    const response = await fetch(engineUrl("/web/mcp-connection"), { method: "POST", signal });
     if (!response.ok) throw new Error("Connection settings unavailable");
     return response.json();
   }

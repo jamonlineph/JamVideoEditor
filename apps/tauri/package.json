@@ -1,0 +1,15 @@
+{
+  "name": "jamcut-tauri",
+  "private": true,
+  "version": "0.1.0",
+  "description": "JamCut Studio's Tauri 2 shell (spike R0.2 in docs/RUST-PLAN.md)",
+  "type": "module",
+  "scripts": {
+    "stage": "node stage.mjs",
+    "tauri": "tauri",
+    "smoke": "node smoke.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

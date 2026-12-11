@@ -1,9 +1,11 @@
+import { engineUrl } from "./engine.js";
+
 // node:fs for the browser build. The shared UI code makes a handful of small synchronous calls
 // (does this media file exist, list the music folder, read a .cube LUT, save a voiceover take);
 // they go to the engine over synchronous requests, which loopback answers in well under a millisecond.
 function request(method: string, url: string, body: XMLHttpRequestBodyInit, type?: string): unknown {
   const x = new XMLHttpRequest();
-  x.open(method, url, false);
+  x.open(method, engineUrl(url), false);
   if (type) x.setRequestHeader("content-type", type);
   x.send(body);
   let r: { result?: unknown; error?: string; code?: string } = {};
@@ -37,7 +39,7 @@ function existsSync(path: string): boolean {
 /** Bytes of a file (synchronous: a binary response type is not allowed, so read it as x-user-defined text). */
 function readBinary(path: string): Uint8Array {
   const x = new XMLHttpRequest();
-  x.open("GET", `/web/file?path=${encodeURIComponent(path)}`, false);
+  x.open("GET", engineUrl(`/web/file?path=${encodeURIComponent(path)}`), false);
   x.overrideMimeType("text/plain; charset=x-user-defined");
   x.send();
   if (x.status !== 200) throw Object.assign(new Error(`Could not read ${path} (${x.status})`), { code: x.status === 404 ? "ENOENT" : "EIO" });

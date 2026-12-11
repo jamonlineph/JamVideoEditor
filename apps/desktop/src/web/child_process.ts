@@ -1,3 +1,5 @@
+import { engineSocketUrl } from "./engine.js";
+
 // node:child_process for the browser build. The UI only ever runs ffmpeg (decoding frames for the
 // live preview, converting a voiceover take); here that ffmpeg runs beside the engine and its
 // output streams back over a WebSocket (/web/spawn).
@@ -87,7 +89,7 @@ class RemoteProcess extends Emitter {
 
   constructor(args: string[]) {
     super();
-    const ws = (this.ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/web/spawn`));
+    const ws = (this.ws = new WebSocket(engineSocketUrl("/web/spawn")));
     ws.binaryType = "arraybuffer";
     ws.onopen = () => {
       this.send(JSON.stringify({ args }));

@@ -3,6 +3,7 @@ import { applyPatches, enablePatches, type Patch } from "immer";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { pathToFileURL } from "node:url";
 import type { Project } from "@jamcut/core";
+import { engineSocketUrl } from "../web/engine.js";
 
 enablePatches();
 
@@ -197,8 +198,9 @@ export const WEB = __JAMCUT_WEB__;
 
 const params = new URLSearchParams(location.search);
 export const WORKSPACE = WEB ? (window.__jamcut?.workspace ?? "") : (params.get("workspace") ?? "");
-// In the browser the page and /live share an origin, and the sign-in cookie carries the token.
-export const live = new Live(WEB ? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/live` : `ws://127.0.0.1:${params.get("port")}/live?token=${params.get("token")}`);
+// In the browser the page and /live share an origin, and the sign-in cookie carries the token (or a
+// shell that bundled the page says where the engine is: see web/engine.ts).
+export const live = new Live(WEB ? engineSocketUrl("/live") : `ws://127.0.0.1:${params.get("port")}/live?token=${params.get("token")}`);
 
 export function useLive(): LiveState {
   return useSyncExternalStore(live.subscribe, () => live.state);

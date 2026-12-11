@@ -17,6 +17,8 @@ JamCut Studio is moving from TypeScript to Rust, so it can run natively on Windo
 
 Dependencies only point down the table's layers: `core` ← `media`, `render`, `ml` ← `engine` ← `tools` ← `cli`; `wasm` uses `core`.
 
+The Tauri app is in [apps/tauri](../apps/tauri/README.md). It is its own Cargo workspace for now (the crates here build for WebAssembly and run their tests on phones without a webview), with its own CI (`.github/workflows/tauri.yml`).
+
 ## Everyday commands
 
 The Rust version is pinned in `rust-toolchain.toml`; `rustup` installs it the first time you run `cargo` here.

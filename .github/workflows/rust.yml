@@ -6,7 +6,7 @@ name: Rust engine
 #   webassembly   the browser build, plus the tests run in WebAssembly (Node's WASI)
 #   android       the tests on an Android 10 emulator (x86_64), and an ARM64 build
 #   ios           the tests in the iPhone simulator, and a build for devices
-# The TypeScript app keeps its own workflow (build-apps.yml).
+# The TypeScript app keeps its own workflow (build-apps.yml), and the Tauri shell has tauri.yml.
 
 on:
   push:
@@ -36,6 +36,9 @@ on:
       - "packages/core/src/**"
       - ".github/workflows/rust.yml"
       - ".github/actions/setup-rust/**"
+  # Weekly as well: a yanked crate or a new advisory fails `cargo deny` without any commit here.
+  schedule:
+    - cron: "41 5 * * 1"
   workflow_dispatch:
 
 permissions:

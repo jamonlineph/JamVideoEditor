@@ -1,0 +1,234 @@
+name: Tauri shell
+
+# Spike R0.2 (docs/RUST-PLAN.md): today's React UI in the Tauri 2 app on every platform, talking to
+# today's TypeScript engine over HTTP and WebSocket. On each platform the smoke test
+# (apps/tauri/smoke.mjs) starts the engine, starts the app, and passes when the page reports that it
+# connected, showed Home, called a tool, opened the editor and reached the shell over IPC.
+#   desktop   Linux, Windows and macOS: release build, installer sizes, smoke test
+#             (Linux also runs formatting, Clippy, the tests and cargo deny for the app)
+#   android   debug APK on an Android 14 emulator (x86_64)
+#   ios       debug app in the iPhone simulator
+# A weekly run catches what changes without a commit here (a yanked crate, a new webview).
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "apps/tauri/**"
+      - "apps/desktop/src/**"
+      - "packages/mcp/src/**"
+      - "deny.toml"
+      - "rust-toolchain.toml"
+      - ".github/workflows/tauri.yml"
+      - ".github/actions/setup-rust/**"
+  pull_request:
+    paths:
+      - "apps/tauri/**"
+      - "apps/desktop/src/**"
+      - "packages/mcp/src/**"
+      - "deny.toml"
+      - "rust-toolchain.toml"
+      - ".github/workflows/tauri.yml"
+      - ".github/actions/setup-rust/**"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+  # Today's engine and UI are built with npm; the smoke test does not need Electron itself.
+  ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+  TAURI_APP: apps/tauri/src-tauri
+
+jobs:
+  desktop:
+    name: desktop (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux x64, os: ubuntu-latest, bundles: deb, bin: jamcut-studio }
+          - { name: Windows x64, os: windows-latest, bundles: nsis, bin: jamcut-studio.exe }
+          - { name: macOS ARM64, os: macos-latest, bundles: app, bin: jamcut-studio }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Webview and build libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev xvfb
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/tauri/package-lock.json
+      - name: Build today's engine and browser UI
+        run: npm ci && npm run build
+      - name: Tauri CLI
+        run: npm ci
+        working-directory: apps/tauri
+      - name: Stage the UI for the app
+        run: node apps/tauri/stage.mjs
+      - uses: ./.github/actions/setup-rust
+        with:
+          workspaces: apps/tauri/src-tauri -> target
+          cache-key: tauri
+      - name: Formatting, Clippy and tests
+        if: runner.os == 'Linux'
+        run: |
+          cargo fmt --manifest-path "$TAURI_APP/Cargo.toml" --check
+          cargo clippy --manifest-path "$TAURI_APP/Cargo.toml" --all-targets --locked -- -D warnings
+          cargo test --manifest-path "$TAURI_APP/Cargo.toml" --locked
+      - uses: taiki-e/install-action@v2
+        if: runner.os == 'Linux'
+        with:
+          tool: cargo-deny
+      - name: Licences, advisories, bans and sources of the app's crates
+        if: runner.os == 'Linux'
+        run: cargo deny --manifest-path "$TAURI_APP/Cargo.toml" --config deny.toml --locked check
+      - name: Build the app and its installer
+        working-directory: apps/tauri
+        run: npx tauri build --ci --bundles ${{ matrix.bundles }} -- --locked
+      - name: Sizes
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.name }}"
+            echo '```'
+            du -sh apps/tauri/dist
+            du -sh "$TAURI_APP/target/release/${{ matrix.bin }}"
+            find "$TAURI_APP/target/release/bundle" -maxdepth 2 \( -name "*.deb" -o -name "*-setup.exe" -o -name "*.app" \) -exec du -sh {} \;
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Smoke test
+        shell: bash
+        run: |
+          run=(node apps/tauri/smoke.mjs --out "tauri-smoke-${{ runner.os }}.json" -- "$TAURI_APP/target/release/${{ matrix.bin }}")
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tauri-smoke-${{ runner.os }}
+          path: tauri-smoke-*.json
+          if-no-files-found: ignore
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/tauri/package-lock.json
+      - name: Build today's engine and browser UI
+        run: npm ci && npm run build
+      - name: Tauri CLI
+        run: npm ci
+        working-directory: apps/tauri
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: ./.github/actions/setup-rust
+        with:
+          targets: x86_64-linux-android
+          workspaces: apps/tauri/src-tauri -> target
+          cache-key: tauri-android
+      - name: Stage the UI with the engine's address (an app gets no environment on a phone)
+        run: |
+          token=$(openssl rand -hex 24)
+          echo "JAMCUT_ENGINE_TOKEN=$token" >> "$GITHUB_ENV"
+          JAMCUT_ENGINE_TOKEN=$token JAMCUT_ENGINE_URL=http://127.0.0.1:47615 JAMCUT_SMOKE=1 node apps/tauri/stage.mjs
+      - name: Generate the Android project and build a debug APK
+        working-directory: apps/tauri
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npx tauri android init --ci
+          npx tauri android build --ci --debug --apk --target x86_64
+          find src-tauri/gen/android -name "*.apk" -exec du -h {} \;
+      - name: Let the Android emulator use hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Smoke test on an Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_tablet
+          ram-size: 4096M
+          emulator-boot-timeout: 300
+          disable-animations: true
+          script: apps/tauri/ci/android-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tauri-smoke-Android
+          path: |
+            tauri-smoke-android.json
+            tauri-smoke-android.png
+          if-no-files-found: ignore
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/tauri/package-lock.json
+      - name: Build today's engine and browser UI
+        run: npm ci && npm run build
+      - name: Tauri CLI
+        run: npm ci
+        working-directory: apps/tauri
+      - uses: ./.github/actions/setup-rust
+        with:
+          targets: aarch64-apple-ios-sim
+          workspaces: apps/tauri/src-tauri -> target
+          cache-key: tauri-ios
+      - name: XcodeGen (Tauri generates the Xcode project with it)
+        run: command -v xcodegen || brew install xcodegen
+      - name: Stage the UI with the engine's address (an app gets no environment on a phone)
+        run: |
+          token=$(openssl rand -hex 24)
+          echo "JAMCUT_ENGINE_TOKEN=$token" >> "$GITHUB_ENV"
+          JAMCUT_ENGINE_TOKEN=$token JAMCUT_ENGINE_URL=http://127.0.0.1:47615 JAMCUT_SMOKE=1 node apps/tauri/stage.mjs
+      - name: Generate the Xcode project and build for the simulator
+        working-directory: apps/tauri
+        run: |
+          npx tauri ios init --ci
+          npx tauri ios build --ci --debug --target aarch64-sim
+          find src-tauri/gen/apple -name "*.app" -type d -not -path "*.xcarchive/*" -exec du -sh {} \;
+      - name: Boot an iPhone simulator
+        run: scripts/rust/ios-sim-boot.sh >> "$GITHUB_ENV"
+      - name: Smoke test in the simulator
+        run: apps/tauri/ci/ios-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tauri-smoke-iOS
+          path: |
+            tauri-smoke-ios.json
+            tauri-smoke-ios.png
+          if-no-files-found: ignore

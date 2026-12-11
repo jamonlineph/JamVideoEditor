@@ -3,4 +3,6 @@ declare const __JAMCUT_WEB__: boolean;
 
 interface Window {
   __jamcut?: { workspace?: string; android?: boolean };
+  /** Set by a shell that bundles the browser build (apps/tauri): where the engine is. */
+  __jamcutEngine?: { url: string; token: string };
 }

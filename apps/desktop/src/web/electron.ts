@@ -1,3 +1,5 @@
+import { engineUrl } from "./engine.js";
+
 // "electron" for the browser build: what the desktop shell did for the page (file dialogs, showing
 // an exported file, the engine's address), done with what a browser has.
 const MEDIA = ["mp4", "mov", "m4v", "mkv", "webm", "mp3", "m4a", "wav", "aif", "aiff", "flac", "png", "jpg", "jpeg", "heic", "webp", "gif"];
@@ -20,7 +22,7 @@ function progress(text: string | null) {
 function upload(file: File, label: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open("POST", `/web/upload?name=${encodeURIComponent(file.name)}`);
+    x.open("POST", engineUrl(`/web/upload?name=${encodeURIComponent(file.name)}`));
     x.upload.onprogress = (e) => e.lengthComputable && progress(`${label} ${Math.round((e.loaded / e.total) * 100)}%`);
     x.onload = () => {
       try {
@@ -70,7 +72,7 @@ function pickFiles(opts: { extensions?: string[]; multi?: boolean } = {}): Promi
 
 function download(file: string) {
   const a = document.createElement("a");
-  a.href = `/web/file?download=1&path=${encodeURIComponent(file)}`;
+  a.href = engineUrl(`/web/file?download=1&path=${encodeURIComponent(file)}`);
   a.download = file.split("/").pop() ?? "export";
   document.body.appendChild(a);
   a.click();

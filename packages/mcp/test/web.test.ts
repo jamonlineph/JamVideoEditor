@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { EngineHost, ffmpegPath } from "@jamcut/engine";
-import { startHttpServer, type HttpServerHandle } from "../src/index.js";
+import { parseShellOrigins, startHttpServer, type HttpServerHandle } from "../src/index.js";
 import { allTools } from "../src/registry.js";
 import { runTool } from "../src/server.js";
 import { spawn as browserSpawn } from "../../../apps/desktop/src/web/child_process.js";
@@ -312,5 +312,69 @@ describe("render page over a socket (JAMCUT_RENDER_HOST=web)", () => {
     expect(r2.ok).toBe(true);
     expect(fs.readFileSync(r2.result.path, "utf8")).toBe("second");
     second.close();
+  });
+});
+
+/** A shell that bundles the page (the Tauri app, R0.2 in docs/RUST-PLAN.md) and calls from its own origin. */
+describe("browser mode for a bundled page", () => {
+  let host: EngineHost;
+  let http: HttpServerHandle;
+  let base: string;
+  const shell = "tauri://localhost";
+  const root = path.join(ROOT, "apps/desktop/dist/web");
+
+  beforeAll(async () => {
+    host = EngineHost.create({ workspaceRoot: tempWorkspace("web-shell") });
+    http = await startHttpServer(host, { port: 0, web: { root, ffmpeg: ffmpegPath() }, shellOrigins: parseShellOrigins(`${shell}, http://tauri.localhost`) });
+    base = `http://127.0.0.1:${http.port}`;
+  });
+  afterAll(async () => {
+    await http.close();
+    host.dispose();
+  });
+
+  it("accepts only bare origins", () => {
+    expect(parseShellOrigins("tauri://localhost,http://tauri.localhost/ , https://tauri.localhost:8443")).toEqual(["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost:8443"]);
+    for (const bad of ["*", "null", "tauri://localhost/index.html", "localhost", "http://user@tauri.localhost"]) expect(() => parseShellOrigins(bad), bad).toThrow();
+  });
+
+  it("answers the listed origins with CORS, and only with the token", async () => {
+    const preflight = await fetch(`${base}/web/fs`, { method: "OPTIONS", headers: { origin: shell, "access-control-request-method": "POST", "access-control-request-private-network": "true" } });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe(shell);
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("content-type");
+    expect(preflight.headers.get("access-control-allow-private-network")).toBe("true");
+
+    const config = await fetch(`${base}/web/config?token=${http.token}`, { headers: { origin: shell, "sec-fetch-site": "cross-site" } });
+    expect(config.status).toBe(200);
+    expect(config.headers.get("access-control-allow-origin")).toBe(shell);
+    expect((await config.json()).workspace).toBe(host.paths.root);
+    // The cookie never counts for a shell, and other origins get no CORS headers.
+    expect((await fetch(`${base}/web/config`, { headers: { origin: shell, cookie: `jamcut_token=${http.token}` } })).status).toBe(401);
+    const other = await fetch(`${base}/web/config?token=${http.token}`, { headers: { origin: "https://evil.example" } });
+    expect(other.status).toBe(401);
+    expect(other.headers.get("access-control-allow-origin")).toBeNull();
+    expect((await fetch(`${base}/web/fs`, { method: "OPTIONS", headers: { origin: "https://evil.example" } })).headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("serves media to elements that send no Origin, with the token in the address", async () => {
+    const file = path.join(host.paths.root, "note.txt");
+    fs.writeFileSync(file, "hello");
+    const url = `${base}/web/file?path=${encodeURIComponent(file)}`;
+    expect((await fetch(`${url}&token=${http.token}`, { headers: { "sec-fetch-site": "cross-site" } })).status).toBe(200);
+    expect((await fetch(url, { headers: { "sec-fetch-site": "cross-site", cookie: `jamcut_token=${http.token}` } })).status).toBe(401);
+  });
+
+  it("opens /live from the shell's origin", async () => {
+    const hello = await new Promise<{ type: string }>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${http.port}/live?token=${http.token}`, { origin: shell });
+      ws.on("message", (data) => {
+        resolve(JSON.parse(String(data)));
+        ws.close();
+      });
+      ws.on("unexpected-response", (_req, res) => reject(new Error(`status ${res.statusCode}`)));
+      ws.on("error", reject);
+    });
+    expect(hello.type).toBe("hello");
   });
 });
