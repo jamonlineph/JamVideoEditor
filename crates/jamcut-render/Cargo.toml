@@ -10,5 +10,11 @@ repository.workspace = true
 [dependencies]
 jamcut-core.workspace = true
 
+# WASI (where the tests also run in WebAssembly) has no GPU; the browser edition (R8) gets wgpu's
+# WebGPU backend through jamcut-wasm.
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+wgpu.workspace = true
+pollster.workspace = true
+
 [lints]
 workspace = true
