@@ -130,11 +130,12 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 | Webview | WebKitGTK 2.52 | WebView2 158 | WKWebView | Android System WebView 113 | WKWebView |
 | Page origin | `tauri://localhost` | `http://tauri.localhost` | `tauri://localhost` | `http://tauri.localhost` | `tauri://localhost` |
 | WebGL 2, WebCodecs, OffscreenCanvas, AudioWorklet | yes | yes | yes | yes | yes |
-| WebGPU (`navigator.gpu`)¹ | no | yes | yes | yes | yes |
+| WebGPU exposed (`navigator.gpu`) | no | yes | yes | yes | yes |
+| WebGPU adapter in CI¹ | no | no | no | no | no |
 | `getUserMedia` (microphone) | yes | yes | yes | yes | **no** |
 | SharedArrayBuffer | no | no | no | no | no |
 
-¹ Present, not yet proven usable (WebView 113 on Android is unlikely to give an adapter). The smoke test now asks for an adapter, so the next run shows which can really use WebGPU.
+¹ CI runners are virtual machines without a usable GPU, so no webview gets an adapter there. Whether WebGPU works in the webviews is checked on real devices (R7.2). The plan relies on it only for the browser edition (R8): the app draws with native `wgpu` (D2, D3).
 
 - **The UI needed no changes.** Everything that knows where the engine is now sits in one file (`apps/desktop/src/web/engine.ts`), which is where Tauri IPC goes in R6.4. The engine allows a bundled page's origin only when told (`--allow-origin`), and such a page must send the token; the browser cookie never counts for it.
 - **WebKitGTK is better than feared.** WebGL 2 and WebCodecs work on Linux, and the current preview draws there. It has no WebGPU, so D3's native `wgpu` surface (R0.3) still matters most on Linux. If a system webview falls short, Tauri 3 (in alpha) can bundle Chromium (D1).
