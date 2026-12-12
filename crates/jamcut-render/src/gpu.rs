@@ -52,7 +52,24 @@ impl Gpu {
     /// An instance with every backend the platform has. `WGPU_BACKEND` and the other `WGPU_*`
     /// variables still apply, for trying another backend without a rebuild.
     pub fn instance() -> wgpu::Instance {
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env())
+        Self::instance_with(|_| {})
+    }
+
+    /// [`Self::instance`] with settings of the caller's (a presentation system, say) applied
+    /// before the `WGPU_*` environment variables, which still win where they are set.
+    pub fn instance_with(adjust: impl FnOnce(&mut wgpu::InstanceDescriptor)) -> wgpu::Instance {
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        adjust(&mut desc);
+        #[allow(unused_mut)]
+        let mut desc = desc.with_env();
+        // wgpu 31's Metal backend runs a probe with an indirect command buffer when it opens a
+        // device, and the iOS simulator's Metal aborts the process on it (`not supported in the
+        // simulator`) instead of failing it. Strict WebGPU compliance skips the probe.
+        #[cfg(all(target_os = "ios", target_abi = "sim"))]
+        {
+            desc.flags |= wgpu::InstanceFlags::STRICT_WEBGPU_COMPLIANCE;
+        }
+        wgpu::Instance::new(desc)
     }
 
     /// Picks an adapter (one that can present to `surface`, when given) and opens a device with

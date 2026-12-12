@@ -22,7 +22,7 @@ pub use gpu::{Gpu, GpuError, GpuInfo};
 #[cfg(not(target_os = "wasi"))]
 pub use offscreen::Offscreen;
 #[cfg(not(target_os = "wasi"))]
-pub use video::{Rect, VideoLayer};
+pub use video::{PixelOrder, Rect, VideoLayer};
 /// The `wgpu` this crate is built on, for callers that make surfaces.
 #[cfg(not(target_os = "wasi"))]
 pub use wgpu;

@@ -4,7 +4,7 @@
 use super::{BACKGROUND, CssRect, Msg};
 use jamcut_render::stats::{FrameStats, FrameSummary};
 use jamcut_render::test_video::TestVideo;
-use jamcut_render::{GpuInfo, Offscreen, Rect, VideoLayer, wgpu};
+use jamcut_render::{GpuInfo, Offscreen, PixelOrder, Rect, VideoLayer, wgpu};
 use serde::Serialize;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -55,6 +55,9 @@ pub struct Status {
     pub surface: Option<String>,
     /// The surface (or readback) size in pixels.
     pub size: (u32, u32),
+    /// Where the page's (0, 0) is in the surface, in pixels (a title bar or status bar above the
+    /// page moves it).
+    pub origin: (f64, f64),
     /// Where the video is drawn, in surface pixels: x, y, width, height.
     pub area: Option<[f32; 4]>,
     /// The test clip: width, height, frames per second.
@@ -63,6 +66,50 @@ pub struct Status {
     pub playing: bool,
     /// Frame times.
     pub frames: Frames,
+    /// Where a frame's time goes.
+    pub phases: Phases,
+}
+
+/// Average milliseconds a frame spent in each step, over the frames since the last report.
+/// Surfaces: uploading the clip's frame, getting the surface's texture (this waits for a free
+/// buffer), recording and submitting the draw, presenting. Linux: the upload, drawing and reading
+/// back (`draw`), and handing the pixels to GTK (`present`).
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct Phases {
+    upload: f64,
+    acquire: f64,
+    draw: f64,
+    present: f64,
+}
+
+/// Sums for [`Phases`].
+#[derive(Default)]
+struct PhaseSums {
+    ms: [f64; 4],
+    frames: u32,
+}
+
+impl PhaseSums {
+    /// One frame's upload, acquire, draw and present times.
+    fn add(&mut self, times: [Duration; 4]) {
+        for (sum, t) in self.ms.iter_mut().zip(times) {
+            *sum += t.as_secs_f64() * 1000.0;
+        }
+        self.frames += 1;
+    }
+
+    /// The averages so far, starting over.
+    fn take(&mut self) -> Phases {
+        let n = f64::from(self.frames.max(1));
+        let [upload, acquire, draw, present] = self.ms.map(|ms| ms / n);
+        *self = Self::default();
+        Phases {
+            upload,
+            acquire,
+            draw,
+            present,
+        }
+    }
 }
 
 /// [`GpuInfo`] for the page.
@@ -142,7 +189,8 @@ impl Shared {
         self.update(|s| s.error = Some(error));
     }
 
-    fn update(&self, f: impl FnOnce(&mut Status)) {
+    /// Changes the status.
+    pub fn update(&self, f: impl FnOnce(&mut Status)) {
         if let Ok(mut s) = self.0.lock() {
             f(&mut s);
         }
@@ -254,12 +302,14 @@ fn run_surface(
     let mut layer = VideoLayer::new(&gpu.device, format);
     let mut player = Player::new();
     let mut stats = FrameStats::default();
+    let mut phases = PhaseSums::default();
     let mut css: Option<(CssRect, f64)> = None;
     shared.update(|s| {
         s.ready = true;
         s.gpu = Some(gpu.info().into());
         s.surface = Some(format!("{format:?}, {alpha_mode:?}, Fifo"));
         s.size = (config.width, config.height);
+        s.origin = origin;
     });
     let started = Instant::now();
     let mut last_frame = Instant::now();
@@ -293,6 +343,7 @@ fn run_surface(
         });
         let t0 = Instant::now();
         player.tick(&gpu, &mut layer, &mut stats);
+        let t1 = Instant::now();
         let frame = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) => f,
             wgpu::CurrentSurfaceTexture::Suboptimal(f) => {
@@ -309,6 +360,7 @@ fn run_surface(
             }
             wgpu::CurrentSurfaceTexture::Validation => return Err("the surface failed validation".into()),
         };
+        let t2 = Instant::now();
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         layer.draw(
@@ -320,8 +372,10 @@ fn run_surface(
             BACKGROUND,
         );
         gpu.queue.submit([encoder.finish()]);
-        let cost = t0.elapsed();
+        let t3 = Instant::now();
+        let cost = t3 - t0;
         gpu.queue.present(frame);
+        phases.add([t1 - t0, t2 - t1, t3 - t2, t3.elapsed()]);
         if reconfigure {
             surface.configure(&gpu.device, &config);
         }
@@ -329,8 +383,10 @@ fn run_surface(
         if stats.frames % 15 == 0 {
             let summary = stats.summary();
             let playing = player.playing;
+            let phases = phases.take();
             shared.update(|s| {
                 s.frames = summary.into();
+                s.phases = phases;
                 s.playing = playing;
                 s.area = area.map(|a| [a.x, a.y, a.width, a.height]);
             });
@@ -350,6 +406,7 @@ fn run_frames(mut sink: Box<dyn FnMut(Frame) + Send>, rx: &Receiver<Msg>, shared
     let mut layer = VideoLayer::new(&gpu.device, Offscreen::FORMAT);
     let mut player = Player::new();
     let mut stats = FrameStats::default();
+    let mut phases = PhaseSums::default();
     let mut target: Option<Offscreen> = None;
     let mut css: Option<(CssRect, f64)> = None;
     shared.update(|s| {
@@ -379,12 +436,13 @@ fn run_frames(mut sink: Box<dyn FnMut(Frame) + Send>, rx: &Receiver<Msg>, shared
                 (rect.height * scale).round() as u32,
             );
             if target.as_ref().is_none_or(|t| t.size() != size) {
-                target = Some(Offscreen::new(&gpu.device, size.0, size.1));
+                target = Some(Offscreen::new(&gpu.device, size.0, size.1, PixelOrder::Bgra));
                 shared.update(|s| s.size = size);
             }
             let Some(t) = &target else { continue };
             let t0 = Instant::now();
             player.tick(&gpu, &mut layer, &mut stats);
+            let t1 = Instant::now();
             let whole = Rect {
                 x: 0.0,
                 y: 0.0,
@@ -392,7 +450,8 @@ fn run_frames(mut sink: Box<dyn FnMut(Frame) + Send>, rx: &Receiver<Msg>, shared
                 height: size.1 as f32,
             };
             let pixels = t.render(&gpu.device, &gpu.queue, &layer, Some(whole), BACKGROUND)?;
-            let cost = t0.elapsed();
+            let t2 = Instant::now();
+            let cost = t2 - t0;
             sink(Frame {
                 width: size.0,
                 height: size.1,
@@ -400,12 +459,15 @@ fn run_frames(mut sink: Box<dyn FnMut(Frame) + Send>, rx: &Receiver<Msg>, shared
                 area: rect,
                 scale,
             });
+            phases.add([t1 - t0, Duration::ZERO, t2 - t1, t2.elapsed()]);
             stats.presented(started.elapsed().as_secs_f64() * 1000.0, cost.as_secs_f64() * 1000.0);
             if stats.frames % 15 == 0 {
                 let summary = stats.summary();
                 let playing = player.playing;
+                let phases = phases.take();
                 shared.update(|s| {
                     s.frames = summary.into();
+                    s.phases = phases;
                     s.playing = playing;
                     s.area = Some([0.0, 0.0, size.0 as f32, size.1 as f32]);
                 });

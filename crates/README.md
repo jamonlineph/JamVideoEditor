@@ -8,7 +8,7 @@ JamCut Studio is moving from TypeScript to Rust, so it can run natively on Windo
 |---|---|---|---|
 | `jamcut-core` | Timeline model: schema, edits, keyframes, speed, transcripts, undo, scene evaluation | `packages/core` | R1 (units done) |
 | `jamcut-media` | Import, hardware decode and encode, thumbnails, waveforms, proxies, HDR, audio | `packages/engine/src/media`, `audio` | R2 |
-| `jamcut-render` | `wgpu` compositor for preview and export | `packages/renderer`, `packages/render-host` | R3 |
+| `jamcut-render` | `wgpu` compositor for preview and export | `packages/renderer`, `packages/render-host` | R3 (R0.3: device, YUV video layer, readback) |
 | `jamcut-ml` | Whisper, speakers, faces, people, masks, tracking (ONNX Runtime, Apple Vision) | `packages/engine/src/transcript`, `vision` | R4 |
 | `jamcut-engine` | Workspace, project store, jobs, library, downloads, Claude features, voice-over | `packages/engine/src` | R4 |
 | `jamcut-tools` | The tools the editor and AI agents call (MCP, WebSocket, Tauri IPC) | `packages/mcp` | R5 |
@@ -18,6 +18,8 @@ JamCut Studio is moving from TypeScript to Rust, so it can run natively on Windo
 Dependencies only point down the table's layers: `core` ← `media`, `render`, `ml` ← `engine` ← `tools` ← `cli`; `wasm` uses `core`.
 
 The Tauri app is in [apps/tauri](../apps/tauri/README.md). It is its own Cargo workspace for now (the crates here build for WebAssembly and run their tests on phones without a webview), with its own CI (`.github/workflows/tauri.yml`).
+
+`jamcut-render`'s GPU tests (`crates/jamcut-render/tests/gpu.rs`) draw on whatever adapter the machine has and read the pixels back: WARP on Windows runners, Metal's paravirtual device on macOS, llvmpipe on Linux, the emulator's OpenGL ES on Android, the simulator's Metal on iOS. They skip, and say so, where there is no adapter. `WGPU_BACKEND=gl` (or `vulkan`, `dx12`, `metal`) tries another backend without a rebuild.
 
 ## Everyday commands
 

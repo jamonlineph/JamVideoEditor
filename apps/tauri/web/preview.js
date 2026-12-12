@@ -69,7 +69,8 @@
       `frames ${f.frames}  uploads ${f.uploads}  ${fmt(f.fps)} fps`,
       `interval ${fmt(f.intervalMs)} ms (p95 ${fmt(f.intervalP95Ms)}, max ${fmt(f.intervalMaxMs)})`,
       `CPU per frame ${fmt(f.costMs)} ms (p95 ${fmt(f.costP95Ms)})`,
-      `area ${status.area ? status.area.map((v) => Math.round(v)).join(", ") : "–"}  css ${Object.values(area()).map((v) => Math.round(v)).join(", ")} × ${devicePixelRatio}`,
+      `upload ${fmt(status.phases.upload)}  acquire ${fmt(status.phases.acquire)}  draw ${fmt(status.phases.draw)}  present ${fmt(status.phases.present)} ms`,
+      `origin ${status.origin.map((v) => Math.round(v)).join(", ")}  area ${status.area ? status.area.map((v) => Math.round(v)).join(", ") : "–"}  css ${Object.values(area()).map((v) => Math.round(v)).join(", ")} × ${devicePixelRatio}`,
     ].join("\n");
   };
   const poll = async () => {

@@ -53,7 +53,8 @@ struct Place {
     // Where the frame goes, in target pixels: x, y, width, height.
     dst: vec4<f32>,
     // Target width and height; z is 1 when the target stores sRGB (the shader then undoes the
-    // encoding the hardware will apply, because video values are already gamma encoded).
+    // encoding the hardware will apply, because video values are already gamma encoded); w is 1
+    // to write blue, green, red into an RGBA target (a BGRA readback with no CPU work).
     canvas: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> place: Place;
@@ -93,9 +94,23 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     if (place.canvas.z > 0.5) {
         rgb = to_linear(rgb);
     }
+    if (place.canvas.w > 0.5) {
+        rgb = rgb.bgr;
+    }
     return vec4<f32>(rgb, 1.0);
 }
 "#;
+
+/// The byte order of pixels in a texture that is read back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PixelOrder {
+    /// R, G, B, A, as the texture's format says.
+    #[default]
+    Rgba,
+    /// B, G, R, A in an RGBA texture: what Cairo's `ARgb32` and most toolkits take on
+    /// little-endian machines. The shader swaps the channels, so reading back costs nothing extra.
+    Bgra,
+}
 
 struct Planes {
     width: u32,
@@ -326,6 +341,22 @@ impl VideoLayer {
         area: Option<Rect>,
         background: [u8; 3],
     ) {
+        self.record(queue, encoder, target, target_size, area, background, PixelOrder::Rgba);
+    }
+
+    /// [`Self::draw`], storing the channels in `order`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn record(
+        &self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        target_size: (u32, u32),
+        area: Option<Rect>,
+        background: [u8; 3],
+        order: PixelOrder,
+    ) {
+        let swap = order == PixelOrder::Bgra;
         let srgb = self.format.has_srgb_suffix();
         let channel = |c: u8| {
             let c = f64::from(c) / 255.0;
@@ -337,10 +368,11 @@ impl VideoLayer {
                 ((c + 0.055) / 1.055).powf(2.4)
             }
         };
+        let (r, b) = if swap { (2, 0) } else { (0, 2) };
         let clear = wgpu::Color {
-            r: channel(background[0]),
+            r: channel(background[r]),
             g: channel(background[1]),
-            b: channel(background[2]),
+            b: channel(background[b]),
             a: 1.0,
         };
         let dst = match (&self.planes, area) {
@@ -357,7 +389,7 @@ impl VideoLayer {
                 target_size.0 as f32,
                 target_size.1 as f32,
                 f32::from(u8::from(srgb)),
-                0.0,
+                f32::from(u8::from(swap)),
             ];
             let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
             queue.write_buffer(&self.place, 0, &bytes);

@@ -4,7 +4,7 @@
 #![cfg(not(target_os = "wasi"))]
 
 use jamcut_render::test_video::{BARS, FLOOR, TestVideo};
-use jamcut_render::{Gpu, Offscreen, Rect, VideoLayer};
+use jamcut_render::{Gpu, Offscreen, PixelOrder, Rect, VideoLayer};
 
 fn gpu() -> Option<Gpu> {
     match Gpu::headless() {
@@ -19,10 +19,10 @@ fn gpu() -> Option<Gpu> {
     }
 }
 
-/// BGRA at (x, y) as RGB.
+/// RGBA at (x, y) as RGB.
 fn rgb(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 3] {
     let i = ((y * width + x) * 4) as usize;
-    [pixels[i + 2], pixels[i + 1], pixels[i]]
+    [pixels[i], pixels[i + 1], pixels[i + 2]]
 }
 
 fn close(a: [u8; 3], b: [u8; 3], tolerance: u8) -> bool {
@@ -36,7 +36,7 @@ fn bars_and_letterbox_come_out_right() {
     let mut layer = VideoLayer::new(&gpu.device, Offscreen::FORMAT);
     layer.upload(&gpu.device, &gpu.queue, &clip.frame(0));
     // A wider target: the 16:9 frame sits in the middle with background bars at the sides.
-    let target = Offscreen::new(&gpu.device, 400, 180);
+    let target = Offscreen::new(&gpu.device, 400, 180, PixelOrder::Rgba);
     let background = [18, 18, 20];
     let area = Rect {
         x: 0.0,
@@ -62,6 +62,16 @@ fn bars_and_letterbox_come_out_right() {
     }
     let floor = rgb(&px, 400, 360, 170);
     assert!(close(floor, FLOOR, 4), "floor: {floor:?}");
+
+    // The same frame for a toolkit that takes BGRA: red and blue swapped, background included.
+    let bgra = Offscreen::new(&gpu.device, 400, 180, PixelOrder::Bgra)
+        .render(&gpu.device, &gpu.queue, &layer, Some(area), background)
+        .expect("read back");
+    let swapped = px.chunks(4).flat_map(|p| [p[2], p[1], p[0], p[3]]);
+    assert!(
+        bgra.iter().zip(swapped).all(|(&a, b)| a.abs_diff(b) <= 1),
+        "BGRA is RGBA with red and blue swapped"
+    );
 }
 
 #[test]
@@ -70,12 +80,12 @@ fn nothing_but_background_without_an_area_and_off_target_areas_are_clipped() {
     let clip = TestVideo::new(320, 180, 30.0);
     let mut layer = VideoLayer::new(&gpu.device, Offscreen::FORMAT);
     layer.upload(&gpu.device, &gpu.queue, &clip.frame(10));
-    let target = Offscreen::new(&gpu.device, 64, 64);
+    let target = Offscreen::new(&gpu.device, 64, 64, PixelOrder::Rgba);
     let bg = [200, 10, 10];
     let px = target
         .render(&gpu.device, &gpu.queue, &layer, None, bg)
         .expect("read back");
-    assert!(px.chunks(4).all(|p| close([p[2], p[1], p[0]], bg, 1)));
+    assert!(px.chunks(4).all(|p| close([p[0], p[1], p[2]], bg, 1)));
     // Mostly outside the target: only the visible part is drawn, and nothing fails.
     let area = Rect {
         x: -300.0,
@@ -95,7 +105,7 @@ fn a_new_frame_moves_the_box() {
     let Some(gpu) = gpu() else { return };
     let clip = TestVideo::new(320, 180, 30.0);
     let mut layer = VideoLayer::new(&gpu.device, Offscreen::FORMAT);
-    let target = Offscreen::new(&gpu.device, 320, 180);
+    let target = Offscreen::new(&gpu.device, 320, 180, PixelOrder::Rgba);
     let area = Some(Rect {
         x: 0.0,
         y: 0.0,

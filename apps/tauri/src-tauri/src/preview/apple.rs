@@ -57,12 +57,15 @@ unsafe fn insert_below(webview: *mut c_void) -> Result<Target, String> {
         (frame.size.width * scale).round() as u32,
         (frame.size.height * scale).round() as u32,
     );
+    // The window's content runs under the title bar, and WebKit starts the page below it: the
+    // page's (0, 0) is the webview's safe area corner, not its frame's (R0.3 on macOS 26).
+    let inset = webview.safeAreaInsets();
     let handle = RawWindowHandle::AppKit(jamcut_render::wgpu::rwh::AppKitWindowHandle::new(
         NonNull::from(&*view).cast(),
     ));
     let display = RawDisplayHandle::AppKit(jamcut_render::wgpu::rwh::AppKitDisplayHandle::new());
     // The superview keeps the view alive for the window's lifetime.
-    surface(handle, display, size, (0.0, 0.0))
+    surface(handle, display, size, (inset.left * scale, inset.top * scale))
 }
 
 /// Makes the view, puts it under the webview, and makes a surface on it.

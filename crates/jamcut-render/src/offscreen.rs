@@ -2,12 +2,13 @@
 //! cannot get a window surface under the webview (Linux, R0.3), so the frame is handed to the
 //! toolkit instead.
 
-use crate::video::{Rect, VideoLayer};
+use crate::video::{PixelOrder, Rect, VideoLayer};
 
 /// A texture of fixed size plus a buffer to read it back through.
 pub struct Offscreen {
     width: u32,
     height: u32,
+    order: PixelOrder,
     padded_row: u32,
     texture: wgpu::Texture,
     view: wgpu::TextureView,
@@ -15,11 +16,13 @@ pub struct Offscreen {
 }
 
 impl Offscreen {
-    /// The format offscreen frames use: BGRA, the byte order Cairo and most toolkits take.
-    pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
+    /// The format offscreen frames use. RGBA, because every backend can render to it: OpenGL ES
+    /// drivers may not render to BGRA (the Android emulator's does not), and WebGL2 never does.
+    /// For BGRA pixels the shader swaps the channels ([`PixelOrder::Bgra`]).
+    pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-    /// A `width` by `height` target.
-    pub fn new(device: &wgpu::Device, width: u32, height: u32) -> Self {
+    /// A `width` by `height` target whose pixels come back in `order`.
+    pub fn new(device: &wgpu::Device, width: u32, height: u32, order: PixelOrder) -> Self {
         let (width, height) = (width.max(1), height.max(1));
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("offscreen"),
@@ -47,6 +50,7 @@ impl Offscreen {
         Self {
             width,
             height,
+            order,
             padded_row,
             texture,
             view,
@@ -60,7 +64,7 @@ impl Offscreen {
     }
 
     /// Draws `layer` (background plus the frame in `area`) and returns the pixels as tightly packed
-    /// BGRA rows, waiting for the GPU.
+    /// rows in the target's order, waiting for the GPU.
     pub fn render(
         &self,
         device: &wgpu::Device,
@@ -70,13 +74,14 @@ impl Offscreen {
         background: [u8; 3],
     ) -> Result<Vec<u8>, String> {
         let mut encoder = device.create_command_encoder(&Default::default());
-        layer.draw(
+        layer.record(
             queue,
             &mut encoder,
             &self.view,
             (self.width, self.height),
             area,
             background,
+            self.order,
         );
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {

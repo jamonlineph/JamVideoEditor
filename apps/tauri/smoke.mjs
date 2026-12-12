@@ -111,7 +111,11 @@ await sleep(250); // the write may still be finishing
 const text = fs.readFileSync(report, "utf8");
 console.log(text);
 if (out) fs.writeFileSync(out, text);
-if (after) spawnSync(after, { shell: true, stdio: "inherit" });
+// A wedged device must not hang the run: the command gets two minutes.
+if (after) {
+  const r = spawnSync(after, { shell: true, stdio: "inherit", timeout: 120_000 });
+  if (r.error || r.status !== 0) log(`--after did not finish cleanly: ${r.error?.message ?? `exit ${r.status ?? r.signal}`}`);
+}
 let result;
 try {
   result = JSON.parse(text);

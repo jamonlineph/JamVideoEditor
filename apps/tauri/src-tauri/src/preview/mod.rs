@@ -117,7 +117,7 @@ fn send(state: &State<'_, PreviewState>, msg: Msg) -> Result<(), String> {
 }
 
 #[cfg(target_os = "windows")]
-const METHOD: &str = "DXGI swapchain on the window, WebView2 (transparent) above it";
+const METHOD: &str = "DXGI swapchain below WebView2 (transparent)";
 #[cfg(target_os = "macos")]
 const METHOD: &str = "NSView with a CAMetalLayer below the WKWebView (transparent through drawsBackground)";
 #[cfg(target_os = "ios")]
