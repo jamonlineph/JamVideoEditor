@@ -60,16 +60,10 @@ impl Gpu {
     pub fn instance_with(adjust: impl FnOnce(&mut wgpu::InstanceDescriptor)) -> wgpu::Instance {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         adjust(&mut desc);
-        #[allow(unused_mut)]
-        let mut desc = desc.with_env();
-        // wgpu 31's Metal backend runs a probe with an indirect command buffer when it opens a
-        // device, and the iOS simulator's Metal aborts the process on it (`not supported in the
-        // simulator`) instead of failing it. Strict WebGPU compliance skips the probe.
+        // wgpu's first Metal device would abort the process in the iOS simulator.
         #[cfg(all(target_os = "ios", target_abi = "sim"))]
-        {
-            desc.flags |= wgpu::InstanceFlags::STRICT_WEBGPU_COMPLIANCE;
-        }
-        wgpu::Instance::new(desc)
+        crate::simulator::without_indirect_command_buffers();
+        wgpu::Instance::new(desc.with_env())
     }
 
     /// Picks an adapter (one that can present to `surface`, when given) and opens a device with

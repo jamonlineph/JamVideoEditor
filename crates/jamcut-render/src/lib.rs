@@ -14,6 +14,8 @@ pub mod test_video;
 mod gpu;
 #[cfg(not(target_os = "wasi"))]
 mod offscreen;
+#[cfg(all(target_os = "ios", target_abi = "sim"))]
+mod simulator;
 #[cfg(not(target_os = "wasi"))]
 mod video;
 

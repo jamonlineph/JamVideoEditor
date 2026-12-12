@@ -1633,6 +1633,7 @@ name = "jamcut-render"
 version = "0.1.0"
 dependencies = [
  "jamcut-core",
+ "objc2",
  "pollster",
  "wgpu",
 ]

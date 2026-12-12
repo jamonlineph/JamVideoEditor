@@ -24,10 +24,12 @@ else
   extra=(--mode "$mode" --backend gl)
 fi
 timeout 30 adb logcat -c || true
+# A busy emulator shows "Pixel Launcher isn't responding" over the app, which spoils the picture.
+timeout 30 adb shell settings put global hide_error_dialogs 1 || true
 status=0
 # The app stays open: keep a picture of it while the engine is still up.
 node apps/tauri/smoke.mjs --port 47615 --timeout 300 --out "$name.json" ${extra[@]+"${extra[@]}"} \
-  --after "sleep 2; timeout 60 adb exec-out screencap -p > $name.png" -- \
+  --after "sleep 2; timeout 30 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null || true; sleep 1; timeout 60 adb exec-out screencap -p > $name.png" -- \
   adb shell monkey -p app.jamcut.studio.tauri -c android.intent.category.LAUNCHER 1 || status=$?
 if [ "$status" -eq 0 ] && [ "$mode" = preview ]; then
   node apps/tauri/ci/check-preview.mjs "$name.png" "$name.json" --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" || status=$?

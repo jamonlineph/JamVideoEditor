@@ -16,5 +16,9 @@ jamcut-core.workspace = true
 wgpu.workspace = true
 pollster.workspace = true
 
+# The iOS simulator's Metal needs a fix-up before wgpu opens a device (src/simulator.rs).
+[target.'cfg(all(target_os = "ios", target_abi = "sim"))'.dependencies]
+objc2.workspace = true
+
 [lints]
 workspace = true
