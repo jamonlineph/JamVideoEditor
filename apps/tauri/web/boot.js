@@ -39,7 +39,7 @@
     const mode = await fetch(url(`/web/file?path=${encodeURIComponent(file)}`))
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
-    if (mode?.mode === "preview") return location.replace("preview.html");
+    if (mode?.mode === "preview") return location.replace(`preview.html${mode.backend ? `?backend=${encodeURIComponent(mode.backend)}` : ""}`);
   }
   status?.remove();
   const app = document.createElement("script");

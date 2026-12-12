@@ -49,6 +49,8 @@ pub struct Status {
     pub ready: bool,
     /// Why the preview could not start or stopped.
     pub error: Option<String>,
+    /// The backends a test run asked for (`smoke.mjs --backend`), if any.
+    pub backends: Option<String>,
     /// The adapter.
     pub gpu: Option<Adapter>,
     /// The surface's format, alpha mode and present mode, or the readback format.
@@ -162,24 +164,48 @@ impl From<FrameSummary> for Frames {
     }
 }
 
-/// The status, shared between the render thread and the commands.
-pub struct Shared(Mutex<Status>);
+/// The status, shared between the render thread and the commands, and the backends to use.
+pub struct Shared {
+    status: Mutex<Status>,
+    backends: Option<wgpu::Backends>,
+}
 
 impl Shared {
-    /// Not started yet.
-    pub fn new(method: &str) -> Self {
+    /// Not started yet. `backends` limits the GPU backends (else every one the platform has).
+    pub fn new(method: &str, backends: Option<wgpu::Backends>) -> Self {
         let clip = TestVideo::full_hd();
-        Self(Mutex::new(Status {
-            method: method.into(),
-            clip: (clip.width, clip.height, clip.fps),
-            playing: true,
-            ..Default::default()
-        }))
+        Self {
+            status: Mutex::new(Status {
+                method: method.into(),
+                backends: backends.map(|b| format!("{b:?}")),
+                clip: (clip.width, clip.height, clip.fps),
+                playing: true,
+                ..Default::default()
+            }),
+            backends,
+        }
+    }
+
+    /// A wgpu instance with the platform's settings (`adjust`), limited to the backends asked for.
+    pub fn instance_with(&self, adjust: impl FnOnce(&mut wgpu::InstanceDescriptor)) -> wgpu::Instance {
+        let backends = self.backends;
+        jamcut_render::Gpu::instance_with(|desc| {
+            adjust(desc);
+            if let Some(b) = backends {
+                desc.backends = b;
+            }
+        })
+    }
+
+    /// [`Self::instance_with`] without platform settings.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn instance(&self) -> wgpu::Instance {
+        self.instance_with(|_| {})
     }
 
     /// A copy for the page.
     pub fn status(&self) -> Status {
-        self.0.lock().map(|s| s.clone()).unwrap_or_default()
+        self.status.lock().map(|s| s.clone()).unwrap_or_default()
     }
 
     /// Records why the preview could not start or stopped.
@@ -191,7 +217,7 @@ impl Shared {
 
     /// Changes the status.
     pub fn update(&self, f: impl FnOnce(&mut Status)) {
-        if let Ok(mut s) = self.0.lock() {
+        if let Ok(mut s) = self.status.lock() {
             f(&mut s);
         }
     }
@@ -402,7 +428,7 @@ fn run_surface(
 /// Linux: draws into a texture the size of the preview's area, reads it back and hands it over,
 /// about 60 times a second.
 fn run_frames(mut sink: Box<dyn FnMut(Frame) + Send>, rx: &Receiver<Msg>, shared: &Shared) -> Result<(), String> {
-    let gpu = jamcut_render::Gpu::headless().map_err(|e| e.to_string())?;
+    let gpu = jamcut_render::Gpu::new(shared.instance(), None).map_err(|e| e.to_string())?;
     let mut layer = VideoLayer::new(&gpu.device, Offscreen::FORMAT);
     let mut player = Player::new();
     let mut stats = FrameStats::default();

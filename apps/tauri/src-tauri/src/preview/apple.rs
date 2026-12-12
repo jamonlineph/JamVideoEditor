@@ -6,8 +6,8 @@
 
 use super::render::{Target, spawn};
 use super::{Msg, Shared};
+use jamcut_render::wgpu;
 use jamcut_render::wgpu::rwh::{RawDisplayHandle, RawWindowHandle};
-use jamcut_render::{Gpu, wgpu};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::Arc;
@@ -16,10 +16,11 @@ use tauri::WebviewWindow;
 
 pub fn attach(window: WebviewWindow, rx: Receiver<Msg>, shared: Arc<Shared>) -> Result<(), String> {
     let fail = shared.clone();
+    let instance = shared.instance();
     window
         .with_webview(move |platform| {
             // SAFETY: the pointer is the window's live WKWebView, and this runs on the main thread.
-            match unsafe { insert_below(platform.inner()) } {
+            match unsafe { insert_below(platform.inner(), instance) } {
                 Ok(target) => spawn(target, rx, shared),
                 Err(e) => fail.fail(e),
             }
@@ -32,7 +33,7 @@ pub fn attach(window: WebviewWindow, rx: Receiver<Msg>, shared: Arc<Shared>) -> 
 /// # Safety
 /// `webview` must be a live WKWebView, and this must run on the main thread.
 #[cfg(target_os = "macos")]
-unsafe fn insert_below(webview: *mut c_void) -> Result<Target, String> {
+unsafe fn insert_below(webview: *mut c_void, instance: wgpu::Instance) -> Result<Target, String> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSAutoresizingMaskOptions, NSView, NSWindowOrderingMode};
     use objc2_foundation::{NSNumber, NSObjectNSKeyValueCoding, ns_string};
@@ -65,7 +66,7 @@ unsafe fn insert_below(webview: *mut c_void) -> Result<Target, String> {
     ));
     let display = RawDisplayHandle::AppKit(jamcut_render::wgpu::rwh::AppKitDisplayHandle::new());
     // The superview keeps the view alive for the window's lifetime.
-    surface(handle, display, size, (inset.left * scale, inset.top * scale))
+    surface(instance, handle, display, size, (inset.left * scale, inset.top * scale))
 }
 
 /// Makes the view, puts it under the webview, and makes a surface on it.
@@ -73,7 +74,7 @@ unsafe fn insert_below(webview: *mut c_void) -> Result<Target, String> {
 /// # Safety
 /// `webview` must be a live WKWebView, and this must run on the main thread.
 #[cfg(target_os = "ios")]
-unsafe fn insert_below(webview: *mut c_void) -> Result<Target, String> {
+unsafe fn insert_below(webview: *mut c_void, instance: wgpu::Instance) -> Result<Target, String> {
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2_ui_kit::{UIColor, UIScrollView, UIView, UIViewAutoresizing};
@@ -103,16 +104,16 @@ unsafe fn insert_below(webview: *mut c_void) -> Result<Target, String> {
         NonNull::from(&*view).cast(),
     ));
     let display = RawDisplayHandle::UiKit(jamcut_render::wgpu::rwh::UiKitDisplayHandle::new());
-    surface(handle, display, size, (inset.left * scale, inset.top * scale))
+    surface(instance, handle, display, size, (inset.left * scale, inset.top * scale))
 }
 
 fn surface(
+    instance: wgpu::Instance,
     window: RawWindowHandle,
     display: RawDisplayHandle,
     size: (u32, u32),
     origin: (f64, f64),
 ) -> Result<Target, String> {
-    let instance = Gpu::instance();
     // SAFETY: the view lives as long as the window (its superview holds it).
     let surface = unsafe {
         instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {

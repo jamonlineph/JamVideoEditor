@@ -6,8 +6,8 @@
 
 use super::render::{Target, spawn};
 use super::{Msg, Shared};
+use jamcut_render::wgpu;
 use jamcut_render::wgpu::rwh::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
-use jamcut_render::{Gpu, wgpu};
 use jni::JavaVM;
 use jni::objects::{GlobalRef, JObject, JValue};
 use std::ffi::c_void;
@@ -37,9 +37,10 @@ pub fn attach(window: WebviewWindow, rx: Receiver<Msg>, shared: Arc<Shared>) -> 
                 move |env, activity, webview| match add_surface_view(env, activity, webview) {
                     Ok((vm, holder)) => {
                         let shared2 = shared.clone();
+                        let instance = shared.instance();
                         let started = std::thread::Builder::new()
                             .name("preview-surface".into())
-                            .spawn(move || match wait_for_surface(&vm, &holder) {
+                            .spawn(move || match wait_for_surface(&vm, &holder, instance) {
                                 Ok(target) => spawn(target, rx, shared2),
                                 Err(e) => shared2.fail(e),
                             });
@@ -82,7 +83,7 @@ fn add_surface_view(
 }
 
 /// Waits (up to ten seconds) for the SurfaceView's surface, then makes a wgpu surface on it.
-fn wait_for_surface(vm: &JavaVM, holder: &GlobalRef) -> Result<Target, String> {
+fn wait_for_surface(vm: &JavaVM, holder: &GlobalRef, instance: wgpu::Instance) -> Result<Target, String> {
     let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
@@ -108,7 +109,6 @@ fn wait_for_surface(vm: &JavaVM, holder: &GlobalRef) -> Result<Target, String> {
                     ANativeWindow_getHeight(native.as_ptr()),
                 )
             };
-            let instance = Gpu::instance();
             // SAFETY: the native window stays alive (see above).
             let surface = unsafe {
                 instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {

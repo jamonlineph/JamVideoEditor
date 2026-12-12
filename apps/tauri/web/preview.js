@@ -33,7 +33,9 @@
   };
   const sendArea = () => invoke("preview_area", { area: area(), scale: devicePixelRatio }).catch((e) => errors.push(`preview_area: ${e}`));
 
-  await invoke("preview_start", { maximize: smoke }).catch((e) => errors.push(`preview_start: ${e}`));
+  // A test run can limit the GPU backends (smoke.mjs --backend, through boot.js).
+  const backends = new URLSearchParams(location.search).get("backend");
+  await invoke("preview_start", { maximize: smoke, backends }).catch((e) => errors.push(`preview_start: ${e}`));
   layout();
   await sendArea();
   new ResizeObserver(() => {

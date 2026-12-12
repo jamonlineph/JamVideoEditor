@@ -19,7 +19,9 @@ else
   # A fresh start: the editor from the first run is still open.
   timeout 30 adb shell am force-stop app.jamcut.studio.tauri
   name=tauri-preview-android
-  extra=(--mode "$mode")
+  # OpenGL ES: the emulator's Vulkan (SwiftShader behind gfxstream) took the whole emulator down
+  # in R0.3. Phones use Vulkan.
+  extra=(--mode "$mode" --backend gl)
 fi
 timeout 30 adb logcat -c || true
 status=0

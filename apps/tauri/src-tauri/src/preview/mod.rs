@@ -62,15 +62,28 @@ pub struct PreviewState(Mutex<Option<(Sender<Msg>, Arc<Shared>)>>);
 
 /// Puts the native layer under the webview and starts drawing. Returns at once; the page polls
 /// `preview_status` for the GPU, the surface and the frame times. `maximize` (desktop) fills the
-/// screen first, which the CI check wants (runner screens are small).
+/// screen first, which the CI check wants (runner screens are small). `backends` ("gl", "vulkan",
+/// a comma list as in `WGPU_BACKEND`) limits the GPU backends, for test runs.
 #[tauri::command]
-pub fn preview_start(window: WebviewWindow, state: State<'_, PreviewState>, maximize: bool) -> Result<(), String> {
+pub fn preview_start(
+    window: WebviewWindow,
+    state: State<'_, PreviewState>,
+    maximize: bool,
+    backends: Option<String>,
+) -> Result<(), String> {
     let mut slot = state.0.lock().map_err(|e| e.to_string())?;
     if slot.is_some() {
         return Ok(());
     }
+    let backends = match backends.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some(list) => match jamcut_render::wgpu::Backends::from_comma_list(list) {
+            b if b.is_empty() => return Err(format!("no backend named in {list:?}")),
+            b => Some(b),
+        },
+    };
     let (tx, rx) = channel();
-    let shared = Arc::new(Shared::new(METHOD));
+    let shared = Arc::new(Shared::new(METHOD, backends));
     #[cfg(desktop)]
     {
         if maximize {

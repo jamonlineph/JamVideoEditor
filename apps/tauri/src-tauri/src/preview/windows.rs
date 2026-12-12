@@ -8,9 +8,9 @@
 
 use super::render::{Target, spawn};
 use super::{Msg, Shared};
+use jamcut_render::wgpu;
 use jamcut_render::wgpu::Dx12SwapchainKind;
 use jamcut_render::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
-use jamcut_render::{Gpu, wgpu};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use tauri::WebviewWindow;
@@ -46,7 +46,7 @@ pub fn attach(window: WebviewWindow, rx: Receiver<Msg>, shared: Arc<Shared>) -> 
         }
     });
     // Only Direct3D 12 presents through a visual; the other backends stay out of the way.
-    let instance = Gpu::instance_with(|desc| {
+    let instance = shared.instance_with(|desc| {
         desc.backend_options.dx12.presentation_system = kind;
         if kind == Dx12SwapchainKind::DxgiFromVisual {
             desc.backends = wgpu::Backends::DX12;
