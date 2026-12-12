@@ -1,6 +1,9 @@
 //! The video layer on whatever GPU this machine has: draws test frames off screen and reads the
-//! pixels back. Skips (and says so) where there is no adapter at all; CI runners mostly have a
-//! software one (WARP on Windows, Metal's paravirtual device on macOS, llvmpipe on Linux).
+//! pixels back. Skips (and says so) where there is no adapter at all, unless the build had
+//! `JAMCUT_REQUIRE_GPU` set: CI sets it, because every runner has a software adapter (WARP on
+//! Windows, Metal's paravirtual device on macOS and in the iOS simulator, llvmpipe on Linux,
+//! SwiftShader on the Android emulator), and a skip there hides a broken backend. It is read when
+//! the test is built, so it reaches tests that run in a simulator or an emulator.
 #![cfg(not(target_os = "wasi"))]
 
 use jamcut_render::test_video::{BARS, FLOOR, TestVideo};
@@ -11,6 +14,9 @@ fn gpu() -> Option<Gpu> {
         Ok(gpu) => {
             println!("GPU: {:?}", gpu.info());
             Some(gpu)
+        }
+        Err(e) if option_env!("JAMCUT_REQUIRE_GPU").is_some() => {
+            panic!("no GPU, and this build requires one (JAMCUT_REQUIRE_GPU): {e}")
         }
         Err(e) => {
             println!("skipped: {e}");

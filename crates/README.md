@@ -19,7 +19,7 @@ Dependencies only point down the table's layers: `core` ← `media`, `render`, `
 
 The Tauri app is in [apps/tauri](../apps/tauri/README.md). It is its own Cargo workspace for now (the crates here build for WebAssembly and run their tests on phones without a webview), with its own CI (`.github/workflows/tauri.yml`).
 
-`jamcut-render`'s GPU tests (`crates/jamcut-render/tests/gpu.rs`) draw on whatever adapter the machine has and read the pixels back: WARP on Windows runners, Metal's paravirtual device on macOS, llvmpipe on Linux, the emulator's OpenGL ES on Android, the simulator's Metal on iOS. They skip, and say so, where there is no adapter. `WGPU_BACKEND=gl` (or `vulkan`, `dx12`, `metal`) tries another backend without a rebuild.
+`jamcut-render`'s GPU tests (`crates/jamcut-render/tests/gpu.rs`) draw on whatever adapter the machine has and read the pixels back: WARP on Windows runners, Metal's paravirtual device on macOS, llvmpipe on Linux, the emulator's OpenGL ES on Android, the simulator's Metal on iOS. Without an adapter they skip, except in CI, which builds them with `JAMCUT_REQUIRE_GPU=1` so that a lost adapter fails the job (on Linux the job installs Mesa for llvmpipe). They skip, and say so, where there is no adapter. `WGPU_BACKEND=gl` (or `vulkan`, `dx12`, `metal`) tries another backend without a rebuild.
 
 ## Everyday commands
 

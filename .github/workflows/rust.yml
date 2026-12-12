@@ -51,6 +51,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: "1"
+  # The GPU tests (crates/jamcut-render/tests/gpu.rs) fail instead of skipping without an adapter.
+  JAMCUT_REQUIRE_GPU: "1"
 
 jobs:
   checks:
@@ -91,6 +93,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-rust
+      - name: Mesa's software GPU drivers (llvmpipe) for the GPU tests
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri mesa-vulkan-drivers libvulkan1
       - name: Clippy for this platform
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
