@@ -40,7 +40,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.6"
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIResponder", "UIView", "UIColor", "UIScrollView", "UIGeometry", "objc2-core-foundation"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIResponder", "UIView", "UIColor", "UIScrollView", "UIGeometry", "UITraitCollection", "objc2-core-foundation"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"

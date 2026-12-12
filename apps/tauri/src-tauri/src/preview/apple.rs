@@ -77,7 +77,7 @@ unsafe fn insert_below(webview: *mut c_void, instance: wgpu::Instance) -> Result
 unsafe fn insert_below(webview: *mut c_void, instance: wgpu::Instance) -> Result<Target, String> {
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
-    use objc2_ui_kit::{UIColor, UIScrollView, UIView, UIViewAutoresizing};
+    use objc2_ui_kit::{UIColor, UIScrollView, UITraitEnvironment, UIView, UIViewAutoresizing};
 
     let mtm = MainThreadMarker::new().ok_or("not on the main thread")?;
     // SAFETY: the caller passes a live WKWebView, which is a UIView.
@@ -95,7 +95,13 @@ unsafe fn insert_below(webview: *mut c_void, instance: wgpu::Instance) -> Result
     scroll.setBackgroundColor(Some(&clear));
     // The page starts below the status bar: its (0, 0) is offset by the scroll view's inset.
     let inset = scroll.adjustedContentInset();
-    let scale = webview.contentScaleFactor();
+    // The screen's scale. WKWebView's own `contentScaleFactor` stays 1 because the view draws nothing
+    // itself, which made the video 3× too big on a 3× iPhone (R0.3).
+    // SAFETY: the trait collection is read on the main thread.
+    let scale = match unsafe { webview.traitCollection().displayScale() } {
+        s if s > 0.0 => s,
+        _ => webview.contentScaleFactor(),
+    };
     let size = (
         (frame.size.width * scale).round() as u32,
         (frame.size.height * scale).round() as u32,
