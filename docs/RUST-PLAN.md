@@ -2,7 +2,7 @@
 
 **Goal:** one Rust engine that runs natively on Windows, macOS, Linux, Android, iOS/iPadOS and ChromeOS, with a browser edition last. Users keep their projects. AI agents keep the same tools.
 
-**Status:** started Dec 8, 2026. R0.1 is done (the workspace in `crates/`, with CI on every platform; see [crates/README.md](../crates/README.md)). R0.2 is done (Dec 11): today's UI runs in the Tauri app on all five native platforms ([apps/tauri](../apps/tauri/README.md)). R0 runs **alongside** the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)). One developer, with AI help. Decisions are listed at the end.
+**Status:** started Dec 8, 2026. R0.1 is done (the workspace in `crates/`, with CI on every platform; see [crates/README.md](../crates/README.md)). R0.2 is done (Dec 11): today's UI runs in the Tauri app on all five native platforms ([apps/tauri](../apps/tauri/README.md)). R0.3 is done (Dec 12): `wgpu` draws video under the webview on all five, so D3 is a go. R0 runs **alongside** the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)). One developer, with AI help. Decisions are listed at the end.
 
 ---
 
@@ -42,7 +42,7 @@ Each decision has a recommendation and a fallback. R0 tests the risky ones befor
 |---|---|---|---|---|
 | D1 | App shell and UI | **Tauri 2 + the existing React UI** | One shell for desktop, Android and iOS. Keeps 8,000 tested lines of UI and the i18n work. R0.2 runs today's UI in it unchanged | Where one system webview falls short (most likely WebKitGTK on Linux): Tauri 3, in alpha now, can bundle Chromium (CEF) instead. Dioxus (an all-Rust, React-like UI) later, if the webview ever limits us |
 | D2 | Compositor (preview and export) | **Rust + `wgpu`**, shaders in WGSL | One renderer on Vulkan, Metal, DirectX 12, OpenGL ES and WebGPU. Preview and export stay the same code, as today | — |
-| D3 | Where the preview is drawn | **A native `wgpu` surface behind a transparent webview** on desktop and phones. The browser edition draws in the page | No copying of decoded frames into the webview. Also avoids WebKitGTK's weak WebGL and video support on Linux | The compositor compiled to WebAssembly, running in the webview with frames from the engine (what browser mode does today) |
+| D3 | Where the preview is drawn ✅ go (R0.3) | **A native `wgpu` surface behind a transparent webview** on desktop and phones. The browser edition draws in the page | No copying of decoded frames into the webview. Also avoids WebKitGTK's weak WebGL and video support on Linux | The compositor compiled to WebAssembly, running in the webview with frames from the engine (what browser mode does today) |
 | D4 | Video decode and encode | **FFmpeg linked as libraries** (`ffmpeg-next` or `rsmpeg`) with hardware acceleration: VideoToolbox, MediaCodec, NVENC/QSV/AMF and VAAPI | iOS forbids subprocesses. Hardware encoding makes exports fast on phones | — |
 | D5 | Encoders and licence ✅ decided | **Hardware encoders everywhere**, one **LGPL** FFmpeg build (dynamic libraries; frameworks on iOS). Software fallback for machines without a hardware encoder: **OpenH264** (H.264, Cisco's binary downloaded on first use, like the AI models) and **SVT-AV1** (AV1, BSD licence). ProRes uses FFmpeg's own encoder | One build for every store and download; no GPL code; the device does the heavy work, so exports are fast and phones stay cool | — |
 | D6 | AI models | **`ort`** (ONNX Runtime) with CoreML, NNAPI/XNNPACK and DirectML acceleration; the same model files as today | Same results as the current ONNX path, but native, so much faster than WebAssembly | whisper.cpp (`whisper-rs`) for transcripts on phones |
@@ -118,7 +118,7 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 |---|---|---|
 | R0.1 Cargo workspace and CI ✅ | Done Dec 8: the eight crates; `jamcut-core` starts with the units port (frame rates, timecode, frame snapping, gain), checked against values recorded from TypeScript (`scripts/parity/`). `.github/workflows/rust.yml` runs formatting, Clippy, `cargo deny` and the parity check, then the tests on Linux, Windows and macOS (x64 and ARM64), in WebAssembly, on an Android 10 emulator and in the iPhone simulator; all 10 jobs pass | M |
 | R0.2 Spike: Tauri shell ✅ | Done Dec 11: `apps/tauri` bundles today's UI unchanged and talks to today's engine over HTTP and WebSocket (`jamcut serve --web --allow-origin`). `.github/workflows/tauri.yml` builds it on Linux, Windows and macOS (release builds and installers), on an Android 14 emulator and in the iPhone simulator. The smoke test passes on all five: connect, Home, a tool call, a synchronous request, Tauri IPC, the editor with its WebGL preview, the bundled fonts. Findings below | M |
-| R0.3 Spike: native preview surface (D3) | A `wgpu` surface behind a transparent webview, drawing one test video, on Windows, macOS, Linux, Android and iOS. Go/no-go for D3 | L |
+| R0.3 Spike: native preview surface (D3) ✅ | Done Dec 12: `jamcut-render` draws a 1080p YUV 4:2:0 test video with `wgpu`, and `apps/tauri` puts it under a transparent webview on Windows, macOS, Linux, Android and iOS. CI checks a screenshot on all five. **D3 is a go.** Findings below | L |
 | R0.4 Spike: FFmpeg libraries (D4, D5) | The LGPL build for every target; hardware decode into a GPU texture; hardware H.264 and HEVC encode; the OpenH264 and SVT-AV1 fallback. Measure size per platform | L |
 | R0.5 Spike: `ort` on phones (D6) | Whisper base on Android and iOS; compare speed and output with today's WebAssembly path | M |
 | R0.6 Parity recorder | Add the recorder to today's engine and save the recordings and golden frames | M |
@@ -144,6 +144,27 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 - **Licences:** Tauri's tree has five MPL-2.0 crates. Four run only at build time; `option-ext` ships in the app. They are allowed by name in `deny.toml`; no GPL or LGPL crates.
 - **Builds:** a release build with its installer takes 2–5 minutes per desktop platform in CI, before any caching; the Android debug APK takes 3 minutes and the iOS simulator app 6, both without signing. Debug builds for phones are large (123 MB APK, 82 MB app) because of debug symbols; release sizes come in R6.
 - **The Android and Xcode projects are generated in CI** (`tauri android init`, `tauri ios init`) and committed once the app has Kotlin or Swift code of its own (R6.2, R6.3).
+
+**What R0.3 found** (`wgpu` 31; the same CI machines as R0.2; numbers from the Dec 12 run):
+
+| | Windows | macOS | Linux | Android 14 | iOS 18.7 |
+|---|---|---|---|---|---|
+| How the video gets under the page | A DirectComposition visual below WebView2 | A `CAMetalLayer` view below the `WKWebView` | Drawn off screen, read back, and painted by GTK under WebKitGTK | A `SurfaceView` below the WebView | A `CAMetalLayer` view below the `WKWebView` |
+| GPU in CI | WARP (DirectX 12, software) | Apple's paravirtual GPU (Metal) | llvmpipe (OpenGL, software) | SwiftShader (OpenGL ES, software) | The simulator's GPU (Metal) |
+| Frames per second in CI¹ | 2.4 | 39–55 | 60 | 6.5–7 | pending (the re-run after the scale fix) |
+| Where a frame's time goes¹ | 410–435 ms waiting for the next image; drawing 0.4 ms | 13–24 ms waiting for the next image; drawing 0.7 ms | drawing and reading back 3–4.5 ms | uploading 20–28 ms, drawing 20–26 ms, presenting 74–81 ms | pending |
+| Glue in `apps/tauri/src-tauri/src/preview/` | 68 lines | 137 lines (shared with iOS) | 94 lines | 132 lines | (shared with macOS) |
+
+¹ Software GPUs in virtual machines: these numbers show where time goes, not how fast a device will be. Real hardware is measured in R3.5 and R7.2.
+
+- **D3 is a go.** On all five, the video shows through the transparent page, lines up with the page's stage, and the page's opaque panels, half-transparent caption band, selection box and menu draw over it. The page only keeps its stage transparent and sends the stage's rectangle over IPC when it moves. The WebAssembly fallback is not needed.
+- **Windows:** the video is a DirectComposition visual on the window, below WebView2's child window. A plain swapchain on the window also works (`WGPU_DX12_PRESENTATION_SYSTEM=Hwnd`; CI runs both), but only with `WS_CLIPCHILDREN` turned off, or the webview's area is cut out of the video. Both run at 2.4 fps on WARP, with almost all the time spent waiting for the next swapchain image: that is the virtual machine's presentation, not the drawing.
+- **macOS: a private key.** Turning off `WKWebView`'s background uses `drawsBackground`, which is private API (wry uses the same key for transparent windows). That is fine for downloads but may be rejected by the Mac App Store. R6.1 looks for a public way or keeps the Mac build out of that store. On macOS 26 the page runs under the title bar, and WebKit insets it by the safe area, so the stage is placed from `safeAreaInsets`; on iOS it comes from `adjustedContentInset`. The preview has to follow those insets when they change (full screen, rotation, the keyboard). On iOS the screen's scale comes from the trait collection: WKWebView's own `contentScaleFactor` stays 1 because it draws nothing itself, which first made the video 3× too big on a 3× iPhone.
+- **Linux needs a copy.** X11 cannot blend a child window under WebKitGTK, so the frame is drawn off screen, read back and painted by GTK in a `GtkOverlay`: 3–4.5 ms per frame on llvmpipe at the CI window's size. That is cheaper on a real GPU but still a copy. Under Wayland a subsurface could avoid it; R3.1 tries that.
+- **Android:** a `SurfaceView` below the WebView. The product needs the `SurfaceHolder` callbacks, because the surface goes away when the app is in the background or rotates. The emulator's Vulkan (SwiftShader behind gfxstream) crashed the whole emulator, so CI uses OpenGL ES (`--backend gl`). Phones use Vulkan, which R7.2 checks on real devices.
+- **Two `wgpu` 31 bugs are worked around** (no upstream fix yet; recheck on each upgrade). The iOS simulator aborts on a probe `wgpu` runs when it opens a Metal device (indirect command buffers), so simulator builds make Metal answer "none" (`crates/jamcut-render/src/simulator.rs`); devices are not affected. The Android emulator's OpenGL ES cannot draw into BGRA textures, so off-screen targets are RGBA and BGRA output is swapped in the shader.
+- **Tests:** `crates/jamcut-render/tests/gpu.rs` draws the test video off screen and checks its pixels on every CI platform, the Android emulator and the iPhone simulator included; CI fails it rather than skipping it when there is no GPU. `.github/workflows/tauri.yml` takes a screenshot on all five and checks that the video reaches the stage's edges and no further, that the opaque box covers it, and that the band is blended over it.
+- **Not tried yet:** HDR surfaces (needed to preview HDR in R3.2), several windows, and a real GPU. None of these changes D3.
 
 **Exit:** every spike works or has a chosen fallback. The estimates for R1–R8 are revised.
 
@@ -180,7 +201,7 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 
 | Item | Approach | Size |
 |---|---|---|
-| R3.1 `wgpu` base | Device setup per platform, headless export, live preview surface (from R0.3) | L |
+| R3.1 `wgpu` base | Device setup per platform, headless export, and the live preview surface: R0.3's glue made ready for the product. That means following resizes and safe-area changes, the Android surface coming and going, several windows, and a Wayland subsurface on Linux instead of the copy | L |
 | R3.2 Shaders | The 7 shader programs translated with `naga`, then hand-checked: blend, color, chroma key, blur, LUT, transitions, HDR tone mapping | L |
 | R3.3 Text | `cosmic-text` layout and rasterization for titles, captions, animations, imported fonts | L |
 | R3.4 Golden-frame tests | Every catalog item compared with the R0 golden frames (ΔE ≤ 2) | M |
@@ -217,7 +238,7 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 
 | Item | Approach | Size |
 |---|---|---|
-| R6.1 Desktop | The Tauri app on Windows, macOS and Linux; the Rust engine in-process; installers; signing; the Tauri updater | L |
+| R6.1 Desktop | The Tauri app on Windows, macOS and Linux; the Rust engine in-process; installers; signing; the Tauri updater. The Mac App Store or not, given the private `drawsBackground` key the preview uses (R0.3) | L |
 | R6.2 Android | Tauri Android; a Kotlin plugin for Share to JamCut, Open with, and Save to Movies/Music/Pictures (ports `SharedFiles.java`); the splash and error screen; APK per processor + AAB | L |
 | R6.3 iOS and iPadOS (new) | Import from Photos and Files; save to Photos; voice-over recording (the webview's microphone access, or a Swift plugin; R0.2); safe-area insets in the phone layout; long exports that survive the app going to the background; TestFlight (needs the Apple Developer account from Phase 5.6). App Store or not is decided here, at the latest; the build stays App Store-ready either way | L |
 | R6.4 UI transport | Tauri IPC instead of a localhost port (none is open on phones). R0.2 put everything that knows where the engine is in one file, `apps/desktop/src/web/engine.ts`: `/live` becomes an IPC channel; files and media come from a custom `jamcut://` protocol with range requests, which also serves the few synchronous file reads (`fs.ts`), because IPC is asynchronous only; the `ffmpeg` stand-in goes away with the native preview (R3) | M |
@@ -273,7 +294,7 @@ Phase 6 features in [PLAN.md](PLAN.md) wait until R5, then are built in Rust. An
 
 | Risk | Effect | What we do |
 |---|---|---|
-| A native preview surface behind the webview is hard on some platform (mostly Android and iOS) | Preview is slow or looks wrong | R0.3 decides first; fallback D3 (WebAssembly compositor in the webview, fed from proxies) |
+| A native preview surface behind the webview is hard on some platform (mostly Android and iOS) | Preview is slow or looks wrong | R0.3 showed it working on all five (Dec 12). Still open: speed on real GPUs (R3.5, R7.2), the Android surface lifecycle (R3.1), and macOS's private key (R6.1). The fallback stays: the WebAssembly compositor in the webview, fed from proxies |
 | Text looks slightly different from Chromium's canvas | Titles shift by a pixel or wrap differently | Golden-frame tests in R3.4 and bundled fonts, so layout is the same on every platform |
 | FFmpeg licensing on the App Store | Rejection, or licence breach | D5: one LGPL build, dynamic libraries, no GPL encoders; `cargo deny` and a check of FFmpeg's `--enable-gpl` flag in CI |
 | A machine has no working hardware encoder (some Linux PCs, virtual machines, old drivers) | Exports fail or are slow | R2.7 detects it; OpenH264 or SVT-AV1 takes over, more slowly. CI runners have no GPU, so CI tests the fallback path |
