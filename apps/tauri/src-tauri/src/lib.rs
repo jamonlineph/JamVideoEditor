@@ -4,6 +4,11 @@
 //! current TypeScript engine over HTTP and WebSocket on loopback, as browser mode does. The engine
 //! has to allow this app's origin: `jamcut serve --web --allow-origin tauri://localhost,http://tauri.localhost`.
 //! Later phases swap that connection for Tauri IPC to the Rust engine in the same process.
+//!
+//! Spike R0.3 adds the native preview: video drawn with `wgpu` under the transparent webview
+//! (`preview`), checked by a page of its own (`web/preview.html`).
+
+mod preview;
 
 use serde::Serialize;
 use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
@@ -69,7 +74,15 @@ fn engine_script(engine: &EngineAddress) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![shell_info, smoke_done])
+        .manage(preview::PreviewState::default())
+        .invoke_handler(tauri::generate_handler![
+            shell_info,
+            smoke_done,
+            preview::preview_start,
+            preview::preview_area,
+            preview::preview_play,
+            preview::preview_status
+        ])
         .setup(|app| {
             let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
             if let Some(engine) = engine_from_env() {

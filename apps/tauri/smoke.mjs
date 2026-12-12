@@ -1,7 +1,7 @@
 // Smoke test for the Tauri shell (R0.2 in docs/RUST-PLAN.md), the same on every platform:
 //
 //   node apps/tauri/smoke.mjs [--port N] [--timeout S] [--out report.json] [--after "shell command"]
-//                             [-- command that starts the app …]
+//                             [--mode preview] [-- command that starts the app …]
 //
 // 1. Starts today's engine in browser mode for a fresh workspace, allowing Tauri's origins.
 // 2. Runs the command (with JAMCUT_ENGINE_URL, JAMCUT_ENGINE_TOKEN and JAMCUT_SMOKE=1 set for a
@@ -10,6 +10,10 @@
 // 3. Waits for the page's report (web/boot.js), which it writes into the workspace through the
 //    engine, prints it, runs --after while the engine is still up (a screenshot, say), and exits 0
 //    only if every check passed.
+//
+// --mode preview runs R0.3's native preview page instead of the editor (web/preview.js): the page
+// reads the mode from tauri-smoke-mode.json in the workspace, so phones need no rebuild for it. That
+// page stays open for --after to take a screenshot (ci/check-preview.mjs checks it).
 //
 // Needs `npm run build` at the repository root first (the engine and the browser UI).
 import { spawn, spawnSync } from "node:child_process";
@@ -32,6 +36,7 @@ const port = Number(option("--port", "47615"));
 const timeout = Number(option("--timeout", "240")) * 1000;
 const out = option("--out");
 const after = option("--after");
+const mode = option("--mode");
 const origins = "tauri://localhost,http://tauri.localhost,https://tauri.localhost";
 
 const token = process.env.JAMCUT_ENGINE_TOKEN || randomBytes(24).toString("hex");
@@ -42,6 +47,9 @@ fs.mkdirSync(workspace, { recursive: true });
 fs.writeFileSync(path.join(workspace, ".web-token"), token + "\n", { mode: 0o600 });
 const report = path.join(workspace, "tauri-smoke.json");
 fs.rmSync(report, { force: true });
+const modeFile = path.join(workspace, "tauri-smoke-mode.json");
+if (mode) fs.writeFileSync(modeFile, JSON.stringify({ mode }) + "\n");
+else fs.rmSync(modeFile, { force: true });
 
 const log = (s) => console.log(`[smoke] ${s}`);
 const children = [];

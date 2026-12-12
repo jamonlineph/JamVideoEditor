@@ -4,6 +4,9 @@ name: Tauri shell
 # today's TypeScript engine over HTTP and WebSocket. On each platform the smoke test
 # (apps/tauri/smoke.mjs) starts the engine, starts the app, and passes when the page reports that it
 # connected, showed Home, called a tool, opened the editor and reached the shell over IPC.
+# Spike R0.3 then runs the native preview page (web/preview.js): video drawn by Rust with wgpu under
+# the transparent webview. A screenshot of it is checked (ci/check-preview.mjs): the video must show
+# through the page, and the page's HTML must be over the video, blended.
 #   desktop   Linux, Windows and macOS: release build, installer sizes, smoke test
 #             (Linux also runs formatting, Clippy, the tests and cargo deny for the app)
 #   android   debug APK on an Android 14 emulator (x86_64)
@@ -16,6 +19,9 @@ on:
     paths:
       - "apps/tauri/**"
       - "apps/desktop/src/**"
+      - "crates/jamcut-render/**"
+      - "crates/jamcut-core/**"
+      - "Cargo.toml"
       - "packages/mcp/src/**"
       - "deny.toml"
       - "rust-toolchain.toml"
@@ -25,6 +31,9 @@ on:
     paths:
       - "apps/tauri/**"
       - "apps/desktop/src/**"
+      - "crates/jamcut-render/**"
+      - "crates/jamcut-core/**"
+      - "Cargo.toml"
       - "packages/mcp/src/**"
       - "deny.toml"
       - "rust-toolchain.toml"
@@ -64,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Webview and build libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev xvfb
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev xvfb imagemagick
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -115,11 +124,21 @@ jobs:
         run: |
           run=(node apps/tauri/smoke.mjs --out "tauri-smoke-${{ runner.os }}.json" -- "$TAURI_APP/target/release/${{ matrix.bin }}")
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+      - name: Native preview under the webview (R0.3)
+        shell: bash
+        run: |
+          name="tauri-preview-${{ runner.os }}"
+          run=(node apps/tauri/smoke.mjs --mode preview --out "$name.json" --after "node apps/tauri/ci/screenshot.mjs $name.png" -- "$TAURI_APP/target/release/${{ matrix.bin }}")
+          # A 24-bit screen (xvfb-run's default is 8-bit) big enough for the window.
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a -s "-screen 0 1600x1000x24" "${run[@]}"; else "${run[@]}"; fi
+          node apps/tauri/ci/check-preview.mjs "$name.png" "$name.json" --summary "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tauri-smoke-${{ runner.os }}
-          path: tauri-smoke-*.json
+          path: |
+            tauri-smoke-*.json
+            tauri-preview-*
           if-no-files-found: ignore
 
   android:
@@ -175,14 +194,16 @@ jobs:
           ram-size: 4096M
           emulator-boot-timeout: 300
           disable-animations: true
-          script: apps/tauri/ci/android-smoke.sh
+          script: |
+            apps/tauri/ci/android-smoke.sh
+            apps/tauri/ci/android-smoke.sh preview
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tauri-smoke-Android
           path: |
-            tauri-smoke-android.json
-            tauri-smoke-android.png
+            tauri-smoke-android.*
+            tauri-preview-android.*
           if-no-files-found: ignore
 
   ios:
@@ -224,11 +245,13 @@ jobs:
         run: scripts/rust/ios-sim-boot.sh >> "$GITHUB_ENV"
       - name: Smoke test in the simulator
         run: apps/tauri/ci/ios-smoke.sh
+      - name: Native preview under the webview (R0.3)
+        run: apps/tauri/ci/ios-smoke.sh preview
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tauri-smoke-iOS
           path: |
-            tauri-smoke-ios.json
-            tauri-smoke-ios.png
+            tauri-smoke-ios.*
+            tauri-preview-ios.*
           if-no-files-found: ignore

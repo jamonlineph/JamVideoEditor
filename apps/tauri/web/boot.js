@@ -33,6 +33,14 @@
     }
     await sleep(1000);
   }
+  // The smoke run may ask for another page (R0.3's native preview) through a file in the workspace.
+  if (engine.smoke) {
+    const file = `${window.__jamcut.workspace}/tauri-smoke-mode.json`;
+    const mode = await fetch(url(`/web/file?path=${encodeURIComponent(file)}`))
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    if (mode?.mode === "preview") return location.replace("preview.html");
+  }
   status?.remove();
   const app = document.createElement("script");
   app.src = "app.js";

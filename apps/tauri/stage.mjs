@@ -22,7 +22,7 @@ fs.mkdirSync(out, { recursive: true });
 for (const f of ["app.js", "styles.css", "icon-192.png", "fonts"]) {
   fs.cpSync(path.join(web, f), path.join(out, f), { recursive: true });
 }
-for (const f of ["index.html", "boot.js"]) fs.copyFileSync(path.join(here, "web", f), path.join(out, f));
+for (const f of ["index.html", "boot.js", "preview.html", "preview.css", "preview.js"]) fs.copyFileSync(path.join(here, "web", f), path.join(out, f));
 
 const { JAMCUT_ENGINE_URL: url, JAMCUT_ENGINE_TOKEN: token, JAMCUT_SMOKE: smoke } = process.env;
 if (url) {

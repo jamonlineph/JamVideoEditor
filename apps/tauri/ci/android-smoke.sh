@@ -3,19 +3,34 @@
 # lets the app reach the engine on this machine through `adb reverse` (127.0.0.1 inside the
 # emulator is the emulator), starts the app, and waits for its report. The APK was staged with
 # the engine's address and token (stage.mjs).
+#   android-smoke.sh           R0.2: today's editor
+#   android-smoke.sh preview   R0.3: the native preview page, then the screenshot check
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+mode=${1:-editor}
 apk=$(find apps/tauri/src-tauri/gen/android -name "*.apk" -path "*debug*" | head -1)
 test -n "$apk"
-adb install -r "$apk"
-adb reverse tcp:47615 tcp:47615
+if [ "$mode" = editor ]; then
+  adb install -r "$apk"
+  adb reverse tcp:47615 tcp:47615
+  name=tauri-smoke-android
+  extra=()
+else
+  # A fresh start: the editor from the first run is still open.
+  adb shell am force-stop app.jamcut.studio.tauri
+  name=tauri-preview-android
+  extra=(--mode "$mode")
+fi
 adb logcat -c || true
 status=0
-# The app stays open on the editor: keep a picture of it while the engine is still up.
-node apps/tauri/smoke.mjs --port 47615 --timeout 300 --out tauri-smoke-android.json \
-  --after "sleep 1; adb exec-out screencap -p > tauri-smoke-android.png" -- \
+# The app stays open: keep a picture of it while the engine is still up.
+node apps/tauri/smoke.mjs --port 47615 --timeout 300 --out "$name.json" ${extra[@]+"${extra[@]}"} \
+  --after "sleep 2; adb exec-out screencap -p > $name.png" -- \
   adb shell monkey -p app.jamcut.studio.tauri -c android.intent.category.LAUNCHER 1 || status=$?
+if [ "$status" -eq 0 ] && [ "$mode" = preview ]; then
+  node apps/tauri/ci/check-preview.mjs "$name.png" "$name.json" --summary "${GITHUB_STEP_SUMMARY:-/dev/null}" || status=$?
+fi
 if [ "$status" -ne 0 ]; then
-  adb logcat -d | grep -iE "chromium|tauri|jamcut|webview|AndroidRuntime|RustStdoutStderr" | tail -150 || true
+  adb logcat -d | grep -iE "chromium|tauri|jamcut|webview|wgpu|vulkan|egl|AndroidRuntime|RustStdoutStderr" | tail -150 || true
 fi
 exit "$status"
