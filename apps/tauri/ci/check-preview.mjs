@@ -125,9 +125,10 @@ if (found) {
     ["blue", ([r, g, b]) => lo(r) && lo(g) && hi(b)],
     ["black", ([r, g, b]) => r < 60 && g < 60 && b < 60],
   ];
-  // Bars, a third of the way down: the menu covers the top right, the band the middle.
+  // Bars, below the band (45–55%) and above their end (two thirds down). The menu covers the top
+  // right, and on a phone's small stage it reaches past a third of the way down.
   bars.forEach(([name, test], i) => {
-    const c = sample((i + 0.5) / 8, 0.33);
+    const c = sample((i + 0.5) / 8, 0.6);
     check(`native video shows through: ${name} bar`, test(c), `rgb(${c.join(", ")})`);
   });
   // The video in the right place: the white bar reaches the stage's top and left edges, and none of

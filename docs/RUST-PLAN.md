@@ -145,14 +145,14 @@ Sizes follow [PLAN.md](PLAN.md): **S** is about a day, **M** 2–5 days, **L** 1
 - **Builds:** a release build with its installer takes 2–5 minutes per desktop platform in CI, before any caching; the Android debug APK takes 3 minutes and the iOS simulator app 6, both without signing. Debug builds for phones are large (123 MB APK, 82 MB app) because of debug symbols; release sizes come in R6.
 - **The Android and Xcode projects are generated in CI** (`tauri android init`, `tauri ios init`) and committed once the app has Kotlin or Swift code of its own (R6.2, R6.3).
 
-**What R0.3 found** (`wgpu` 31; the same CI machines as R0.2; numbers from the Dec 12 run):
+**What R0.3 found** (`wgpu` 31; the same CI machines as R0.2; numbers from three CI runs on Dec 12 and 13):
 
 | | Windows | macOS | Linux | Android 14 | iOS 18.7 |
 |---|---|---|---|---|---|
 | How the video gets under the page | A DirectComposition visual below WebView2 | A `CAMetalLayer` view below the `WKWebView` | Drawn off screen, read back, and painted by GTK under WebKitGTK | A `SurfaceView` below the WebView | A `CAMetalLayer` view below the `WKWebView` |
 | GPU in CI | WARP (DirectX 12, software) | Apple's paravirtual GPU (Metal) | llvmpipe (OpenGL, software) | SwiftShader (OpenGL ES, software) | The simulator's GPU (Metal) |
-| Frames per second in CI¹ | 2.4 | 39–55 | 60 | 6.5–7 | pending (the re-run after the scale fix) |
-| Where a frame's time goes¹ | 410–435 ms waiting for the next image; drawing 0.4 ms | 13–24 ms waiting for the next image; drawing 0.7 ms | drawing and reading back 3–4.5 ms | uploading 20–28 ms, drawing 20–26 ms, presenting 74–81 ms | pending |
+| Frames per second in CI¹ | 2.2–2.5 | 31–55 | 60 | 6.5–7.2 | 90 |
+| Where a frame's time goes¹ | 410–460 ms waiting for the next image; drawing 0.4 ms | drawing 0.6–0.7 ms; the rest is the virtual machine's display (up to 24 ms waiting for the next image) | drawing and reading back 2.4–4.5 ms; uploading 0.5–1 ms | uploading 20–30 ms, drawing 20–26 ms, presenting 74–81 ms | uploading 1 ms, drawing 1.8 ms, presenting 0.5 ms, at 1320×2868 |
 | Glue in `apps/tauri/src-tauri/src/preview/` | 68 lines | 137 lines (shared with iOS) | 94 lines | 132 lines | (shared with macOS) |
 
 ¹ Software GPUs in virtual machines: these numbers show where time goes, not how fast a device will be. Real hardware is measured in R3.5 and R7.2.
