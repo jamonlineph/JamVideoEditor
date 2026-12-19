@@ -74,8 +74,29 @@ void main() {
       sd = (length(p / max(uMaskHalf, vec2(0.001))) - 1.0) * min(uMaskHalf.x, uMaskHalf.y);
     } else if (uMaskType == 3) {
       sd = p.y;
-    } else {
+    } else if (uMaskType == 4) {
       sd = abs(p.y) - uMaskHalf.y;
+    } else if (uMaskType == 5) {
+      // Heart SDF
+      vec2 q = (p / max(uMaskHalf, vec2(0.001))) * vec2(1.15, -1.15);
+      q.y += 0.25;
+      sd = (q.x * q.x + pow(q.y - sqrt(max(0.0, abs(q.x))), 2.0) - 0.6) * min(uMaskHalf.x, uMaskHalf.y) * 0.5;
+    } else if (uMaskType == 6) {
+      // 5-point Star SDF
+      vec2 q = p / max(uMaskHalf, vec2(0.001));
+      float ang = atan(q.y, q.x) + 1.5708;
+      float r = length(q);
+      float sector = 1.25664;
+      float a = abs(mod(ang, sector) - sector * 0.5);
+      float edgeR = mix(0.45, 1.0, cos(a * 2.5));
+      sd = (r - edgeR) * min(uMaskHalf.x, uMaskHalf.y);
+    } else if (uMaskType == 7) {
+      // Diamond SDF
+      vec2 q = abs(p / max(uMaskHalf, vec2(0.001)));
+      sd = (q.x + q.y - 1.0) * min(uMaskHalf.x, uMaskHalf.y) * 0.7;
+    } else {
+      // Filmstrip (horizontal cinema frame bar)
+      sd = abs(p.y) - uMaskHalf.y * 0.52;
     }
     float f = max(uMaskFeather, 0.75);
     float m = smoothstep(f, -f, sd);

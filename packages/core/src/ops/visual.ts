@@ -1,5 +1,6 @@
 import type {
   BlendMode,
+  ClipAnimation,
   Crop,
   Easing,
   Element,
@@ -314,51 +315,151 @@ function presetMask(type: Mask["type"]): Partial<Mask> {
   }
 }
 
+// ---------------------------------------------------------------- clip animation
+
+export type ClipAnimationPatch = {
+  in?: { id: string; durationSeconds?: number } | null;
+  out?: { id: string; durationSeconds?: number } | null;
+  combo?: { id: string; durationSeconds?: number } | null;
+};
+
+/** Set, update, or clear CapCut-style In / Out / Combo animations on any visual element. */
+export function setClipAnimation(ctx: EditContext, el: Element, patch: ClipAnimationPatch) {
+  requireVisual(el);
+  assertUnlocked(ctx.draft, el);
+  const next: ClipAnimation = { ...(el.clipAnimation ?? {}) };
+  for (const slot of ["in", "out", "combo"] as const) {
+    const spec = patch[slot];
+    if (spec === undefined) continue;
+    if (spec === null || spec.id === "none" || spec.id === "") {
+      delete next[slot];
+      continue;
+    }
+    const def = findCatalogItem("clipAnimations", spec.id)?.data as { slot: string; defaultDurationSeconds: number } | undefined;
+    if (!def) throw new EditError("CATALOG_ITEM_NOT_FOUND", `Unknown clip animation "${spec.id}"`);
+    const dur = Math.max(0.05, Math.min(10, spec.durationSeconds ?? def.defaultDurationSeconds));
+    next[slot] = { id: spec.id, durationSeconds: cleanTime(dur) };
+  }
+  if (next.in || next.out || next.combo) el.clipAnimation = next;
+  else delete el.clipAnimation;
+  ctx.touch(el.id);
+}
+
 // ---------------------------------------------------------------- split screen
+
+export type SplitScreenLayoutId =
+  | "stack2"
+  | "side2"
+  | "stack3"
+  | "side3"
+  | "quad4"
+  | "big_left_2_right"
+  | "pip_corner"
+  | "split_thirds";
 
 export interface SplitScreenOptions {
   elementIds: string[];
-  layout: "stack2";
-  /** Gap between panels as a fraction of canvas height. */
+  layout: SplitScreenLayoutId;
+  /** Gap between panels as a fraction of canvas size. */
   gap: number;
   background: { type: "blur" | "solid"; color?: string; blurAmount?: number };
 }
 
+interface PanelSlot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function splitSlots(layout: SplitScreenLayoutId, gap: number): PanelSlot[] {
+  const g = Math.max(0, Math.min(0.15, gap));
+  switch (layout) {
+    case "side2": {
+      const w = (1 - g) / 2;
+      return [{ x: w / 2, y: 0.5, w, h: 1 }, { x: 1 - w / 2, y: 0.5, w, h: 1 }];
+    }
+    case "stack3": {
+      const h = (1 - 2 * g) / 3;
+      return [{ x: 0.5, y: h / 2, w: 1, h }, { x: 0.5, y: 0.5, w: 1, h }, { x: 0.5, y: 1 - h / 2, w: 1, h }];
+    }
+    case "side3": {
+      const w = (1 - 2 * g) / 3;
+      return [{ x: w / 2, y: 0.5, w, h: 1 }, { x: 0.5, y: 0.5, w, h: 1 }, { x: 1 - w / 2, y: 0.5, w, h: 1 }];
+    }
+    case "quad4": {
+      const w = (1 - g) / 2;
+      const h = (1 - g) / 2;
+      return [
+        { x: w / 2, y: h / 2, w, h },
+        { x: 1 - w / 2, y: h / 2, w, h },
+        { x: w / 2, y: 1 - h / 2, w, h },
+        { x: 1 - w / 2, y: 1 - h / 2, w, h },
+      ];
+    }
+    case "big_left_2_right": {
+      const w = (1 - g) / 2;
+      const h = (1 - g) / 2;
+      return [
+        { x: w / 2, y: 0.5, w, h: 1 },
+        { x: 1 - w / 2, y: h / 2, w, h },
+        { x: 1 - w / 2, y: 1 - h / 2, w, h },
+      ];
+    }
+    case "pip_corner":
+      return [{ x: 0.5, y: 0.5, w: 1, h: 1 }, { x: 0.78, y: 0.76, w: 0.36, h: 0.36 }];
+    case "split_thirds": {
+      const hTop = (1 - g) * 0.65;
+      const hBot = 1 - g - hTop;
+      return [{ x: 0.5, y: hTop / 2, w: 1, h: hTop }, { x: 0.5, y: 1 - hBot / 2, w: 1, h: hBot }];
+    }
+    case "stack2":
+    default: {
+      const h = (1 - g) / 2;
+      return [{ x: 0.5, y: h / 2, w: 1, h }, { x: 0.5, y: 1 - h / 2, w: 1, h }];
+    }
+  }
+}
+
 /**
- * One-step vertical split screen. Panels are placed on overlay lanes; the first element keeps
- * carrying the timing (and audio) underneath, treated as a blurred background or covered by a solid fill.
+ * One-step split screen supporting 8 layouts (`stack2`, `side2`, `stack3`, `side3`, `quad4`,
+ * `big_left_2_right`, `pip_corner`, `split_thirds`). Panels are placed on overlay lanes; the first
+ * element keeps carrying timing and audio underneath as a blurred or solid background.
  */
 export function splitScreen(ctx: EditContext, opts: SplitScreenOptions): { panelIds: string[]; backgroundId: string } {
   const project = ctx.draft;
-  if (opts.elementIds.length < 1 || opts.elementIds.length > 2) throw new EditError("INVALID_ARGUMENT", "splitScreen takes one or two elements");
+  if (opts.elementIds.length < 1 || opts.elementIds.length > 4) throw new EditError("INVALID_ARGUMENT", "splitScreen takes one to four elements");
   const els = opts.elementIds.map((id) => requireElement(project, id));
   for (const el of els) {
     if (el.type !== "video" && el.type !== "image") throw new EditError("INVALID_ELEMENT_TYPE", `splitScreen needs video or image elements; ${el.id} is ${el.type}`);
     assertUnlocked(project, el);
   }
+  const slots = splitSlots(opts.layout, opts.gap);
   const a = els[0] as VideoElement | ImageElement;
-  let b = (els[1] ?? undefined) as VideoElement | ImageElement | undefined;
   const start = a.start;
   const end = a.start + a.duration;
 
-  if (b && isOnMain(project, b)) {
-    convertToOverlay(ctx, b, { start });
-    b = project.elements[b.id] as VideoElement | ImageElement;
+  for (let i = 1; i < els.length; i++) {
+    if (isOnMain(project, els[i])) convertToOverlay(ctx, els[i], { start });
   }
 
   const canvasPx = canvasPixelSize(project.canvas);
-  const panelH = (1 - opts.gap) / 2;
-  const panelAspect = canvasPx.width / (canvasPx.height * panelH);
-
-  const configurePanel = (el: VideoElement | ImageElement, centerY: number) => {
+  const configurePanel = (el: VideoElement | ImageElement, slot: PanelSlot) => {
     const media = requireMedia(project, el.mediaId);
+    const panelAspect = (canvasPx.width * slot.w) / (canvasPx.height * slot.h);
     el.crop = media.width && media.height ? centerCropToAspect({ width: media.width, height: media.height }, panelAspect) : el.crop;
-    el.transform = defaultTransform({ fit: "contain", x: 0.5, y: centerY });
+    const isFull = slot.w >= 0.99 && slot.h >= 0.99;
+    el.transform = defaultTransform({ fit: isFull ? "cover" : "contain", x: slot.x, y: slot.y });
+    if (!isFull && media.width && media.height) {
+      const fitted = baselineFit(canvasPx, croppedSize({ width: media.width, height: media.height }, el.crop ?? { left: 0, top: 0, right: 0, bottom: 0 }), "contain");
+      const scaleW = (canvasPx.width * slot.w) / Math.max(1, fitted.width);
+      const scaleH = (canvasPx.height * slot.h) / Math.max(1, fitted.height);
+      el.transform.scale = Math.min(50, Math.max(0.05, Math.min(scaleW, scaleH)));
+    }
     for (const p of ["x", "y", "scale", "rotationDegrees"] as const) delete el.keyframes[p];
     ctx.touch(el.id);
   };
 
-  const panels: (VideoElement | ImageElement)[] = [];
   const makePanelFrom = (src: VideoElement | ImageElement): VideoElement | ImageElement => {
     const dup = cloneElement(src);
     dup.id = ctx.ids("el");
@@ -376,21 +477,22 @@ export function splitScreen(ctx: EditContext, opts: SplitScreenOptions): { panel
     return dup;
   };
 
-  // Top panel.
-  const top = isOnMain(project, a) ? makePanelFrom(a) : a;
-  // Bottom panel.
-  let bottom: VideoElement | ImageElement;
-  if (b) {
-    bottom = b;
-    bottom.start = start;
-    ctx.positioned.add(bottom.id);
-    if (bottom.start + bottom.duration > end + EPS) trimEndTo(ctx, bottom, end);
-  } else {
-    bottom = makePanelFrom(a);
+  const panels: (VideoElement | ImageElement)[] = [];
+  for (let i = 0; i < slots.length; i++) {
+    let panel: VideoElement | ImageElement;
+    if (i === 0) {
+      panel = isOnMain(project, a) ? makePanelFrom(a) : a;
+    } else if (i < els.length) {
+      panel = project.elements[els[i].id] as VideoElement | ImageElement;
+      panel.start = start;
+      ctx.positioned.add(panel.id);
+      if (panel.start + panel.duration > end + EPS) trimEndTo(ctx, panel, end);
+    } else {
+      panel = makePanelFrom(a);
+    }
+    configurePanel(panel, slots[i]);
+    panels.push(panel);
   }
-  configurePanel(top, panelH / 2);
-  configurePanel(bottom, 1 - panelH / 2);
-  panels.push(top, bottom);
 
   // Background.
   let backgroundId: string;

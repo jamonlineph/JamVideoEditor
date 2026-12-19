@@ -1,11 +1,14 @@
 import {
   ADJUST_PRESETS,
   AUDIO_EFFECTS_CATALOG,
+  CLIP_ANIMATIONS_CATALOG,
   COLOR_GRADE_KEYS,
   EFFECTS_CATALOG,
   FILTERS_CATALOG,
   LUTS_CATALOG,
+  MASK_TYPES_CATALOG,
   SPEED_PRESETS,
+  SPLIT_SCREEN_LAYOUTS,
   TEXT_ANIMATIONS,
   TRANSITIONS_CATALOG,
   WHEELS,
@@ -109,7 +112,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       const set = (patch: Args) => call("setMask", patch);
       return (
         <>
-          <Select label={t("Shape")} value={m.type} options={["none", "rectangle", "ellipse", "line", "shutter"]} onChange={(v) => set({ type: v })} />
+          <Select label={t("Shape")} value={m.type} options={MASK_TYPES_CATALOG.map((mk) => [mk.id, mk.name] as [string, string])} onChange={(v) => set({ type: v })} />
           {m.type !== "none" && (
             <>
               <Slider reset={0.5} label={t("Center X")} value={m.centerX} min={0} max={1} onCommit={(v) => set({ centerX: v })} />
@@ -144,13 +147,53 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
     case "splitScreen":
       return (
         <>
-          <div className="muted small">{t("Stacks this clip with the clip selected next to it (or duplicates it) in a two-panel vertical layout.")}</div>
+          <div className="muted small">{t("Pick a split-screen layout (uses this clip and duplicates or selected peers).")}</div>
+          <div className="tiles" style={{ marginTop: 8 }}>
+            {SPLIT_SCREEN_LAYOUTS.map((l) => (
+              <button key={l.id} className="tile" onClick={() => run("splitScreen", { elementIds: [elementId], layout: l.id, background: "blur" })}>
+                <span style={{ fontWeight: 700, fontSize: 11 }}>{l.name}</span>
+                <span className="label">{l.data.panels}p</span>
+              </button>
+            ))}
+          </div>
           <div className="row" style={{ marginTop: 8 }}>
-            <button onClick={() => run("splitScreen", { elementIds: [elementId], background: "blur" })}>{t("Stack (blur)")}</button>
-            <button onClick={() => run("splitScreen", { elementIds: [elementId], background: "solid" })}>{t("Stack (solid)")}</button>
+            <button onClick={() => run("splitScreen", { elementIds: [elementId], layout: "stack2", background: "solid" })}>{t("Stack (solid)")}</button>
           </div>
         </>
       );
+    case "clipAnimation": {
+      if (!("clipAnimation" in el)) return null;
+      const anim = el.clipAnimation ?? {};
+      return (
+        <>
+          {(["in", "out", "combo"] as const).map((slot) => {
+            const cur = anim[slot];
+            const label = slot === "in" ? "In" : slot === "out" ? "Out" : "Combo";
+            return (
+              <div key={slot} style={{ marginBottom: 8 }}>
+                <Select
+                  label={label}
+                  value={cur?.id ?? "none"}
+                  options={[["none", "None"], ...CLIP_ANIMATIONS_CATALOG.filter((a) => a.data.slot === slot).map((a) => [a.id, a.name] as [string, string])]}
+                  onChange={(v) => call("setClipAnimation", { [slot]: v === "none" ? null : { id: v } })}
+                />
+                {cur && (
+                  <Slider
+                    label={t("Duration")}
+                    value={cur.durationSeconds}
+                    min={0.1}
+                    max={slot === "combo" ? 6 : 3}
+                    step={0.05}
+                    format={(v) => `${v.toFixed(2)}s`}
+                    onCommit={(v) => call("setClipAnimation", { [slot]: { id: cur.id, durationSeconds: v } })}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </>
+      );
+    }
     case "autoReframe":
       return (
         <>

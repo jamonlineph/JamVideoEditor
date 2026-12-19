@@ -61,7 +61,7 @@ export type Crop = z.infer<typeof CropSchema>;
 export const FlipSchema = z.object({ horizontal: z.boolean(), vertical: z.boolean() });
 export type Flip = z.infer<typeof FlipSchema>;
 
-export const MaskTypeSchema = z.enum(["none", "rectangle", "ellipse", "line", "shutter"]);
+export const MaskTypeSchema = z.enum(["none", "rectangle", "ellipse", "line", "shutter", "heart", "star", "diamond", "filmstrip"]);
 export const MaskSchema = z.object({
   type: MaskTypeSchema,
   /** Normalized to the element's own bounding box. */
@@ -397,6 +397,23 @@ const timedBase = {
   anchor: z.object({ elementId: Id, offsetSeconds: z.number() }).optional(),
 };
 
+export const ClipAnimationRefSchema = z.object({ id: z.string(), durationSeconds: z.number().positive().max(10) });
+export const ClipAnimationSchema = z.object({
+  in: ClipAnimationRefSchema.optional(),
+  out: ClipAnimationRefSchema.optional(),
+  combo: ClipAnimationRefSchema.optional(),
+});
+export type ClipAnimation = z.infer<typeof ClipAnimationSchema>;
+
+export const GeneratorConfigSchema = z.object({
+  id: z.string(),
+  color1: HexColor.optional(),
+  color2: HexColor.optional(),
+  label: z.string().max(120).optional(),
+  speed: z.number().min(0.1).max(10).optional(),
+});
+export type GeneratorConfig = z.infer<typeof GeneratorConfigSchema>;
+
 const visualProps = {
   transform: TransformSchema,
   opacity: z.number().min(0).max(1),
@@ -405,6 +422,8 @@ const visualProps = {
   keyframes: KeyframesSchema,
   color: ColorSettingsSchema,
   effects: z.array(EffectInstanceSchema),
+  /** Optional CapCut-style clip In / Out / Combo animation. */
+  clipAnimation: ClipAnimationSchema.optional(),
 };
 
 const sourceProps = {
@@ -480,7 +499,7 @@ export const CaptionElementSchema = z.object({
   sourceMediaId: Id.optional(),
 });
 
-export const ShapeKindSchema = z.enum(["rectangle", "ellipse", "line", "scrim"]);
+export const ShapeKindSchema = z.enum(["rectangle", "ellipse", "line", "scrim", "generator"]);
 export const ShapeElementSchema = z.object({
   type: z.literal("shape"),
   ...timedBase,
@@ -496,6 +515,8 @@ export const ShapeElementSchema = z.object({
   strokeColor: HexColor.optional(),
   strokeWidth: z.number().min(0).max(0.2),
   cornerRadius: z.number().min(0).max(1),
+  /** Optional procedural visual generator settings when `shape === "generator"`. */
+  generator: GeneratorConfigSchema.optional(),
 });
 
 export const StickerElementSchema = z.object({

@@ -19,6 +19,7 @@ import type { EditContext } from "./context.js";
 import { placeFreeElement } from "./arrange.js";
 import { plainClone } from "./elements.js";
 import { CAPTION_STYLES, TEXT_PRESETS } from "../catalog/text.js";
+import { GENERATORS_CATALOG } from "../catalog/visual.js";
 
 export interface AddTextOptions {
   text: string;
@@ -317,6 +318,58 @@ export function addShape(
     ...(opts.strokeColor ? { strokeColor: opts.strokeColor.toUpperCase() } : {}),
     strokeWidth: opts.strokeWidth ?? 0,
     cornerRadius: opts.cornerRadius ?? 0,
+  };
+  placeFreeElement(ctx, el, opts.trackId);
+  return el;
+}
+
+export interface AddGeneratorOptions {
+  generatorId: string;
+  start: number;
+  duration?: number;
+  color1?: string;
+  color2?: string;
+  label?: string;
+  speed?: number;
+  transform?: Partial<Transform>;
+  trackId?: string;
+  name?: string;
+}
+
+/** Add a procedural animated visual generator (aurora, bokeh, sparkles, speed lines, countdown, progress bar, lower third, CTA, letterbox, REC HUD). */
+export function addGenerator(ctx: EditContext, opts: AddGeneratorOptions): ShapeElement {
+  const def = GENERATORS_CATALOG.find((g) => g.id === opts.generatorId);
+  if (!def) throw new EditError("CATALOG_ITEM_NOT_FOUND", `Unknown generator "${opts.generatorId}"`);
+  const d = def.data;
+  const dur = opts.duration ?? d.defaultDurationSeconds;
+  if (dur <= 0) throw new EditError("INVALID_RANGE", "duration must be > 0");
+  const color1 = (opts.color1 ?? d.color1).toUpperCase();
+  const color2 = (opts.color2 ?? d.color2).toUpperCase();
+  const label = opts.label ?? d.label;
+  const yDefault = opts.generatorId === "lower_third" ? 0.82 : opts.generatorId === "cta_subscribe" ? 0.78 : opts.generatorId === "progress_bar" ? 0.94 : opts.generatorId === "audio_bars" ? 0.72 : 0.5;
+  const el: ShapeElement = {
+    type: "shape",
+    id: ctx.ids("el"),
+    trackId: "",
+    name: opts.name ?? def.name,
+    start: cleanTime(Math.max(0, opts.start)),
+    duration: cleanTime(dur),
+    ...defaultVisualProps({ fit: "contain", y: yDefault, ...opts.transform }),
+    blendMode: d.blendMode ?? "normal",
+    shape: "generator",
+    widthNorm: d.widthNorm,
+    heightNorm: d.heightNorm,
+    fillColor: color1,
+    gradientToColor: color2,
+    strokeWidth: 0,
+    cornerRadius: 0,
+    generator: {
+      id: def.id,
+      color1,
+      color2,
+      ...(label !== undefined ? { label } : {}),
+      speed: opts.speed ?? 1,
+    },
   };
   placeFreeElement(ctx, el, opts.trackId);
   return el;

@@ -9,6 +9,7 @@ import {
   TEXT_POSITIONS,
   TextStyleSchema,
   addCaptions,
+  addGenerator,
   captionText,
   editCaption,
   editText,
@@ -343,6 +344,30 @@ export const textTools = [
     description: "Replace the teleprompter script for this project.",
     input: z.object({ text: z.string(), expectedVersion }),
     handler: (a, ctx) => mutate(ctx, "Teleprompter script", (c) => setTeleprompter(c, { text: a.text }), { expectedVersion: a.expectedVersion, skipFinalize: true }, () => ({ words: a.text.split(/\s+/).filter(Boolean).length })),
+  }),
+  defineTool({
+    name: "addGenerator",
+    title: "Add visual generator",
+    category: "text",
+    description: "Add a procedural animated visual generator (see listCatalog kind 'generators': aurora, bokeh, sparkles, snow, rain, confetti, speed lines, starfield, countdown, progress bar, audio bars, lower third, CTA, letterbox, REC viewfinder).",
+    input: z.object({
+      generatorId: z.string(),
+      start: z.number().min(0).optional(),
+      duration: z.number().positive().max(120).optional(),
+      color1: hexColor.optional(),
+      color2: hexColor.optional(),
+      label: z.string().max(120).optional(),
+      speed: z.number().min(0.1).max(10).optional(),
+      expectedVersion,
+    }),
+    handler: (a, ctx) =>
+      mutate(
+        ctx,
+        `Add ${a.generatorId}`,
+        (c) => addGenerator(c, { ...a, start: a.start ?? ctx.host.appState.playheadSeconds }).id,
+        { expectedVersion: a.expectedVersion },
+        (id) => ({ elementId: id }),
+      ),
   }),
 ];
 

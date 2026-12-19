@@ -125,6 +125,7 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   const playing = useUi("playing");
   const loop = useUi("loop");
   const showGuides = useUi("showGuides");
+  const safeZone = useUi("safeZone");
   const showRecorder = useUi("recorder");
   const eyedropper = useUi("eyedropper");
   const cropping = useUi("cropping");
@@ -453,6 +454,29 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
           </div>
         )}
         {showGuides && <div className="guides" style={{ width: box.w, height: box.h, backgroundSize: `${box.w / 10}px ${box.h / 10}px` }} />}
+        {safeZone !== "off" && (
+          <div
+            className="safe-zone-overlay"
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              width: box.w,
+              height: box.h,
+              pointerEvents: "none",
+              boxSizing: "border-box",
+              borderTop: `${Math.round(box.h * (safeZone === "reels" ? 0.11 : 0.09))}px solid rgba(255,59,92,0.16)`,
+              borderBottom: `${Math.round(box.h * (safeZone === "tiktok" ? 0.22 : safeZone === "shorts" ? 0.18 : 0.2))}px solid rgba(255,59,92,0.16)`,
+              borderRight: `${Math.round(box.w * (safeZone === "reels" ? 0.14 : 0.16))}px solid rgba(255,59,92,0.16)`,
+              borderLeft: `${Math.round(box.w * 0.04)}px solid rgba(255,59,92,0.1)`,
+              outline: "1px dashed rgba(255,255,255,0.45)",
+              outlineOffset: "-1px",
+            }}
+          >
+            <span style={{ position: "absolute", top: 6, left: 6, fontSize: 10, fontWeight: 700, padding: "2px 6px", borderRadius: 4, background: "rgba(0,0,0,0.6)", color: "#fff", textTransform: "uppercase", letterSpacing: 0.6 }}>
+              {safeZone} safe zone
+            </span>
+          </div>
+        )}
         {b && !playing && (
           <div
             className="gizmo"

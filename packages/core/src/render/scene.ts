@@ -114,6 +114,9 @@ export interface ShapeLayer extends LayerCommon {
   strokeColor?: string;
   strokeWidthPx: number;
   cornerRadius: number;
+  localSeconds?: number;
+  durationSeconds?: number;
+  generator?: ShapeElement["generator"];
 }
 
 export interface StickerLayer extends LayerCommon {
@@ -223,15 +226,81 @@ function resolveMask(el: Element & { mask: Mask }, t: number): Mask {
 
 type Visual = Exclude<Element, { type: "audio" | "adjustment" }>;
 
+/** Evaluates CapCut-style clip In / Out / Combo animations on any visual element. */
+export function evaluateClipAnimation(el: Visual, local: number): { opacity: number; dx: number; dy: number; scale: number; rotation: number } {
+  const out = { opacity: 1, dx: 0, dy: 0, scale: 1, rotation: 0 };
+  const anim = el.clipAnimation;
+  if (!anim) return out;
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  const easeOut3 = (p: number) => 1 - Math.pow(1 - clamp01(p), 3);
+  const backOut = (p: number) => {
+    const t = clamp01(p) - 1;
+    return 1 + 2.70158 * t * t * t + 1.70158 * t * t;
+  };
+  if (anim.in && local < anim.in.durationSeconds) {
+    const lin = clamp01(local / anim.in.durationSeconds);
+    const p = easeOut3(lin);
+    switch (anim.in.id) {
+      case "zoom_in": out.scale *= 0.25 + 0.75 * p; out.opacity *= p; break;
+      case "zoom_out_in": out.scale *= 1.65 - 0.65 * p; out.opacity *= p; break;
+      case "pop_bounce": out.scale *= Math.max(0.05, backOut(lin)); out.opacity *= clamp01(lin * 3); break;
+      case "slide_left": out.dx += (1 - p) * 0.45; out.opacity *= p; break;
+      case "slide_right": out.dx -= (1 - p) * 0.45; out.opacity *= p; break;
+      case "slide_up": out.dy += (1 - p) * 0.45; out.opacity *= p; break;
+      case "slide_down": out.dy -= (1 - p) * 0.45; out.opacity *= p; break;
+      case "spin_in": out.rotation -= (1 - p) * 180; out.scale *= 0.3 + 0.7 * p; out.opacity *= p; break;
+      default: out.opacity *= p; break;
+    }
+  }
+  if (anim.out && el.duration - local < anim.out.durationSeconds) {
+    const lin = clamp01((el.duration - local) / anim.out.durationSeconds);
+    const p = easeOut3(lin);
+    switch (anim.out.id) {
+      case "zoom_out": out.scale *= 0.25 + 0.75 * p; out.opacity *= p; break;
+      case "shrink_pop": out.scale *= 0.1 + 0.9 * p; out.opacity *= clamp01(lin * 2.5); break;
+      case "slide_out_left": out.dx -= (1 - p) * 0.45; out.opacity *= p; break;
+      case "slide_out_right": out.dx += (1 - p) * 0.45; out.opacity *= p; break;
+      case "slide_out_up": out.dy -= (1 - p) * 0.45; out.opacity *= p; break;
+      case "slide_out_down": out.dy += (1 - p) * 0.45; out.opacity *= p; break;
+      case "spin_out": out.rotation += (1 - p) * 180; out.scale *= 0.3 + 0.7 * p; out.opacity *= p; break;
+      case "drop_out": out.dy += (1 - lin) * (1 - lin) * 0.65; out.rotation += (1 - lin) * 18; out.opacity *= p; break;
+      default: out.opacity *= p; break;
+    }
+  }
+  if (anim.combo) {
+    const dur = Math.max(0.05, anim.combo.durationSeconds);
+    const phase = (local / dur) * TAU;
+    const progress = clamp01(local / Math.max(0.05, el.duration));
+    switch (anim.combo.id) {
+      case "pendulum": out.rotation += 8 * Math.sin(phase); out.scale *= 1.08; break;
+      case "rock_v": out.dy += 0.03 * Math.sin(phase); out.scale *= 1.06; break;
+      case "rock_h": out.dx += 0.03 * Math.sin(phase); out.scale *= 1.06; break;
+      case "bounce": out.dy -= 0.05 * Math.abs(Math.sin(phase)); out.scale *= 1 + 0.04 * Math.abs(Math.sin(phase)); break;
+      case "zoom_pulse": out.scale *= 1 + 0.08 * (0.5 + 0.5 * Math.sin(phase)); break;
+      case "ken_burns": out.scale *= 1 + 0.14 * progress; break;
+      case "wiggle": out.rotation += 4 * Math.sin(phase * 2); out.dx += 0.008 * Math.sin(phase * 3); break;
+      case "glitch_pulse": {
+        const hit = Math.sin(phase * 5) > 0.75 ? 1 : 0;
+        out.dx += hit * 0.02 * Math.sin(local * 90);
+        out.scale *= 1 + hit * 0.04;
+        break;
+      }
+      case "swing": out.rotation += 12 * Math.sin(phase) * (1 - progress * 0.35); out.scale *= 1.1; break;
+    }
+  }
+  return out;
+}
+
 function common(el: Visual, t: number, size: RenderSize): LayerCommon & { scale: number } {
   const look = animatedLook(el, t);
+  const ca = evaluateClipAnimation(el, t - el.start);
   return {
     elementId: el.id,
-    cx: evaluateProperty(el, "x", t) * size.width,
-    cy: evaluateProperty(el, "y", t) * size.height,
-    rotationDegrees: evaluateProperty(el, "rotationDegrees", t),
-    scale: evaluateProperty(el, "scale", t),
-    opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))),
+    cx: (evaluateProperty(el, "x", t) + ca.dx) * size.width,
+    cy: (evaluateProperty(el, "y", t) + ca.dy) * size.height,
+    rotationDegrees: evaluateProperty(el, "rotationDegrees", t) + ca.rotation,
+    scale: evaluateProperty(el, "scale", t) * ca.scale,
+    opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t) * ca.opacity)),
     blendMode: el.blendMode,
     mask: resolveMask(el, t),
     color: resolveColor(look.color),
@@ -490,6 +559,9 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
         ...(el.strokeColor ? { strokeColor: el.strokeColor } : {}),
         strokeWidthPx: el.strokeWidth * short,
         cornerRadius: el.cornerRadius,
+        localSeconds: t - el.start,
+        durationSeconds: el.duration,
+        ...(el.generator ? { generator: el.generator } : {}),
       };
     }
     case "sticker": {

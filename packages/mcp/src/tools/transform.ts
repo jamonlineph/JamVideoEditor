@@ -14,6 +14,7 @@ import {
   setMask,
   setOpacity,
   setBlendMode,
+  setClipAnimation,
   BlendModeSchema,
   setReversed,
   setSpeed,
@@ -216,13 +217,30 @@ export const transformTools = [
     },
   }),
   defineTool({
+    name: "setClipAnimation",
+    title: "Set clip animation",
+    category: "transform",
+    description: "Set, update, or clear CapCut-style clip In / Out / Combo animations (see listCatalog kind 'clipAnimations') on any visual element.",
+    input: z.object({
+      elementId: z.string().optional(),
+      in: z.object({ id: z.string(), durationSeconds: z.number().min(0.05).max(10).optional() }).nullable().optional(),
+      out: z.object({ id: z.string(), durationSeconds: z.number().min(0.05).max(10).optional() }).nullable().optional(),
+      combo: z.object({ id: z.string(), durationSeconds: z.number().min(0.05).max(10).optional() }).nullable().optional(),
+      expectedVersion,
+    }),
+    handler: ({ elementId, expectedVersion: ev, ...patch }, ctx) => {
+      const id = resolveElementId(ctx, elementId);
+      return mutate(ctx, "Clip animation", (c) => setClipAnimation(c, requireElement(c.draft, id), patch), { expectedVersion: ev });
+    },
+  }),
+  defineTool({
     name: "splitScreen",
     title: "Split screen",
     category: "transform",
-    description: "One step vertical split screen (stack2) from one element (duplicated into both panels) or two. Panels are center-cropped to fill; gap is a fraction of canvas height; background blur (default) or solid color.",
+    description: "One step split screen (stack2, side2, stack3, side3, quad4, big_left_2_right, pip_corner, split_thirds) from 1-4 elements.",
     input: z.object({
-      elementIds: z.array(z.string()).min(1).max(2),
-      layout: z.enum(["stack2"]).optional(),
+      elementIds: z.array(z.string()).min(1).max(4),
+      layout: z.enum(["stack2", "side2", "stack3", "side3", "quad4", "big_left_2_right", "pip_corner", "split_thirds"]).optional(),
       gap: z.number().min(0).max(0.2).optional(),
       background: z.enum(["blur", "solid"]).optional(),
       backgroundColor: hexColor.optional(),

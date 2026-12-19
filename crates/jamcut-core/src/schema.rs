@@ -152,6 +152,14 @@ pub enum MaskType {
     Line,
     /// Dual-edge shutter mask.
     Shutter,
+    /// Heart-shaped mask.
+    Heart,
+    /// 5-point star mask.
+    Star,
+    /// Diamond mask.
+    Diamond,
+    /// Horizontal filmstrip mask.
+    Filmstrip,
 }
 
 /// Mask settings normalized to the element's own bounding box.
@@ -818,6 +826,51 @@ pub enum AudioRole {
     Tts,
 }
 
+/// Reference to a CapCut-style clip animation preset and duration.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipAnimationRef {
+    /// Animation preset id.
+    pub id: String,
+    /// Duration in seconds.
+    pub duration_seconds: f64,
+}
+
+/// In, out, and combo animations for any visual element.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipAnimation {
+    /// Entrance animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#in: Option<ClipAnimationRef>,
+    /// Exit animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub out: Option<ClipAnimationRef>,
+    /// Full-clip combo/motion animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub combo: Option<ClipAnimationRef>,
+}
+
+/// Procedural visual generator settings stored on a `shape` element.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GeneratorConfig {
+    /// Generator catalog id.
+    pub id: String,
+    /// Primary hex color.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color1: Option<String>,
+    /// Secondary hex color.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color2: Option<String>,
+    /// Optional label text (e.g. lower third or CTA).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Optional playback speed multiplier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
+}
+
 /// Geometric shape kind for a shape element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -830,6 +883,8 @@ pub enum ShapeKind {
     Line,
     /// Vertical gradient scrim.
     Scrim,
+    /// Procedural animated visual generator.
+    Generator,
 }
 
 /// Video clip element.
@@ -864,6 +919,9 @@ pub struct VideoElement {
     pub color: ColorSettings,
     /// Applied effects stack.
     pub effects: Vec<EffectInstance>,
+    /// Optional clip In/Out/Combo animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip_animation: Option<ClipAnimation>,
     /// Source media asset id.
     pub media_id: String,
     /// Source in-point in seconds.
@@ -944,6 +1002,9 @@ pub struct ImageElement {
     pub color: ColorSettings,
     /// Applied effects stack.
     pub effects: Vec<EffectInstance>,
+    /// Optional clip In/Out/Combo animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip_animation: Option<ClipAnimation>,
     /// Source media asset id.
     pub media_id: String,
     /// Optional crop insets.
@@ -1040,6 +1101,9 @@ pub struct TextElement {
     pub color: ColorSettings,
     /// Applied effects stack.
     pub effects: Vec<EffectInstance>,
+    /// Optional clip In/Out/Combo animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip_animation: Option<ClipAnimation>,
     /// Display text content.
     pub text: String,
     /// Text style configuration.
@@ -1085,6 +1149,9 @@ pub struct CaptionElement {
     pub color: ColorSettings,
     /// Applied effects stack.
     pub effects: Vec<EffectInstance>,
+    /// Optional clip In/Out/Combo animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip_animation: Option<ClipAnimation>,
     /// Timed words inside this caption segment.
     pub words: Vec<CaptionWord>,
     /// Caption style catalog id.
@@ -1130,6 +1197,9 @@ pub struct ShapeElement {
     pub color: ColorSettings,
     /// Applied effects stack.
     pub effects: Vec<EffectInstance>,
+    /// Optional clip In/Out/Combo animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip_animation: Option<ClipAnimation>,
     /// Shape kind.
     pub shape: ShapeKind,
     /// Width as a fraction of canvas width.
@@ -1148,6 +1218,9 @@ pub struct ShapeElement {
     pub stroke_width: f64,
     /// Corner radius fraction.
     pub corner_radius: f64,
+    /// Optional procedural generator configuration.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generator: Option<GeneratorConfig>,
 }
 
 /// Sticker or saved cutout element.
@@ -1182,6 +1255,9 @@ pub struct StickerElement {
     pub color: ColorSettings,
     /// Applied effects stack.
     pub effects: Vec<EffectInstance>,
+    /// Optional clip In/Out/Combo animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip_animation: Option<ClipAnimation>,
     /// Optional sticker catalog id.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sticker_id: Option<String>,
@@ -1250,6 +1326,9 @@ pub struct CompoundElement {
     pub color: ColorSettings,
     /// Applied effects stack.
     pub effects: Vec<EffectInstance>,
+    /// Optional clip In/Out/Combo animation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip_animation: Option<ClipAnimation>,
     /// Nested sequence id in [`Project::sequences`].
     pub sequence_id: String,
     /// Start offset inside the nested sequence (seconds).

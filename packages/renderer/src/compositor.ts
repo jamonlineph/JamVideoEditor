@@ -140,7 +140,7 @@ function hueToRgb(hue: number): [number, number, number] {
 
 const GRADE_ORDER = ["exposure", "brightness", "contrast", "highlights", "shadows", "whites", "blacks", "temperature", "tint", "vibrance", "saturation", "clarity", "fade"] as const;
 const HSL_ORDER = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"] as const;
-const MASK_TYPES: Record<string, number> = { none: 0, rectangle: 1, ellipse: 2, line: 3, shutter: 4 };
+const MASK_TYPES: Record<string, number> = { none: 0, rectangle: 1, ellipse: 2, line: 3, shutter: 4, heart: 5, star: 6, diamond: 7, filmstrip: 8 };
 
 /**
  * WebGL2 compositor: draws a `Scene` (from @jamcut/core) into an offscreen accumulation buffer.

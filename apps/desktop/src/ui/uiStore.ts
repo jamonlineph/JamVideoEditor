@@ -32,6 +32,7 @@ export interface UiState {
   dockTab: "media" | "audio" | "text" | "captions" | "effects" | "transitions" | "filters" | "luts" | "stickers";
   panel: string | null;
   showGuides: boolean;
+  safeZone: "off" | "tiktok" | "reels" | "shorts";
   previewQuality: "auto" | "draft" | "high";
   recorder: boolean;
   exportOpen: boolean;
@@ -57,6 +58,7 @@ let state: UiState = {
   dockTab: "media",
   panel: null,
   showGuides: false,
+  safeZone: "off",
   previewQuality: "auto",
   recorder: false,
   exportOpen: false,

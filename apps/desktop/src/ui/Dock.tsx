@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { ipcRenderer, webUtils } from "electron";
-import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, SFX_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, allElements, fontStack, mainTrack, type MediaAsset } from "@jamcut/core";
+import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, GENERATORS_CATALOG, LUTS_CATALOG, SFX_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, allElements, fontStack, mainTrack, type MediaAsset } from "@jamcut/core";
 import { fileUrl, live, selectedElements, useFeatures, useLive, WEB, WORKSPACE } from "./live.js";
 import { ui, useUi, type UiState } from "./uiStore.js";
 import { PreviewTile } from "./PreviewTile.js";
@@ -474,6 +474,20 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" |
       )}
       {tab === "stickers" && (
         <>
+          <div className="section-title" style={{ marginTop: 4 }}>{t("Generators")}</div>
+          <div className="tiles" style={{ marginBottom: 10 }}>
+            {GENERATORS_CATALOG.map((g) => (
+              <button
+                key={g.id}
+                className="tile"
+                title={g.description ?? g.name}
+                onClick={() => void live.run("addGenerator", { generatorId: g.id, start: ui.get().playhead })}
+              >
+                <span style={{ fontWeight: 700, fontSize: 11, color: g.data.color1 === "#000000" ? "#FFFFFF" : g.data.color1 }}>{g.name}</span>
+                <span className="label">{g.category}</span>
+              </button>
+            ))}
+          </div>
           <div className="section-title" style={{ marginTop: 4 }}>{t("Shapes")}</div>
           <div className="tiles" style={{ marginBottom: 10 }}>
             {([

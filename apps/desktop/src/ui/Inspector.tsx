@@ -136,7 +136,7 @@ const INSPECTOR_TABS = [
 ] as const satisfies readonly { id: string; label: string; icon: EditorIconName }[];
 
 function tabOf(panelId: string, category: string): (typeof INSPECTOR_TABS)[number]["id"] {
-  if (panelId === "keyframeEasing" || panelId === "textAnimation") return "animate";
+  if (panelId === "keyframeEasing" || panelId === "textAnimation" || panelId === "clipAnimation") return "animate";
   if (panelId === "replace") return "layout";
   if (category === "captions" || category === "text") return "text";
   return (INSPECTOR_TABS.some((t) => t.id === category) ? category : "layout") as (typeof INSPECTOR_TABS)[number]["id"];
@@ -172,6 +172,7 @@ const PANEL_ICONS: Record<string, EditorIconName> = {
   filters: "filters",
   lut: "luts",
   effects: "effects",
+  clipAnimation: "animate",
   transitions: "transitions",
   cutout: "layers",
   subjectEffect: "spark",

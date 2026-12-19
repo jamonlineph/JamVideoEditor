@@ -46,6 +46,7 @@ function savePaneSizes(next: PaneSizes) {
 export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: () => void }) {
   const s = useLive();
   const showGuides = useUi("showGuides");
+  const safeZone = useUi("safeZone");
   const recordingTools = useUi("recorder");
   const exportOpen = useUi("exportOpen");
   const dockTab = useUi("dockTab");
@@ -460,6 +461,14 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
                   </select>
                 </label>
                 <button aria-pressed={showGuides} onClick={() => ui.set({ showGuides: !showGuides })}><EditorIcon name="grid" size={15} /><span>{t("Grid guides")}</span></button>
+                <label className="editor-format">{t("Safe zone")}
+                  <select value={safeZone} onChange={(e) => ui.set({ safeZone: e.target.value as typeof safeZone })}>
+                    <option value="off">{t("Off")}</option>
+                    <option value="tiktok">TikTok</option>
+                    <option value="reels">Reels</option>
+                    <option value="shorts">Shorts</option>
+                  </select>
+                </label>
                 <button aria-pressed={Boolean(s.appState?.teleprompterOpen)} onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setCompactPanel(null);
