@@ -1066,35 +1066,6 @@ kbd {
 }
 .media-thumbnail { position: absolute; inset: 0; }
 .media-thumbnail img { width: 100%; height: 100%; object-fit: cover; }
-.tabs {
-  display: flex;
-  gap: 2px;
-  padding: 8px 8px 0;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tabs button {
-  flex: 1 0 auto;
-}
-.tabs button {
-  border: none;
-  background: transparent;
-  border-radius: 8px 8px 0 0;
-  padding: 7px 11px;
-  color: var(--muted);
-  font-weight: 500;
-}
-.tabs button:hover {
-  color: var(--text);
-  background: var(--panel-2);
-}
-.tabs button.active {
-  color: var(--text);
-  background: var(--panel-2);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
 .pane {
   flex: 1;
   overflow: auto;
@@ -1933,12 +1904,76 @@ kbd {
 .clip .kf {
   position: absolute;
   bottom: 4px;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
+  width: 9px;
+  height: 9px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  margin-left: -4.5px;
   background: #ffd84d;
   transform: rotate(45deg);
-  pointer-events: none;
+  cursor: pointer;
+  z-index: 3;
+}
+.clip .kf:hover {
+  transform: rotate(45deg) scale(1.25);
+  box-shadow: 0 0 0 2px rgba(255, 216, 77, 0.35);
+}
+.transport-right {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.vu-meter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.vu-track {
+  width: 58px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+.vu-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--ok) 0%, var(--warn) 78%, var(--accent) 100%);
+  transition: width 40ms linear;
+}
+.vu-clip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--panel-4);
+}
+.vu-clip.on {
+  background: var(--danger);
+  box-shadow: 0 0 6px var(--danger);
+}
+.offline-badge {
+  color: var(--danger);
+  font-weight: 600;
+}
+button.inspector-selection-name {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 2px 4px;
+  margin-left: -4px;
+  text-align: left;
+  border-radius: 6px;
+}
+.inspector-name-input {
+  width: 100%;
+  min-height: 26px;
+  padding: 2px 6px;
+  margin-top: 2px;
+  font-weight: 650;
 }
 .lane .tr {
   position: absolute;
@@ -2617,9 +2652,6 @@ kbd {
   }
   button.icon {
     min-width: 40px;
-  }
-  .tabs button {
-    padding: 10px 13px;
   }
   .chips button,
   .panel-list button {

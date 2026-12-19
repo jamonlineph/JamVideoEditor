@@ -532,7 +532,10 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
             <EditorIcon name="nextEdit" size={16} filled />
           </button>
         </div>
-        <Timecode duration={duration} fps={project.canvas.fps} />
+        <div className="transport-right">
+          {playing && engine && <AudioVuMeter player={engine.player} />}
+          <Timecode duration={duration} fps={project.canvas.fps} />
+        </div>
       </div>
     </section>
   );
@@ -541,6 +544,32 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
 function Timecode({ duration, fps }: { duration: number; fps: number }) {
   const playhead = useUi("playhead");
   return <span className="time" title={t("Playhead and total duration")}><strong>{formatTime(playhead, fps)}</strong><span> / {formatTime(duration, fps)}</span></span>;
+}
+
+function AudioVuMeter({ player }: { player: Player }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const clip = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    let clipUntil = 0;
+    const tick = () => {
+      const { peak } = player.audioLevel();
+      const dbVal = peak <= 1e-5 ? -60 : 20 * Math.log10(peak);
+      const pct = Math.max(0, Math.min(100, ((dbVal + 60) / 60) * 100));
+      if (bar.current) bar.current.style.width = `${pct}%`;
+      if (peak >= 0.99) clipUntil = performance.now() + 900;
+      if (clip.current) clip.current.classList.toggle("on", performance.now() < clipUntil);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [player]);
+  return (
+    <div className="vu-meter" aria-hidden="true" title={t("Live audio level")}>
+      <div className="vu-track"><div className="vu-fill" ref={bar} /></div>
+      <span className="vu-clip" ref={clip} />
+    </div>
+  );
 }
 
 function Teleprompter() {

@@ -621,6 +621,19 @@ function ExportDialog({ job, pending, runJob, onClose }: {
     <dialog className="dialog export-dialog" ref={dialog} onClose={onClose} aria-labelledby="export-title">
       <h3 id="export-title">{t("Export")}</h3>
       <fieldset disabled={working || pending}>
+        <label className="field wide">
+          <span>{t("File name")}</span>
+          <input
+            type="text"
+            placeholder={s.project!.name}
+            defaultValue={settings.fileName ?? ""}
+            maxLength={120}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v !== (settings.fileName ?? "")) set({ fileName: v || undefined });
+            }}
+          />
+        </label>
         <div className="field wide">
           <span>{t("Format")}</span>
           <div className="segmented export-formats" role="radiogroup" aria-label={t("Export format")}>

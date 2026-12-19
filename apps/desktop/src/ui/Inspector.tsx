@@ -1,5 +1,5 @@
 import { COLOR_GRADE_KEYS, TOOL_PANELS, mainTrack } from "@jamcut/core";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { t } from "./i18n.js";
 import { CompoundStrip, AngleStrip, ClipActions } from "./inspector/ClipStrips.js";
@@ -44,7 +44,7 @@ export function Inspector() {
           </div>
           <ClipActions el={el} />
         </div>
-        <div className="inspector-selection-name">{el.name ?? (el.type === "text" ? el.text : "mediaId" in el ? project.media[el.mediaId]?.name ?? el.type : el.type)}</div>
+        <ClipName el={el} project={project} />
         <div className="muted small">
           {el.start.toFixed(2)}s → {(el.start + el.duration).toFixed(2)}s ({el.duration.toFixed(2)}s)
         </div>
@@ -78,6 +78,46 @@ export function Inspector() {
         <SelectedPanel id={panel.id} el={el} project={project} onMain={onMain} />
       </div>
     </div>
+  );
+}
+
+/** Click the clip name in the Inspector header to rename it inline. */
+function ClipName({ el, project }: { el: Parameters<typeof PanelBody>[0]["el"]; project: Parameters<typeof PanelBody>[0]["project"] }) {
+  const display = el.name ?? (el.type === "text" ? el.text : "mediaId" in el ? project.media[el.mediaId]?.name ?? el.type : el.type);
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(display);
+  if (editing) {
+    return (
+      <input
+        className="inspector-name-input"
+        autoFocus
+        maxLength={120}
+        aria-label={t("Rename clip")}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setEditing(false);
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        onBlur={() => {
+          setEditing(false);
+          if (value.trim() !== (el.name ?? display)) void live.run("renameElement", { elementId: el.id, name: value.trim() });
+        }}
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="ghost inspector-selection-name"
+      title={t("Click to rename clip")}
+      onClick={() => {
+        setValue(el.name ?? display);
+        setEditing(true);
+      }}
+    >
+      {display}
+    </button>
   );
 }
 

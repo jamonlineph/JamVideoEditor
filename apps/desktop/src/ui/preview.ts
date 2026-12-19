@@ -171,6 +171,10 @@ export class Preview {
  */
 export class Player {
   private audio = new PlaybackAudio();
+
+  audioLevel(): { rms: number; peak: number } {
+    return this.audio.level();
+  }
   private raf = 0;
   private startWall = 0;
   private startTime = 0;

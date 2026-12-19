@@ -199,16 +199,6 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
           {el.type === "video" && el.reverseStatus === "pending" && <div className="muted small">{t("Preparing reversed media…")}</div>}
         </>
       );
-    case "split":
-      return (
-        <button className="primary" onClick={() => call("split", { time: ui.get().playhead })} disabled={playhead <= el.start || playhead >= el.start + el.duration}>
-          {t("Split at playhead")}
-        </button>
-      );
-    case "duplicate":
-      return <button onClick={() => call("duplicate")}>{t("Duplicate")}</button>;
-    case "delete":
-      return <button onClick={() => run("delete", { elementIds: [elementId] })}>{t("Delete")}</button>;
     case "replace":
       return (
         <button
@@ -459,6 +449,23 @@ function VolumePanel({ el, call }: { el: Extract<Element, { type: "video" | "aud
       <div className="row" style={{ marginTop: 10 }}>
         <button className="ghost icon-btn" disabled={measuring} onClick={() => void measure()}>
           <EditorIcon name="gauge" size={14} /><span>{measuring ? t("Measuring…") : t("Measure loudness")}</span>
+        </button>
+        <button
+          className="ghost icon-btn"
+          disabled={measuring}
+          title={t("Normalize audio loudness to -14 LUFS (YouTube/TikTok standard)")}
+          onClick={async () => {
+            setMeasuring(true);
+            live.toast("info", "Normalizing audio to -14 LUFS…");
+            try {
+              const r = await live.run("processAudio", { elementId: el.id, normalizeLufs: -14 });
+              if (r) live.toast("info", "Normalized to -14 LUFS");
+            } finally {
+              setMeasuring(false);
+            }
+          }}
+        >
+          <EditorIcon name="waveform" size={14} /><span>{t("Normalize -14 LUFS")}</span>
         </button>
       </div>
       {lufs && lufs.integratedLufs !== undefined && (

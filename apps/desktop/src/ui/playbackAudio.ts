@@ -23,9 +23,25 @@ const windowStart = (time: number) => Math.floor(time / WINDOW_SECONDS) * WINDOW
 /** Play sample-aligned WAV windows using one clock, preloading the next window for gapless audio. */
 export class PlaybackAudio {
   private context: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  private meterData: Float32Array<ArrayBuffer> | null = null;
   private session: AudioSession | null = null;
   private cacheSignature: string | undefined;
   private buffers = new Map<number, AudioBuffer>();
+
+  /** Current playback audio level (linear RMS and peak 0..1+). */
+  level(): { rms: number; peak: number } {
+    if (!this.analyser || !this.meterData || this.context?.state !== "running") return { rms: 0, peak: 0 };
+    this.analyser.getFloatTimeDomainData(this.meterData);
+    let sum = 0;
+    let peak = 0;
+    for (let i = 0; i < this.meterData.length; i++) {
+      const s = Math.abs(this.meterData[i]);
+      sum += s * s;
+      if (s > peak) peak = s;
+    }
+    return { rms: Math.sqrt(sum / this.meterData.length), peak };
+  }
 
   configure(project: Project, end: number) {
     this.setMix(project, end);
@@ -106,7 +122,13 @@ export class PlaybackAudio {
       if (offset >= window.buffer.duration) continue;
       const source = context.createBufferSource();
       source.buffer = window.buffer;
-      source.connect(context.destination);
+      if (!this.analyser) {
+        this.analyser = context.createAnalyser();
+        this.analyser.fftSize = 512;
+        this.meterData = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4));
+        this.analyser.connect(context.destination);
+      }
+      source.connect(this.analyser);
       source.onended = () => source.disconnect();
       source.start(Math.max(now, when), offset);
       window.source = source;

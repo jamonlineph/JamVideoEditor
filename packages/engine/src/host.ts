@@ -299,6 +299,32 @@ export class EngineHost extends EventEmitter {
     return this.library.get(id)!;
   }
 
+  duplicateProject(id: string, name?: string): ProjectRow {
+    const row = this.requireProjectRow(id);
+    let source: Project;
+    if (this.current?.id === id) {
+      source = structuredClone(this.current.session.state);
+    } else {
+      const store = ProjectStore.open(row.dir);
+      try {
+        source = structuredClone(store.load().project);
+      } finally {
+        store.close();
+      }
+    }
+    const newId = this.ids("prj");
+    const now = this.now();
+    const copyName = name?.trim() || `${row.name} (copy)`;
+    source.id = newId;
+    source.name = copyName;
+    const dir = this.projectDir(newId);
+    const copyStore = ProjectStore.create(dir, source, now);
+    copyStore.close();
+    this.library.create({ id: newId, name: copyName, dir, aspectRatio: source.canvas.aspectRatio, now });
+    this.library.updateSummary(newId, { durationSeconds: compositionDuration(source), aspectRatio: source.canvas.aspectRatio, updatedAt: now });
+    return this.library.get(newId)!;
+  }
+
   /** Moves the project folder to the workspace trash (recoverable) and removes it from the library. */
   deleteProject(id: string): { projectId: string; trashedTo: string } {
     const row = this.requireProjectRow(id);

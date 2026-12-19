@@ -468,6 +468,14 @@ function ProjectCard({ project, busy, selected, onOpen, onSelect, onDelete, onCh
               setName(project.name);
               setEditing(true);
             }}><EditorIcon name="edit" size={15} /><span>{t("Rename")}</span></button>
+            <button disabled={busy} onClick={async () => {
+              if (actions.current) actions.current.open = false;
+              const r = await live.run("duplicateProject", { projectId: project.id });
+              if (r) {
+                live.toast("info", `Duplicated "${project.name}"`);
+                onChange();
+              }
+            }}><EditorIcon name="copy" size={15} /><span>{t("Duplicate")}</span></button>
             <button disabled={busy} onClick={() => run("togglePin")}><EditorIcon name="pin" size={15} /><span>{project.pinned ? t("Unpin") : t("Pin to projects")}</span></button>
             <button disabled={busy} onClick={() => run("toggleFavorite")}><EditorIcon name="star" size={15} /><span>{project.favorite ? t("Remove favorite") : t("Add to favorites")}</span></button>
             <button className="danger" disabled={busy} onClick={() => {

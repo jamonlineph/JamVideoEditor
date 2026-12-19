@@ -4,6 +4,7 @@ import { EditError } from "../errors.js";
 import { EPS, cleanTime } from "../units.js";
 import type { EditContext } from "./context.js";
 import { reanchor } from "../timeline/finalize.js";
+import { allElements } from "../timeline/sequences.js";
 import { z } from "zod";
 
 export function setCanvas(ctx: EditContext, patch: Partial<Canvas>) {
@@ -31,6 +32,60 @@ export function renameProjectDoc(ctx: EditContext, name: string) {
 
 export function addMediaAssets(ctx: EditContext, assets: MediaAsset[]) {
   for (const a of assets) ctx.draft.media[a.id] = a;
+}
+
+/** Collect every mediaId currently referenced on the timeline, inside compound clips, or by multicam/stabilize/reverse. */
+export function usedMediaIds(project: Project): Set<string> {
+  const used = new Set<string>();
+  for (const el of allElements(project)) {
+    if ("mediaId" in el) used.add(el.mediaId);
+    if (el.type === "video" && el.stabilization?.mediaId) used.add(el.stabilization.mediaId);
+    if (el.type === "caption" && el.sourceMediaId) used.add(el.sourceMediaId);
+  }
+  for (const g of Object.values(project.multicams ?? {})) {
+    used.add(g.audio.mediaId);
+    for (const a of g.angles) used.add(a.mediaId);
+  }
+  return used;
+}
+
+export function removeMedia(ctx: EditContext, mediaId: string) {
+  const project = ctx.draft;
+  if (!project.media[mediaId]) throw new EditError("MEDIA_NOT_FOUND", `No media "${mediaId}"`);
+  if (usedMediaIds(project).has(mediaId)) throw new EditError("INVALID_ARGUMENT", "This media is still used in the project. Remove its clips first.");
+  delete project.media[mediaId];
+}
+
+export function purgeUnusedMedia(ctx: EditContext): string[] {
+  const project = ctx.draft;
+  const used = usedMediaIds(project);
+  const removed: string[] = [];
+  for (const id of Object.keys(project.media)) {
+    if (!used.has(id)) {
+      delete project.media[id];
+      removed.push(id);
+    }
+  }
+  return removed;
+}
+
+export function relinkMedia(ctx: EditContext, mediaId: string, nextPath: string) {
+  const asset = ctx.draft.media[mediaId];
+  if (!asset) throw new EditError("MEDIA_NOT_FOUND", `No media "${mediaId}"`);
+  asset.path = nextPath;
+  const base = nextPath.split(/[\\/]/).pop();
+  if (base) asset.name = base;
+  return asset;
+}
+
+export function renameElement(ctx: EditContext, elementId: string, name: string) {
+  const el = ctx.draft.elements[elementId];
+  if (!el) throw new EditError("ELEMENT_NOT_FOUND", `No element "${elementId}"`);
+  const next = name.trim();
+  if (next) el.name = next;
+  else delete el.name;
+  ctx.touch(elementId);
+  return el;
 }
 
 export function addMediaFolder(ctx: EditContext, name: string, parentId?: string): MediaFolder {

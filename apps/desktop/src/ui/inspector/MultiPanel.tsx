@@ -4,16 +4,22 @@ import { t } from "../i18n.js";
 import { live } from "../live.js";
 import { ui } from "../uiStore.js";
 import { groupIntoCompound } from "./ClipStrips.js";
-import { run } from "./controls.js";
+import { run, Slider } from "./controls.js";
 
-// The inspector with several clips selected: shared actions, compound clips and multicam.
+// The inspector with several clips selected: shared actions, batch controls, compound clips and multicam.
 
 export function MultiPanel({ project, ids }: { project: Project; ids: string[] }) {
   const media = ids.filter((id) => ["video", "image"].includes(project.elements[id]?.type));
   const videos = ids.filter((id) => project.elements[id]?.type === "video");
+  const audioCapable = ids.filter((id) => ["video", "audio"].includes(project.elements[id]?.type));
+  const visual = ids.filter((id) => project.elements[id] && "opacity" in project.elements[id]);
   const grouping = ids.filter((id) => project.elements[id]);
   const selectedCaption = project.elements[ids[0]];
   const allSelectedAreCaptions = selectedCaption?.type === "caption" && ids.every((id) => project.elements[id]?.type === "caption");
+  const anyUnmuted = audioCapable.some((id) => {
+    const e = project.elements[id];
+    return e && (e.type === "video" || e.type === "audio") && !e.muted;
+  });
   return (
     <div className="inspector">
       <div className="head">
@@ -22,6 +28,26 @@ export function MultiPanel({ project, ids }: { project: Project; ids: string[] }
       </div>
       <div className="pane">
         {allSelectedAreCaptions && <TextStylePanel element={selectedCaption} selectedIds={ids} captionIds={Object.values(project.elements).filter((item) => item.type === "caption").map((item) => item.id)} />}
+        {visual.length > 0 && (
+          <Slider
+            label={t("Opacity")}
+            value={1}
+            min={0}
+            max={1}
+            reset={1}
+            format={(v) => `${Math.round(v * 100)}%`}
+            onCommit={(v) => {
+              for (const id of visual) run("setOpacity", { elementId: id, opacity: v });
+            }}
+          />
+        )}
+        {audioCapable.length > 0 && (
+          <div className="row" style={{ marginBottom: 10 }}>
+            <button onClick={() => { for (const id of audioCapable) run("setSound", { elementId: id, muted: anyUnmuted }); }}>
+              {anyUnmuted ? t("Mute all") : t("Unmute all")}
+            </button>
+          </div>
+        )}
         <div className="row" style={{ flexWrap: "wrap" }}>
           <button onClick={() => run("splitAt", { times: [ui.get().playhead], elementIds: ids })}>{t("Split at playhead")}</button>
           {media.length === 2 && <button onClick={() => run("splitScreen", { elementIds: media })}>{t("Split screen")}</button>}

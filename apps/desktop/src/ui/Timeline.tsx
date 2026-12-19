@@ -58,6 +58,7 @@ export function snapTime(t: number, targets: number[], pxPerSecond: number) {
 
 type Drag =
   | { kind: "move"; id: string; startX: number; startY: number; origStart: number; dx: number; laneId: string; moved: boolean }
+  | { kind: "slip"; id: string; startX: number; dx: number }
   | { kind: "trim"; id: string; side: "l" | "r"; startX: number; dx: number }
   | { kind: "scrub" };
 
@@ -136,7 +137,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     requestAnimationFrame(() => { el.scrollLeft = time * scale - offset; });
   }
 
-  // Ctrl/Cmd + wheel zooms around the cursor.
+  // Ctrl/Cmd + wheel zooms around the cursor; two-finger pinch zooms on touch screens.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -145,8 +146,34 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
       e.preventDefault();
       zoom(ui.get().pxPerSecond * Math.exp(-e.deltaY * 0.01), e.clientX - el.getBoundingClientRect().left);
     };
+    let pinchDist: number | null = null;
+    let pinchBasePps = 60;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        pinchDist = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
+        pinchBasePps = ui.get().pxPerSecond;
+      }
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || pinchDist === null) return;
+      e.preventDefault();
+      const d = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
+      const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - el.getBoundingClientRect().left;
+      zoom(pinchBasePps * (d / Math.max(10, pinchDist)), midX);
+    };
+    const onTouchEnd = () => { pinchDist = null; };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+    };
   }, []);
 
   const select = (id: string, additive: boolean) => {
@@ -172,6 +199,11 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     if (drag.kind === "scrub") return onSeek(timeAt(e.clientX));
     const dx = e.clientX - drag.startX;
     const el = project.elements[drag.id];
+    if (drag.kind === "slip") {
+      setDrag({ ...drag, dx });
+      setSnapX(null);
+      return;
+    }
     if (drag.kind === "move") {
       const lane = laneAtY(e.clientY);
       const moved = drag.moved || Math.abs(dx) > 3 || Math.abs(e.clientY - drag.startY) > 6;
@@ -209,6 +241,12 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     if (!d || d.kind === "scrub") return;
     const el = project.elements[d.id];
     if (!el) return;
+    if (d.kind === "slip") {
+      if (Math.abs(d.dx) < 2) return;
+      const deltaSourceSeconds = -(d.dx / pps);
+      void live.run("slipClip", { elementId: el.id, deltaSourceSeconds });
+      return;
+    }
     if (d.kind === "trim") {
       if (Math.abs(d.dx) < 1) return;
       const raw = d.side === "l" ? el.start + d.dx / pps : el.start + el.duration + d.dx / pps;
@@ -496,7 +534,9 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                     if (t.locked) return select(id, additiveClick(e));
                     if (!selection.has(id) || additiveClick(e)) select(id, additiveClick(e));
                     capturePointer(scroller.current!, e.pointerId);
-                    if (kind === "body") setDrag({ kind: "move", id, startX: e.clientX, startY: e.clientY, origStart: el.start, dx: 0, laneId: t.id, moved: false });
+                    if (kind === "body" && e.altKey && !inCompound && (el.type === "video" || el.type === "audio")) {
+                      setDrag({ kind: "slip", id, startX: e.clientX, dx: 0 });
+                    } else if (kind === "body") setDrag({ kind: "move", id, startX: e.clientX, startY: e.clientY, origStart: el.start, dx: 0, laneId: t.id, moved: false });
                     else setDrag({ kind: "trim", id, side: kind, startX: e.clientX, dx: 0 });
                   }} />;
                 })}
@@ -571,6 +611,7 @@ function TimelinePlayhead({ scroller, pps, fps }: { scroller: RefObject<HTMLDivE
 }
 
 function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }: { el: Element; project: Project; pps: number; selected: boolean; drag: Drag | null; onPointerDown: (e: React.PointerEvent, kind: "body" | "l" | "r") => void; onContextMenu: (e: React.MouseEvent) => void }) {
+  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   let left = el.start * pps;
   let width = el.duration * pps;
   if (drag?.kind === "move" && drag.moved) left += drag.dx;
@@ -594,6 +635,17 @@ function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }
       style={{ left, width: Math.max(2, width), background: COLORS[el.type], opacity: drag?.kind === "move" && drag.moved ? 0.8 : 1 }}
       onPointerDown={(e) => onPointerDown(e, "body")}
       onContextMenu={onContextMenu}
+      onTouchStart={(e) => {
+        if (e.touches.length !== 1) return;
+        const { clientX, clientY } = e.touches[0];
+        if (longPressTimer.current) clearTimeout(longPressTimer.current);
+        longPressTimer.current = setTimeout(() => {
+          onContextMenu({ clientX, clientY, preventDefault() {}, stopPropagation() {} } as unknown as React.MouseEvent);
+        }, 450);
+      }}
+      onTouchMove={() => { if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
+      onTouchEnd={() => { if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
+      onTouchCancel={() => { if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
       onDoubleClick={() => {
         if (el.type === "compound") {
           openCompoundSequence({ sequenceId: el.sequenceId, elementId: el.id, name: el.name ?? project.sequences?.[el.sequenceId]?.name ?? "Compound clip" });
@@ -615,7 +667,19 @@ function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }
         <span className="clip-label-text">{label}{speed}</span>
       </div>
       {kfOffsets.map((o) => (
-        <div key={o} className="kf" style={{ left: o * pps }} />
+        <button
+          key={o}
+          type="button"
+          className="kf"
+          aria-label={`Keyframe at ${(el.start + o).toFixed(2)}s`}
+          title={`${t("Go to keyframe")} (${(el.start + o).toFixed(2)}s)`}
+          style={{ left: o * pps }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            seek(el.start + o);
+          }}
+        />
       ))}
       <div className="trim l" onPointerDown={(e) => onPointerDown(e, "l")} />
       <div className="trim r" onPointerDown={(e) => onPointerDown(e, "r")} />
