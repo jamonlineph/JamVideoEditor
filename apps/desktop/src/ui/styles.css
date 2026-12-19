@@ -2739,9 +2739,35 @@ kbd {
 .angle-buttons button.on .angle-key { background: var(--accent); color: var(--on-accent); }
 .angle-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 
-/* Compound clip summary in the Inspector header. */
-.compound-strip-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+/* Compound clip summary in the Inspector header and breadcrumbs. */
+.compound-strip-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .clip-compound .name { top: 50%; transform: translateY(-50%); }
+.sequence-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--select-line);
+  background: var(--select-bg);
+  font-size: 12px;
+}
+.sequence-breadcrumbs .sep {
+  width: 1px;
+  height: 16px;
+  background: var(--select-line);
+  margin: 0 2px;
+}
+.sequence-breadcrumbs .crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+.sequence-breadcrumbs .crumb.current { color: var(--select); }
+.sequence-breadcrumbs .crumb-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.sequence-breadcrumbs .crumb-sep { color: var(--muted); }
 
 /* Speakers (project settings) */
 .speakers-find { gap: 6px; margin-bottom: 6px; }

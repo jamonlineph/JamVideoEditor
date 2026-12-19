@@ -16,6 +16,12 @@ export interface ActiveJob {
   kind: "export" | "stabilize" | "proxies" | "speakers" | "edit";
 }
 
+export interface SequenceCrumb {
+  sequenceId: string;
+  elementId: string;
+  name: string;
+}
+
 /** View state that only this window cares about (not shared with agents). */
 export interface UiState {
   playhead: number;
@@ -32,6 +38,10 @@ export interface UiState {
   textStyleDraft: { elementIds: string[]; patch: Partial<TextStyle>; highlightColor?: string } | null;
   inspectorDraft: InspectorDraft | null;
   activeJobs: Record<string, ActiveJob>;
+  /** Nested compound clips currently opened in the timeline (empty = main timeline). */
+  sequenceStack: SequenceCrumb[];
+  /** Selected element IDs inside the active nested sequence. */
+  innerSelection: string[];
   /** Picking a color from the preview for an effect parameter (green screen key). */
   eyedropper: { elementId: string; effectId: string; instanceId: string; param: string } | null;
   /** Element being cropped with the handles on the preview. */
@@ -53,6 +63,8 @@ let state: UiState = {
   textStyleDraft: null,
   inspectorDraft: null,
   activeJobs: {},
+  sequenceStack: [],
+  innerSelection: [],
   eyedropper: null,
   cropping: null,
 };
@@ -75,6 +87,18 @@ export function setActiveJob(id: string, job: ActiveJob | null) {
   if (job) next[id] = job;
   else delete next[id];
   ui.set({ activeJobs: next });
+}
+
+export function openCompoundSequence(crumb: SequenceCrumb) {
+  const exists = state.sequenceStack.findIndex((c) => c.sequenceId === crumb.sequenceId);
+  const stack = exists >= 0 ? state.sequenceStack.slice(0, exists + 1) : [...state.sequenceStack, crumb];
+  ui.set({ sequenceStack: stack, innerSelection: [], playhead: 0, cropping: null, eyedropper: null });
+}
+
+/** Return to a breadcrumb index (-1 = main timeline). */
+export function popSequenceTo(index: number) {
+  const stack = index < 0 ? [] : state.sequenceStack.slice(0, index + 1);
+  ui.set({ sequenceStack: stack, innerSelection: [], playhead: 0, cropping: null, eyedropper: null });
 }
 
 /**

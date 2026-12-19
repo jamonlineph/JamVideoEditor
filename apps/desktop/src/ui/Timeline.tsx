@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { compositionDuration, isAudioKind, mainTrack, MARKER_COLORS, type Element, type Marker, type Project, type Track } from "@jamcut/core";
+import { compositionDuration, isAudioKind, mainTrack, MARKER_COLORS, sequenceProject, type Element, type Marker, type Project, type Track } from "@jamcut/core";
 import { additiveClick, live, useLive } from "./live.js";
 import { droppedPaths } from "./Dock.js";
 import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { openPanel } from "./inspector/controls.js";
-import { formatClock, formatTime, ui, useUi, capturePointer, seek } from "./uiStore.js";
+import { formatClock, formatTime, openCompoundSequence, popSequenceTo, ui, useUi, capturePointer, seek } from "./uiStore.js";
 import { TimelineFilmstrip } from "./TimelineFilmstrip.js";
 import { t } from "./i18n.js";
 
@@ -63,9 +63,16 @@ type Drag =
 
 export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   const s = useLive();
-  const project = s.project!;
+  const sequenceStack = useUi("sequenceStack");
+  const innerSelection = useUi("innerSelection");
+  const rawProject = s.project!;
+  const activeCrumb = sequenceStack[sequenceStack.length - 1];
+  const activeSeq = activeCrumb ? rawProject.sequences?.[activeCrumb.sequenceId] : undefined;
+  const inCompound = Boolean(activeCrumb && activeSeq);
+  const project = useMemo(() => (activeSeq ? sequenceProject(rawProject, activeSeq) : rawProject), [rawProject, activeSeq]);
   const pps = useUi("pxPerSecond");
-  const selection = new Set(s.appState?.selection.elementIds ?? []);
+  const selectionIds = inCompound ? innerSelection : (s.appState?.selection.elementIds ?? []);
+  const selection = new Set(selectionIds);
   const lanes = useMemo(() => laneOrder(project), [project]);
   const duration = useMemo(() => compositionDuration(project), [project]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -143,10 +150,21 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   }, []);
 
   const select = (id: string, additive: boolean) => {
+    if (inCompound) {
+      const next = additive ? (innerSelection.includes(id) ? innerSelection.filter((x) => x !== id) : [...innerSelection, id]) : [id];
+      ui.set({ innerSelection: next });
+      return;
+    }
     const cur = s.appState?.selection.elementIds ?? [];
     const next = additive ? (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]) : [id];
     void live.call("setSelection", { elementIds: next }).catch(() => {});
   };
+  const clearSelection = () => {
+    if (inCompound) ui.set({ innerSelection: [] });
+    else void live.call("setSelection", { elementIds: [] }).catch(() => {});
+  };
+  const editInner = (args: Record<string, unknown>) =>
+    activeCrumb ? void live.run("editCompoundClip", { sequenceId: activeCrumb.sequenceId, ...args }) : undefined;
 
   const onPointerMove = (e: React.PointerEvent) => {
     const drag = dragRef.current;
@@ -195,7 +213,8 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
       if (Math.abs(d.dx) < 1) return;
       const raw = d.side === "l" ? el.start + d.dx / pps : el.start + el.duration + d.dx / pps;
       const time = rs.snappingEnabled ? snapTime(raw, [...snapTargets, ui.get().playhead], pps) : raw;
-      void live.run(d.side === "l" ? "trimStart" : "trimEnd", { elementId: el.id, time });
+      if (inCompound) editInner({ op: d.side === "l" ? "trimStart" : "trimEnd", elementId: el.id, time });
+      else void live.run(d.side === "l" ? "trimStart" : "trimEnd", { elementId: el.id, time });
       return;
     }
     if (!d.moved) return;
@@ -208,11 +227,14 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
       const others = main.elementIds.filter((id) => id !== el.id);
       let toIndex = others.findIndex((id) => center < project.elements[id].start + project.elements[id].duration / 2);
       if (toIndex < 0) toIndex = others.length;
-      if (main.elementIds.indexOf(el.id) !== toIndex) void live.run("reorderClip", { elementId: el.id, toIndex });
+      if (main.elementIds.indexOf(el.id) !== toIndex) {
+        if (inCompound) editInner({ op: "reorder", elementId: el.id, toIndex });
+        else void live.run("reorderClip", { elementId: el.id, toIndex });
+      }
       return;
     }
-    if (el.trackId === main.id && d.laneId !== main.id) return void live.run("convertToOverlay", { elementId: el.id, start: raw });
-    if (el.trackId !== main.id && d.laneId === main.id && canSitOnMain) {
+    if (!inCompound && el.trackId === main.id && d.laneId !== main.id) return void live.run("convertToOverlay", { elementId: el.id, start: raw });
+    if (!inCompound && el.trackId !== main.id && d.laneId === main.id && canSitOnMain) {
       const others = main.elementIds;
       let index = others.findIndex((id) => raw < project.elements[id].start + project.elements[id].duration / 2);
       if (index < 0) index = others.length;
@@ -220,7 +242,8 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     }
     const targetTrackId = d.laneId === main.id && !canSitOnMain ? el.trackId : d.laneId;
     const start = rs.snappingEnabled ? snapTime(raw, [...snapTargets.filter((t) => t !== el.start && t !== el.start + el.duration), ui.get().playhead], pps) : raw;
-    void live.run("move", { elementId: el.id, start, ...(targetTrackId !== el.trackId ? { trackId: targetTrackId } : {}), snap: false });
+    if (inCompound) editInner({ op: "move", elementId: el.id, start, ...(targetTrackId !== el.trackId ? { trackId: targetTrackId } : {}) });
+    else void live.run("move", { elementId: el.id, start, ...(targetTrackId !== el.trackId ? { trackId: targetTrackId } : {}), snap: false });
   };
 
   /** Files dragged in from the desktop: import them, then place them where they were dropped. */
@@ -284,13 +307,50 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
 
   return (
     <section className="timeline" aria-label={t("Timeline")}>
+      {inCompound && activeSeq && (
+        <nav className="sequence-breadcrumbs" aria-label={t("Compound clip navigation")}>
+          <button type="button" className="ghost icon-btn" onClick={() => popSequenceTo(sequenceStack.length - 2)}>
+            <EditorIcon name="back" size={14} /><span>{t("Back")}</span>
+          </button>
+          <span className="sep" aria-hidden="true" />
+          <button type="button" className="ghost crumb" onClick={() => popSequenceTo(-1)}>{t("Main timeline")}</button>
+          {sequenceStack.map((crumb, idx) => (
+            <span key={crumb.sequenceId} className="crumb-wrap">
+              <span className="crumb-sep" aria-hidden="true">›</span>
+              {idx === sequenceStack.length - 1 ? (
+                <strong className="crumb current"><EditorIcon name="layers" size={13} />{rawProject.sequences?.[crumb.sequenceId]?.name ?? crumb.name}</strong>
+              ) : (
+                <button type="button" className="ghost crumb" onClick={() => popSequenceTo(idx)}>
+                  <EditorIcon name="layers" size={13} />{rawProject.sequences?.[crumb.sequenceId]?.name ?? crumb.name}
+                </button>
+              )}
+            </span>
+          ))}
+        </nav>
+      )}
       <div className="bar">
         <div className="timeline-edit">
-          <strong><EditorIcon name="timeline" />{t("Timeline")}</strong>
-          <button className="icon ghost" title={t("Split at playhead")} aria-label={t("Split at playhead")} disabled={!duration} onClick={() => void live.run("splitAt", { times: [ui.get().playhead], elementIds: selection.size ? [...selection] : mainTrack(project).elementIds })}>
+          <strong><EditorIcon name={inCompound ? "layers" : "timeline"} />{inCompound && activeSeq ? activeSeq.name : t("Timeline")}</strong>
+          <button className="icon ghost" title={t("Split at playhead")} aria-label={t("Split at playhead")} disabled={!duration} onClick={() => {
+            const ph = ui.get().playhead;
+            if (inCompound) {
+              const target = selectionIds.find((id) => { const e = project.elements[id]; return e && ph > e.start && ph < e.start + e.duration; })
+                ?? mainTrack(project).elementIds.find((id) => { const e = project.elements[id]; return e && ph > e.start && ph < e.start + e.duration; });
+              if (target) editInner({ op: "split", elementId: target, time: ph });
+            } else {
+              void live.run("splitAt", { times: [ph], elementIds: selection.size ? [...selection] : mainTrack(project).elementIds });
+            }
+          }}>
             <EditorIcon name="split" />
           </button>
-          <button className="icon ghost" title={t("Delete selection")} aria-label={t("Delete selection")} disabled={!selection.size} onClick={() => void live.run("delete", { elementIds: [...selection] })}>
+          <button className="icon ghost" title={t("Delete selection")} aria-label={t("Delete selection")} disabled={!selection.size} onClick={() => {
+            if (inCompound) {
+              editInner({ op: "delete", elementIds: selectionIds });
+              ui.set({ innerSelection: [] });
+            } else {
+              void live.run("delete", { elementIds: [...selection] });
+            }
+          }}>
             <EditorIcon name="delete" />
           </button>
           <button className="icon ghost" aria-label={t("Undo")} title={s.history.undoLabel ? `${t("Undo")}: ${s.history.undoLabel}` : t("Undo")} disabled={!s.history.canUndo} onClick={() => void live.run("undo")}><EditorIcon name="undo" /></button>
@@ -344,16 +404,16 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                   <span className="grow" title={lane.name}>
                     {lane.kind === "main" ? t("Main") : lane.name}
                   </span>
-                  <button className={lane.locked ? "flag-on lock" : ""} title={lane.locked ? t("Unlock") : t("Lock")} aria-label={lane.locked ? t("Unlock") : t("Lock")} aria-pressed={lane.locked} onClick={() => void live.run("setTrackFlags", { trackId: lane.id, locked: !lane.locked })}>
+                  <button className={lane.locked ? "flag-on lock" : ""} title={lane.locked ? t("Unlock") : t("Lock")} aria-label={lane.locked ? t("Unlock") : t("Lock")} aria-pressed={lane.locked} onClick={() => inCompound ? editInner({ op: "setTrackFlags", trackId: lane.id, locked: !lane.locked }) : void live.run("setTrackFlags", { trackId: lane.id, locked: !lane.locked })}>
                     <EditorIcon name={lane.locked ? "lock" : "unlock"} size={14} />
                   </button>
                   {isAudioKind(lane.kind) || lane.kind === "main" ? (
-                    <button className={lane.muted ? "flag-on mute" : ""} title={lane.muted ? t("Unmute") : t("Mute")} aria-label={lane.muted ? t("Unmute") : t("Mute")} aria-pressed={lane.muted} onClick={() => void live.run("setTrackFlags", { trackId: lane.id, muted: !lane.muted })}>
+                    <button className={lane.muted ? "flag-on mute" : ""} title={lane.muted ? t("Unmute") : t("Mute")} aria-label={lane.muted ? t("Unmute") : t("Mute")} aria-pressed={lane.muted} onClick={() => inCompound ? editInner({ op: "setTrackFlags", trackId: lane.id, muted: !lane.muted }) : void live.run("setTrackFlags", { trackId: lane.id, muted: !lane.muted })}>
                       <EditorIcon name={lane.muted ? "muted" : "sound"} size={14} />
                     </button>
                   ) : null}
                   {!isAudioKind(lane.kind) && (
-                    <button className={lane.hidden ? "flag-on hidden" : ""} title={lane.hidden ? t("Show") : t("Hide")} aria-label={lane.hidden ? t("Show") : t("Hide")} aria-pressed={lane.hidden} onClick={() => void live.run("setTrackFlags", { trackId: lane.id, hidden: !lane.hidden })}>
+                    <button className={lane.hidden ? "flag-on hidden" : ""} title={lane.hidden ? t("Show") : t("Hide")} aria-label={lane.hidden ? t("Show") : t("Hide")} aria-pressed={lane.hidden} onClick={() => inCompound ? editInner({ op: "setTrackFlags", trackId: lane.id, hidden: !lane.hidden }) : void live.run("setTrackFlags", { trackId: lane.id, hidden: !lane.hidden })}>
                       <EditorIcon name={lane.hidden ? "eyeOff" : "eye"} size={14} />
                     </button>
                   )}
@@ -410,7 +470,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                 style={{ height: laneHeight(t), opacity: t.hidden ? 0.45 : 1 }}
                 onPointerDown={(e) => {
                   if (e.target === e.currentTarget) {
-                    void live.call("setSelection", { elementIds: [] }).catch(() => {});
+                    clearSelection();
                     onSeek(timeAt(e.clientX));
                   }
                 }}
@@ -476,6 +536,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
           y={ctxMenu.y}
           el={project.elements[ctxMenu.elementId]}
           project={project}
+          sequenceId={activeCrumb?.sequenceId}
           selectionIds={selection.has(ctxMenu.elementId) ? [...selection] : [ctxMenu.elementId]}
           onClose={() => setCtxMenu(null)}
         />
@@ -534,6 +595,10 @@ function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }
       onPointerDown={(e) => onPointerDown(e, "body")}
       onContextMenu={onContextMenu}
       onDoubleClick={() => {
+        if (el.type === "compound") {
+          openCompoundSequence({ sequenceId: el.sequenceId, elementId: el.id, name: el.name ?? project.sequences?.[el.sequenceId]?.name ?? "Compound clip" });
+          return;
+        }
         seek(el.start);
         if (el.type === "text") openPanel(el.type, "textEdit");
         if (el.type === "caption") openPanel(el.type, "captionsTranscript");
@@ -648,11 +713,12 @@ function MarkerEditor({ marker, left, onClose }: { marker: Marker; left: number;
 }
 
 /** Right-click context menu for timeline clips. */
-function ClipContextMenu({ x, y, el, project, selectionIds, onClose }: {
+function ClipContextMenu({ x, y, el, project, sequenceId, selectionIds, onClose }: {
   x: number;
   y: number;
   el: Element;
   project: Project;
+  sequenceId?: string;
   selectionIds: string[];
   onClose: () => void;
 }) {
@@ -660,6 +726,7 @@ function ClipContextMenu({ x, y, el, project, selectionIds, onClose }: {
   const ph = ui.get().playhead;
   const inside = ph > el.start && ph < el.start + el.duration;
   const onMain = mainTrack(project).elementIds.includes(el.id);
+  const inCompound = Boolean(sequenceId);
   useEffect(() => {
     const away = (e: PointerEvent) => {
       if (!menu.current?.contains(e.target as Node)) onClose();
@@ -682,35 +749,51 @@ function ClipContextMenu({ x, y, el, project, selectionIds, onClose }: {
   const top = Math.min(y, Math.max(8, window.innerHeight - 320));
   return (
     <div ref={menu} className="editor-menu clip-context-menu" role="menu" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
-      <button role="menuitem" disabled={!inside} onClick={() => act(() => void live.run("split", { elementId: el.id, time: ph }))}>
+      {el.type === "compound" && (
+        <button role="menuitem" onClick={() => act(() => openCompoundSequence({ sequenceId: el.sequenceId, elementId: el.id, name: el.name ?? project.sequences?.[el.sequenceId]?.name ?? "Compound clip" }))}>
+          <EditorIcon name="edit" size={14} /><span>{t("Edit inside")}</span>
+        </button>
+      )}
+      <button role="menuitem" disabled={!inside} onClick={() => act(() => inCompound ? void live.run("editCompoundClip", { sequenceId, op: "split", elementId: el.id, time: ph }) : void live.run("split", { elementId: el.id, time: ph }))}>
         <EditorIcon name="split" size={14} /><span>{t("Split at playhead")}</span>
       </button>
-      <button role="menuitem" disabled={!inside} onClick={() => act(() => void live.run("trimStart", { elementId: el.id, time: ph }))}>
+      <button role="menuitem" disabled={!inside} onClick={() => act(() => inCompound ? void live.run("editCompoundClip", { sequenceId, op: "trimStart", elementId: el.id, time: ph }) : void live.run("trimStart", { elementId: el.id, time: ph }))}>
         <EditorIcon name="trimStart" size={14} /><span>{t("Trim start to playhead")}</span>
       </button>
-      <button role="menuitem" disabled={!inside} onClick={() => act(() => void live.run("trimEnd", { elementId: el.id, time: ph }))}>
+      <button role="menuitem" disabled={!inside} onClick={() => act(() => inCompound ? void live.run("editCompoundClip", { sequenceId, op: "trimEnd", elementId: el.id, time: ph }) : void live.run("trimEnd", { elementId: el.id, time: ph }))}>
         <EditorIcon name="trimEnd" size={14} /><span>{t("Trim end to playhead")}</span>
       </button>
-      <button role="menuitem" onClick={() => act(() => void live.call("copyElements", { elementIds: selectionIds, cut: false }).catch((err: Error) => live.toast("error", err.message)))}>
-        <EditorIcon name="copy" size={14} /><span>{t("Copy")}</span>
-      </button>
-      <button role="menuitem" onClick={() => act(() => void live.call("copyElements", { elementIds: selectionIds, cut: true }).catch((err: Error) => live.toast("error", err.message)))}>
-        <EditorIcon name="cut" size={14} /><span>{t("Cut")}</span>
-      </button>
-      <button role="menuitem" onClick={() => act(() => void live.run("duplicate", { elementId: el.id }))}>
+      {!inCompound && (
+        <button role="menuitem" onClick={() => act(() => void live.call("copyElements", { elementIds: selectionIds, cut: false }).catch((err: Error) => live.toast("error", err.message)))}>
+          <EditorIcon name="copy" size={14} /><span>{t("Copy")}</span>
+        </button>
+      )}
+      {!inCompound && (
+        <button role="menuitem" onClick={() => act(() => void live.call("copyElements", { elementIds: selectionIds, cut: true }).catch((err: Error) => live.toast("error", err.message)))}>
+          <EditorIcon name="cut" size={14} /><span>{t("Cut")}</span>
+        </button>
+      )}
+      <button role="menuitem" onClick={() => act(() => inCompound ? void live.run("editCompoundClip", { sequenceId, op: "duplicate", elementId: el.id }) : void live.run("duplicate", { elementId: el.id }))}>
         <EditorIcon name="overlay" size={14} /><span>{t("Duplicate")}</span>
       </button>
-      {el.type === "video" && onMain && (
+      {!inCompound && el.type === "video" && onMain && (
         <button role="menuitem" disabled={ph < el.start - 1e-3 || ph > el.start + el.duration + 1e-3} onClick={() => act(() => void live.run("freezeFrame", { elementId: el.id, atSeconds: ph }))}>
           <EditorIcon name="freeze" size={14} /><span>{t("Freeze frame")}</span>
         </button>
       )}
-      {selectionIds.length >= 2 && (
+      {!inCompound && selectionIds.length >= 2 && (
         <button role="menuitem" onClick={() => act(() => void live.run("createCompoundClip", { elementIds: selectionIds }))}>
           <EditorIcon name="layers" size={14} /><span>{t("Group into compound clip")}</span>
         </button>
       )}
-      <button role="menuitem" className="danger" onClick={() => act(() => void live.run("delete", { elementIds: selectionIds }))}>
+      <button role="menuitem" className="danger" onClick={() => act(() => {
+        if (inCompound) {
+          void live.run("editCompoundClip", { sequenceId, op: "delete", elementIds: selectionIds });
+          ui.set({ innerSelection: [] });
+        } else {
+          void live.run("delete", { elementIds: selectionIds });
+        }
+      })}>
         <EditorIcon name="delete" size={14} /><span>{t("Delete")}</span>
       </button>
     </div>

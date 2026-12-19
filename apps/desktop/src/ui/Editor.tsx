@@ -107,8 +107,8 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
 
   useEffect(() => {
     void live.call<{ shortcutMap: ShortcutMapId }>("getSettings").then((r) => setShortcutMap(r.shortcutMap)).catch(() => {});
-    ui.set({ playhead: s.appState?.playheadSeconds ?? 0 });
-    return () => ui.set({ exportOpen: false, recorder: false });
+    ui.set({ playhead: s.appState?.playheadSeconds ?? 0, sequenceStack: [], innerSelection: [] });
+    return () => ui.set({ exportOpen: false, recorder: false, sequenceStack: [], innerSelection: [] });
   }, []);
 
   useEffect(() => {

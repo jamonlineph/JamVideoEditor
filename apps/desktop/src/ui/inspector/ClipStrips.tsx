@@ -4,7 +4,7 @@ import { EditorIcon } from "../EditorIcon.js";
 import { t } from "../i18n.js";
 import { live } from "../live.js";
 import { cutToAngle } from "../multicam.js";
-import { ui } from "../uiStore.js";
+import { openCompoundSequence, ui } from "../uiStore.js";
 import { openPanel, run } from "./controls.js";
 
 // The strips above a clip's panels: what a compound clip holds, a multicam clip's angles, and the header actions.
@@ -24,7 +24,12 @@ export function CompoundStrip({ el, project }: { el: Extract<Element, { type: "c
         <span className="muted small">
           {count} {count === 1 ? "clip" : "clips"} inside{others > 0 ? ` · shared with ${others} other${others === 1 ? "" : "s"}` : ""}
         </span>
-        <button title={t("Put the clips inside back on the timeline")} onClick={() => void breakApart(el.id)}>{t("Break apart")}</button>
+        <div className="row">
+          <button className="primary icon-btn" title={t("Open this compound clip in the timeline to edit it in place")} onClick={() => openCompoundSequence({ sequenceId: el.sequenceId, elementId: el.id, name: el.name ?? seq.name })}>
+            <EditorIcon name="edit" size={14} /><span>{t("Edit inside")}</span>
+          </button>
+          <button title={t("Put the clips inside back on the timeline")} onClick={() => void breakApart(el.id)}>{t("Break apart")}</button>
+        </div>
       </div>
     </div>
   );

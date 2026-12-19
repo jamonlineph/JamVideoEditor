@@ -7,11 +7,14 @@ import {
   createCompound,
   duplicateElement,
   evaluateScene,
+  inSequence,
   mainTrack,
+  renameSequence,
   sceneMediaLayers,
   setTransform,
   splitElement,
   trimElement,
+  trimEndTo,
   validateProject,
   type CompoundElement,
   type GroupLayer,
@@ -184,5 +187,46 @@ describe("compound clips on the clipboard", () => {
     expect((s.state.elements[again] as CompoundElement).sequenceId).toBe(r.sequenceId);
     expect(other.state.media.med_a).toBeDefined();
     expect(validateProject(other.state)).toEqual([]);
+  });
+});
+
+describe("in-place compound clip editing", () => {
+  it("edits clips inside a nested sequence, clamps parent duration, and keeps invariants valid", () => {
+    const { s, a, title } = setup();
+    const r = s.transact("group", "t", (c) => createCompound(c, [a, title], { name: "Intro" })).result;
+    const dup = s.transact("dup", "t", (c) => duplicateElement(c, c.draft.elements[r.elementId]).id).result;
+    expect(s.state.sequences![r.sequenceId].durationSeconds).toBeCloseTo(10);
+
+    // Rename propagates to compound clips using the old name.
+    s.transact("rename", "t", (c) => renameSequence(c, r.sequenceId, "Opening"));
+    expect(s.state.sequences![r.sequenceId].name).toBe("Opening");
+    expect(s.state.elements[r.elementId].name).toBe("Opening");
+    expect(s.state.elements[dup].name).toBe("Opening");
+
+    // Trim the inner main clip from 10s down to 5s inside the sequence.
+    s.transact("trimInner", "t", (c) =>
+      inSequence(c, r.sequenceId, (sub) => trimEndTo(sub, sub.draft.elements[a], 5)),
+    );
+    expect(s.state.sequences![r.sequenceId].durationSeconds).toBeCloseTo(6); // title still runs 2..6
+    expect(s.state.elements[r.elementId].duration).toBeCloseTo(6);
+    expect(s.state.elements[dup].duration).toBeCloseTo(6);
+    expect(validateProject(s.state)).toEqual([]);
+
+    // Undo restores the sequence length and both compound clips cleanly.
+    s.undo();
+    expect(s.state.sequences![r.sequenceId].durationSeconds).toBeCloseTo(10);
+    expect(s.state.elements[r.elementId].duration).toBeCloseTo(10);
+    expect(validateProject(s.state)).toEqual([]);
+  });
+
+  it("splits clips inside a nested sequence cleanly", () => {
+    const { s, a, title } = setup();
+    const r = s.transact("group", "t", (c) => createCompound(c, [a, title])).result;
+    const createdId = s.transact("splitInner", "t", (c) =>
+      inSequence(c, r.sequenceId, (sub) => splitElement(sub, sub.draft.elements[a], 4)?.id ?? null),
+    ).result;
+    expect(createdId).toBeTruthy();
+    expect(s.state.sequences![r.sequenceId].tracks[0].elementIds).toHaveLength(2);
+    expect(validateProject(s.state)).toEqual([]);
   });
 });

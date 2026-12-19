@@ -2,10 +2,11 @@ import type { CompoundElement, Element, Sequence, Track } from "../schema.js";
 import { EditError } from "../errors.js";
 import { EPS, cleanTime } from "../units.js";
 import { defaultVisualProps, makeTrack } from "../defaults.js";
-import { assertUnlocked, defaultKindFor, mainTrack, requireElement } from "../timeline/query.js";
+import { assertUnlocked, compositionDuration, defaultKindFor, mainTrack, requireElement } from "../timeline/query.js";
 import { attachToTrack, detachFromTrack, findOrCreateLane } from "../timeline/tracks.js";
+import { finalize, snapshotMain } from "../timeline/finalize.js";
 import { requireSequence, sequenceUsers } from "../timeline/sequences.js";
-import type { EditContext } from "./context.js";
+import { EditContext } from "./context.js";
 import { cloneElement } from "./elements.js";
 import { insertIntoMain } from "./arrange.js";
 import { trimElement } from "./edit.js";
@@ -176,4 +177,67 @@ export function breakApartCompound(ctx: EditContext, el: Element): string[] {
   }
   if (!sequenceUsers(project, seq.id).length) delete project.sequences![seq.id];
   return created.map((c) => c.id);
+}
+
+/**
+ * Run a standard timeline edit op inside a nested sequence (compound clip).
+ * Temporarily swaps the project's top-level tracks/elements/transitions with the sequence's,
+ * runs `fn` + `finalize` on the sequence, updates `seq.durationSeconds`, clamps any parent
+ * compound clips that would otherwise extend past the shortened sequence, and restores the
+ * outer project cleanly even on error.
+ */
+export function inSequence<T>(ctx: EditContext, sequenceId: string, fn: (sub: EditContext) => T): T {
+  const project = ctx.draft;
+  const seq = requireSequence(project, sequenceId);
+  const outerTracks = project.tracks;
+  const outerElements = project.elements;
+  const outerTransitions = project.transitions;
+  const sub = new EditContext(project, ctx.ids, ctx.now);
+  project.tracks = seq.tracks;
+  project.elements = seq.elements;
+  project.transitions = seq.transitions;
+  let result: T;
+  try {
+    const before = snapshotMain(project);
+    result = fn(sub);
+    finalize(sub, before);
+    seq.tracks = project.tracks;
+    seq.elements = project.elements;
+    seq.transitions = project.transitions;
+    seq.durationSeconds = cleanTime(Math.max(0.05, compositionDuration(project)));
+  } finally {
+    project.tracks = outerTracks;
+    project.elements = outerElements;
+    project.transitions = outerTransitions;
+  }
+  for (const w of sub.warnings) ctx.warn(w);
+  // Keep every compound clip pointing at this sequence within the sequence's new length.
+  for (const user of sequenceUsers(project, sequenceId)) {
+    if (user.sourceInSourceSeconds >= seq.durationSeconds - EPS) {
+      user.sourceInSourceSeconds = cleanTime(Math.max(0, seq.durationSeconds - 0.05));
+    }
+    if (user.sourceInSourceSeconds + user.duration > seq.durationSeconds + EPS) {
+      user.duration = cleanTime(Math.max(0.05, seq.durationSeconds - user.sourceInSourceSeconds));
+      ctx.warn(`Compound clip "${user.name ?? user.id}" shortened to fit the edited sequence`);
+    }
+    ctx.touch(user.id);
+  }
+  return result;
+}
+
+/** Rename a nested sequence (and update any compound clips still using its previous name). */
+export function renameSequence(ctx: EditContext, sequenceId: string, name: string) {
+  const project = ctx.draft;
+  const seq = requireSequence(project, sequenceId);
+  const next = name.trim();
+  if (!next) throw new EditError("INVALID_ARGUMENT", "Sequence name cannot be empty");
+  const prev = seq.name;
+  seq.name = next;
+  for (const user of sequenceUsers(project, sequenceId)) {
+    if (!user.name || user.name === prev) {
+      user.name = next;
+      ctx.touch(user.id);
+    }
+  }
+  return seq;
 }

@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { produce } from "immer";
-import { baselineFit, canvasPixelSize, canvasShortSide, clipBoundaries, frameDuration, compositionDuration, mediaElementPixelRect, type Crop, type DrawLayer, type Element, type Project } from "@jamcut/core";
+import { baselineFit, canvasPixelSize, canvasShortSide, clipBoundaries, frameDuration, compositionDuration, mediaElementPixelRect, sequenceProject, type Crop, type DrawLayer, type Element, type Project } from "@jamcut/core";
 import { CROP_ASPECTS, dragCrop, fitAspect, lockRatio, toScreenCrop, type CropAspect, type CropHandle } from "./cropMath.js";
 import { useEditingCache } from "./editingCache.js";
 import { EditorIcon } from "./EditorIcon.js";
@@ -131,7 +131,16 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   const [cropAspect, setCropAspect] = useState<CropAspect>("free");
   const [cropDraft, setCropDraft] = useState<Crop | null>(null);
   const quality = useUi("previewQuality");
-  const project = s.project!;
+  const sequenceStack = useUi("sequenceStack");
+  const rawProject = s.project!;
+  const activeCrumb = sequenceStack[sequenceStack.length - 1];
+  const activeSeq = activeCrumb ? rawProject.sequences?.[activeCrumb.sequenceId] : undefined;
+  const project = useMemo(() => (activeSeq ? sequenceProject(rawProject, activeSeq) : rawProject), [rawProject, activeSeq]);
+  useEffect(() => {
+    if (activeCrumb && !rawProject.sequences?.[activeCrumb.sequenceId]) {
+      ui.set({ sequenceStack: [], innerSelection: [] });
+    }
+  }, [activeCrumb, rawProject.sequences]);
   const textStyleDraft = useUi("textStyleDraft");
   const inspectorDraft = useUi("inspectorDraft");
   const shuttleRate = useUi("shuttleRate");
