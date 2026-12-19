@@ -81,9 +81,17 @@ export function CaptionWords({ el }: { el: Extract<Element, { type: "caption" }>
           else setText(joined);
         }}
       />
-      <button style={{ marginTop: 8 }} onClick={() => run("generateCaptions", {})}>
-        {t("Regenerate all captions")}
-      </button>
+      <div className="row" style={{ marginTop: 8, gap: 6, flexWrap: "wrap" }}>
+        <button onClick={() => run("autoHighlightCaptions", { elementIds: [el.id] })}>
+          {t("Auto-highlight")}
+        </button>
+        <button onClick={() => run("autoHighlightCaptions", { elementIds: [el.id], appendEmojis: true })}>
+          {t("+ Auto emoji")}
+        </button>
+        <button onClick={() => run("generateCaptions", {})}>
+          {t("Regenerate all captions")}
+        </button>
+      </div>
     </>
   );
 }

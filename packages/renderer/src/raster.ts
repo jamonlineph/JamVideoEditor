@@ -78,7 +78,9 @@ function drawSegments(segments: Segment[], style: TextStyle, fontPx: number, max
   const bgPad = hasBoxes ? fontPx * style.backgroundPadding : 0;
   const strokePx = strokeColor ? style.strokeWidth * fontPx : 0;
   const shadowPx = shadowColor ? (style.shadowBlur * 2 + Math.max(Math.abs(style.shadowOffsetX), Math.abs(style.shadowOffsetY))) * fontPx : 0;
-  const margin = Math.ceil(bgPad + strokePx + shadowPx + fontPx * 0.2 + 2 + extraMargin);
+  const curveAmount = Math.max(-1, Math.min(1, style.curveAmount ?? 0));
+  const extraCurvePad = Math.abs(curveAmount) > 0.02 ? Math.ceil(Math.abs(curveAmount) * fontPx * 3.5) : 0;
+  const margin = Math.ceil(bgPad + strokePx + shadowPx + fontPx * 0.2 + 2 + extraMargin + extraCurvePad);
   const blockWidth = Math.max(1, ...lines.map((l) => l.width));
   const width = Math.ceil(blockWidth + margin * 2);
   const height = Math.ceil(lines.length * lineHeight + margin * 2);
@@ -136,8 +138,43 @@ function drawSegments(segments: Segment[], style: TextStyle, fontPx: number, max
             ctx.strokeText(seg.text, x, mid);
             ctx.shadowColor = "transparent";
           }
-          ctx.fillStyle = seg.color;
-          ctx.fillText(seg.text, x, mid);
+          const gradTo = isVisibleHexColor(style.fillGradientTo) ? style.fillGradientTo : undefined;
+          const makeFill = (gx: number, gy: number, gh: number) => {
+            if (!gradTo) return seg.color;
+            const g = ctx.createLinearGradient(gx, gy - gh * 0.55, gx, gy + gh * 0.55);
+            g.addColorStop(0, seg.color);
+            g.addColorStop(1, gradTo);
+            return g;
+          };
+          const curve = Math.max(-1, Math.min(1, style.curveAmount ?? 0));
+          if (Math.abs(curve) > 0.02 && seg.text.length > 0) {
+            const totalW = Math.max(1, line.width);
+            const cx = lineX(line) + totalW / 2;
+            const arcSpan = curve * 1.4; // radians across the line width
+            const radius = totalW / Math.max(0.05, Math.abs(arcSpan));
+            const cy = mid + (curve > 0 ? radius : -radius);
+            let cursor = x;
+            for (const ch of [...seg.text]) {
+              const cw = ctx.measureText(ch).width;
+              const u = ((cursor + cw / 2) - cx) / totalW; // -0.5..0.5
+              const theta = u * arcSpan;
+              ctx.save();
+              ctx.translate(cx + Math.sin(theta) * radius, cy - Math.cos(theta) * radius * Math.sign(curve));
+              ctx.rotate(theta * Math.sign(curve));
+              ctx.fillStyle = makeFill(0, 0, fontPx * seg.scale);
+              if (strokeColor && strokePx > 0) {
+                ctx.strokeStyle = strokeColor;
+                ctx.lineWidth = strokePx * 2;
+                ctx.strokeText(ch, -cw / 2, 0);
+              }
+              ctx.fillText(ch, -cw / 2, 0);
+              ctx.restore();
+              cursor += cw;
+            }
+          } else {
+            ctx.fillStyle = makeFill(x, mid, fontPx * seg.scale);
+            ctx.fillText(seg.text, x, mid);
+          }
           ctx.shadowColor = "transparent";
           if (style.underline) ctx.fillRect(x, mid + fontPx * seg.scale * 0.42, seg.width!, Math.max(1, fontPx * 0.06));
         }
@@ -203,7 +240,21 @@ export function rasterText(layer: TextLayer): Raster {
     }
     cur.text += ch;
   });
-  return drawSegments(segments, style, layer.fontPx, layer.maxWidthPx, layer.blurPadPx);
+  const raster = drawSegments(segments, style, layer.fontPx, layer.maxWidthPx, layer.blurPadPx);
+  if (layer.revealMask && layer.revealMask.progress < 0.999) {
+    const p = Math.max(0, Math.min(1, layer.revealMask.progress));
+    const out = new OffscreenCanvas(raster.width, raster.height);
+    const ctx = out.getContext("2d")!;
+    ctx.beginPath();
+    if (layer.revealMask.side === "up") ctx.rect(0, raster.height * (1 - p), raster.width, raster.height * p);
+    else if (layer.revealMask.side === "down") ctx.rect(0, 0, raster.width, raster.height * p);
+    else if (layer.revealMask.side === "left") ctx.rect(raster.width * (1 - p), 0, raster.width * p, raster.height);
+    else ctx.rect(0, 0, raster.width * p, raster.height);
+    ctx.clip();
+    ctx.drawImage(raster.canvas, 0, 0);
+    return { canvas: out, width: raster.width, height: raster.height };
+  }
+  return raster;
 }
 
 /** Which words of a caption are on screen, and which one is being spoken. */
@@ -578,7 +629,7 @@ export function rasterSticker(layer: StickerLayer): Raster {
 export function rasterKey(layer: TextLayer | CaptionLayer | ShapeLayer | StickerLayer): string {
   switch (layer.kind) {
     case "text":
-      return JSON.stringify(["t", fontGeneration(), layer.text, layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.emphasis, layer.reveal < 1 ? layer.reveal.toFixed(4) : 1, layer.revealUnit, layer.blurPadPx]);
+      return JSON.stringify(["t", fontGeneration(), layer.text, layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.emphasis, layer.reveal < 1 ? layer.reveal.toFixed(4) : 1, layer.revealUnit, layer.revealMask ? [layer.revealMask.side, layer.revealMask.progress.toFixed(3)] : null, layer.blurPadPx]);
     case "caption": {
       const w = captionWindow(layer);
       return JSON.stringify(["c", fontGeneration(), layer.elementId, layer.words.map((x) => [x.text, x.highlighted]), layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.mode, layer.highlightColor, w]);

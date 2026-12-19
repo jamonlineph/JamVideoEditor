@@ -353,6 +353,10 @@ export const TextStyleSchema = z.object({
   underline: z.boolean(),
   /** Wrap width as a fraction of canvas width. */
   maxWidthNorm: z.number().positive().max(1),
+  /** Optional second color for vertical/diagonal gradient text fills. */
+  fillGradientTo: HexColor.optional(),
+  /** Optional arch/curve amount (-1 = frown, +1 = smile). */
+  curveAmount: z.number().min(-1).max(1).optional(),
 });
 export type TextStyle = z.infer<typeof TextStyleSchema>;
 

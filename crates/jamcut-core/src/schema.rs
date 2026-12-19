@@ -625,6 +625,12 @@ pub struct TextStyle {
     pub underline: bool,
     /// Wrap width as a fraction of canvas width.
     pub max_width_norm: f64,
+    /// Optional second hex color for vertical gradient fills.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_gradient_to: Option<String>,
+    /// Optional arch/curve amount (`-1..=1`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub curve_amount: Option<f64>,
 }
 
 /// Partial text style overrides for captions.
@@ -691,6 +697,12 @@ pub struct TextStyleOverrides {
     /// Max width override.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_width_norm: Option<f64>,
+    /// Gradient fill end color override.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_gradient_to: Option<String>,
+    /// Text curve amount override.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub curve_amount: Option<f64>,
 }
 
 /// Reference to a text animation preset and duration.

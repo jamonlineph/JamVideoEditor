@@ -85,6 +85,8 @@ export interface TextLayer extends LayerCommon {
   /** 0..1 fraction of the text revealed (typewriter-style animations). */
   reveal: number;
   revealUnit: "char" | "word";
+  /** Optional directional mask-reveal clip (Instagram Edits signature). */
+  revealMask?: { side: "up" | "down" | "left" | "right"; progress: number };
   /** Gaussian blur radius in pixels (blur in / blur out animations). */
   blurPx: number;
   /** Extra transparent margin around the text raster so the blur is not clipped. Constant for the element. */
@@ -375,6 +377,7 @@ interface Anim {
   rotation: number;
   reveal: number;
   revealUnit: "char" | "word";
+  revealMask?: { side: "up" | "down" | "left" | "right"; progress: number };
   /** Blur radius as a fraction of the font size. */
   blur: number;
 }
@@ -438,6 +441,47 @@ export function evaluateTextAnimation(el: TextElement, local: number): Anim {
         a.blur = Math.max(a.blur, Math.pow(1 - Math.min(1, lin), 2) * TEXT_BLUR_MAX);
         a.opacity *= Math.min(1, lin * 1.6);
         break;
+      case "mask_reveal_up":
+      case "mask_reveal_out":
+        a.revealMask = { side: "up", progress: p };
+        a.dy += (1 - p) * 0.04;
+        break;
+      case "mask_reveal_down":
+        a.revealMask = { side: "down", progress: p };
+        a.dy -= (1 - p) * 0.04;
+        break;
+      case "mask_reveal_left":
+        a.revealMask = { side: "left", progress: p };
+        a.dx += (1 - p) * 0.04;
+        break;
+      case "mask_reveal_right":
+        a.revealMask = { side: "right", progress: p };
+        a.dx -= (1 - p) * 0.04;
+        break;
+      case "bounce_in":
+      case "elastic_pop": {
+        const s = 1 - Math.exp(-6 * lin) * Math.cos(lin * Math.PI * 3);
+        a.scale *= Math.max(0.1, s);
+        a.opacity *= Math.min(1, lin * 4);
+        break;
+      }
+      case "kinetic_slam":
+        a.scale *= 2.2 - 1.2 * p;
+        a.opacity *= Math.min(1, lin * 5);
+        break;
+      case "drop_in":
+      case "drop_out":
+        a.dy -= (1 - p) * 0.22;
+        a.opacity *= Math.min(1, lin * 2.5);
+        break;
+      case "swing_in":
+        a.rotation -= (1 - p) * 28 * Math.cos(lin * Math.PI * 2);
+        a.opacity *= Math.min(1, lin * 3);
+        break;
+      case "glitch_out":
+        a.dx += (1 - lin) * 0.06 * Math.sin(lin * 90);
+        a.opacity *= Math.min(1, lin * 2);
+        break;
       default:
         a.opacity *= p; // fade_in, fade_out
     }
@@ -466,6 +510,14 @@ export function evaluateTextAnimation(el: TextElement, local: number): Anim {
         break;
       case "glow_pulse":
         a.scale *= 1 + 0.02 * Math.sin(phase);
+        break;
+      case "wave":
+        a.dy += 0.015 * Math.sin(phase);
+        a.rotation += 2.2 * Math.cos(phase);
+        break;
+      case "breathe":
+        a.scale *= 1 + 0.04 * Math.sin(phase * 0.7);
+        a.opacity *= 0.9 + 0.1 * Math.sin(phase * 0.7);
         break;
     }
   }
@@ -525,6 +577,7 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
         emphasis: el.emphasis,
         reveal: a.reveal,
         revealUnit: a.revealUnit,
+        ...(a.revealMask ? { revealMask: a.revealMask } : {}),
         blurPx: a.blur * el.style.fontSizeNorm * short * scale * a.scale,
         blurPadPx: el.animation.in?.id === "blur_in" || el.animation.out?.id === "blur_out" ? Math.ceil(TEXT_BLUR_MAX * el.style.fontSizeNorm * short * scale * 2.5) : 0,
       };

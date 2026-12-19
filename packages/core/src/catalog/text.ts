@@ -41,6 +41,23 @@ const PRESETS: [string, string, string, S][] = [
   ["mint_box", "Mint Box", "label", { fontFamily: "Avenir Next", fontWeight: 700, color: "#0E3B2E", backgroundColor: "#B8F5D9FF", backgroundPadding: 0.3, backgroundCornerRadius: 0.4 }],
   ["outline_only", "Outline Only", "basic", { fontFamily: "Helvetica Neue", fontWeight: 900, color: "#FFFFFF00", strokeColor: W, strokeWidth: 0.08, uppercase: true }],
   ["wide_spaced", "Wide Spaced", "elegant", { fontFamily: "Futura", fontWeight: 500, color: W, letterSpacing: 0.35, uppercase: true, fontSizeNorm: 0.045 }],
+  // 16 Viral / CapCut Pro / Edits presets
+  ["hormozi_bold", "Hormozi Yellow", "viral", { fontFamily: "Impact", fontWeight: 900, fontSizeNorm: 0.085, color: "#FFE14D", strokeColor: K, strokeWidth: 0.14, shadowColor: "#000000CC", shadowOffsetY: 0.07, uppercase: true }],
+  ["hormozi_green", "Hormozi Green", "viral", { fontFamily: "Impact", fontWeight: 900, fontSizeNorm: 0.085, color: "#4BFF7A", strokeColor: K, strokeWidth: 0.14, shadowColor: "#000000CC", shadowOffsetY: 0.07, uppercase: true }],
+  ["impact_pop", "Impact Pop", "viral", { fontFamily: "Bebas Neue", fontWeight: 400, fontSizeNorm: 0.105, color: W, strokeColor: "#FF3B5C", strokeWidth: 0.09, uppercase: true, letterSpacing: 0.02 }],
+  ["glass_pill", "Glass Pill", "label", { fontFamily: "Inter", fontWeight: 600, fontSizeNorm: 0.05, color: W, backgroundColor: "#FFFFFF2B", backgroundPadding: 0.38, backgroundCornerRadius: 1 }],
+  ["redacted_bar", "Redacted", "fun", { fontFamily: "IBM Plex Mono", fontWeight: 700, color: "#0B0B0D", backgroundColor: "#FFE14DFF", backgroundPadding: 0.25, uppercase: true }],
+  ["magazine_serif", "Magazine", "elegant", { fontFamily: "Source Serif 4", fontWeight: 700, fontSizeNorm: 0.082, color: "#F8F3E6", letterSpacing: -0.02, lineHeight: 1.05 }],
+  ["vaporwave_chrome", "Vaporwave", "gradient", { fontFamily: "Futura", fontWeight: 900, fontSizeNorm: 0.08, color: "#FF6FB5", fillGradientTo: "#2EB8FF", strokeColor: "#14002E", strokeWidth: 0.06, uppercase: true }],
+  ["cyberpunk_glow", "Cyberpunk", "neon", { fontFamily: "Bebas Neue", fontWeight: 400, fontSizeNorm: 0.09, color: "#00F5D4", fillGradientTo: "#FEE440", shadowColor: "#00F5D4AA", shadowBlur: 0.45, uppercase: true }],
+  ["sunset_gradient", "Sunset Grad", "gradient", { fontFamily: "Avenir Next", fontWeight: 900, fontSizeNorm: 0.08, color: "#FF5E62", fillGradientTo: "#FFCA3A", shadowColor: "#00000099", shadowOffsetY: 0.06, uppercase: true }],
+  ["ocean_gradient", "Ocean Grad", "gradient", { fontFamily: "Avenir Next", fontWeight: 900, fontSizeNorm: 0.08, color: "#00F2FE", fillGradientTo: "#4FACFE", shadowColor: "#001433AA", shadowBlur: 0.3, uppercase: true }],
+  ["fire_gradient", "Fire Grad", "gradient", { fontFamily: "Impact", fontWeight: 400, fontSizeNorm: 0.095, color: "#FFE000", fillGradientTo: "#FF2A00", strokeColor: "#1A0500", strokeWidth: 0.08, uppercase: true }],
+  ["gold_luxury", "Gold Luxury", "elegant", { fontFamily: "Didot", fontWeight: 700, fontSizeNorm: 0.075, color: "#FFF2B2", fillGradientTo: "#C9933B", letterSpacing: 0.06, uppercase: true }],
+  ["neon_purple", "Neon Purple", "neon", { fontFamily: "Avenir Next", fontWeight: 800, color: "#F5D0FE", shadowColor: "#A855F7FF", shadowBlur: 0.65 }],
+  ["news_breaking", "Breaking News", "info", { fontFamily: "Helvetica Neue", fontWeight: 900, fontSizeNorm: 0.055, color: W, backgroundColor: "#E01E37FF", backgroundPadding: 0.3, uppercase: true, align: "left" }],
+  ["pastel_soft", "Pastel Soft", "fun", { fontFamily: "Inter", fontWeight: 700, color: "#311B4F", backgroundColor: "#F9D6F3FF", backgroundPadding: 0.32, backgroundCornerRadius: 0.6 }],
+  ["cinematic_title", "Cinema Title", "title", { fontFamily: "Source Serif 4", fontWeight: 400, fontSizeNorm: 0.062, color: "#F5F5F7", letterSpacing: 0.28, uppercase: true }],
 ];
 
 export const TEXT_PRESETS: CatalogItem<{ style: S }>[] = PRESETS.map(([id, name, category, style]) => ({
@@ -101,6 +118,16 @@ const CAPTIONS: [string, string, string, CaptionMode, number, string, S][] = [
   ["hype", "Hype", "energetic", "pop", 2, "#FF3B5C", { fontFamily: "Helvetica Neue", fontWeight: 900, color: "#FFE14D", strokeColor: K, strokeWidth: 0.12, uppercase: true, fontSizeNorm: 0.085 }],
   ["sport", "Sport", "energetic", "word", 3, "#FF8A5B", { fontFamily: "Futura", fontWeight: 900, italic: true, color: W, strokeColor: K, strokeWidth: 0.08, uppercase: true }],
   ["luxury", "Luxury", "elegant", "line", 4, "#E6C47A", { fontFamily: "Didot", fontWeight: 400, color: "#E6C47A", letterSpacing: 0.12, uppercase: true, fontSizeNorm: 0.045 }],
+  // 9 Viral / Creator caption styles
+  ["hormozi", "Hormozi", "viral", "pop", 2, "#FFE14D", { fontFamily: "Impact", fontWeight: 400, color: W, strokeColor: K, strokeWidth: 0.14, shadowColor: "#000000CC", shadowOffsetY: 0.08, uppercase: true, fontSizeNorm: 0.082 }],
+  ["hormozi_fire", "Hormozi Fire", "viral", "pop", 2, "#4BFF7A", { fontFamily: "Impact", fontWeight: 400, color: W, strokeColor: K, strokeWidth: 0.14, uppercase: true, fontSizeNorm: 0.082 }],
+  ["abdaal_clean", "Clean Creator", "viral", "word", 4, "#111111", { fontFamily: "Inter", fontWeight: 700, color: "#111111AA", backgroundColor: "#FFFFFFEB", backgroundPadding: 0.3, backgroundCornerRadius: 0.35, fontSizeNorm: 0.052 }],
+  ["submagic_pop", "Submagic Pop", "viral", "pop", 3, "#FF3B5C", { fontFamily: "Bebas Neue", fontWeight: 400, color: W, strokeColor: K, strokeWidth: 0.1, uppercase: true, fontSizeNorm: 0.085 }],
+  ["gradient_pop", "Gradient Pop", "viral", "word", 3, "#FFCA3A", { fontFamily: "Avenir Next", fontWeight: 900, color: W, fillGradientTo: "#D8E8FF", strokeColor: K, strokeWidth: 0.08, uppercase: true, fontSizeNorm: 0.07 }],
+  ["glass_caption", "Glass Bar", "minimal", "line", 6, "#FFFFFF", { fontFamily: "Inter", fontWeight: 600, color: W, backgroundColor: "#FFFFFF24", backgroundPadding: 0.32, backgroundCornerRadius: 0.6, fontSizeNorm: 0.048 }],
+  ["cyber_neon", "Cyber Neon", "glow", "karaoke", 4, "#00F5D4", { fontFamily: "IBM Plex Mono", fontWeight: 700, color: "#FFFFFFB3", shadowColor: "#00F5D4AA", shadowBlur: 0.45, uppercase: true }],
+  ["breaking_news", "News Ticker", "talking", "line", 7, "#FFE14D", { fontFamily: "Helvetica Neue", fontWeight: 800, color: W, backgroundColor: "#C1121FEE", backgroundPadding: 0.25, uppercase: true, fontSizeNorm: 0.045 }],
+  ["bilingual_soft", "Dual Subtitle", "talking", "line", 8, "#FFE14D", { fontFamily: "Inter", fontWeight: 600, color: W, shadowColor: "#000000CC", shadowBlur: 0.3, fontSizeNorm: 0.042, lineHeight: 1.3 }],
 ];
 
 export const CAPTION_STYLES: CatalogItem<CaptionStyleData>[] = CAPTIONS.map(([id, name, category, mode, maxWords, highlightColor, style]) => ({
@@ -121,18 +148,32 @@ const ANIMS: [string, string, "in" | "out" | "loop"][] = [
   ["typewriter", "Typewriter", "in"],
   ["blur_in", "Blur In", "in"],
   ["word_by_word", "Word by Word", "in"],
+  ["mask_reveal_up", "Mask Reveal Up", "in"],
+  ["mask_reveal_down", "Mask Reveal Down", "in"],
+  ["mask_reveal_left", "Mask Reveal Left", "in"],
+  ["mask_reveal_right", "Mask Reveal Right", "in"],
+  ["bounce_in", "Bounce In", "in"],
+  ["elastic_pop", "Elastic Pop", "in"],
+  ["kinetic_slam", "Kinetic Slam", "in"],
+  ["drop_in", "Drop In", "in"],
+  ["swing_in", "Swing In", "in"],
   ["fade_out", "Fade Out", "out"],
   ["slide_out_up", "Slide Out Up", "out"],
   ["slide_out_down", "Slide Out Down", "out"],
   ["zoom_out", "Zoom Out", "out"],
   ["pop_out", "Pop Out", "out"],
   ["blur_out", "Blur Out", "out"],
+  ["mask_reveal_out", "Mask Reveal Out", "out"],
+  ["drop_out", "Drop Out", "out"],
+  ["glitch_out", "Glitch Out", "out"],
   ["pulse", "Pulse", "loop"],
   ["wiggle", "Wiggle", "loop"],
   ["float", "Float", "loop"],
   ["flicker", "Flicker", "loop"],
   ["shake", "Shake", "loop"],
   ["glow_pulse", "Glow Pulse", "loop"],
+  ["wave", "Wave", "loop"],
+  ["breathe", "Breathe", "loop"],
 ];
 
 export const TEXT_ANIMATIONS: CatalogItem<{ slot: "in" | "out" | "loop"; defaultDurationSeconds: number }>[] = ANIMS.map(([id, name, slot]) => ({

@@ -258,6 +258,60 @@ export function mergeCaptions(ctx: EditContext, ids: string[]): CaptionElement {
   return first;
 }
 
+const CAPTION_STOPWORDS = new Set([
+  "the", "and", "for", "that", "this", "with", "you", "your", "are", "was", "were", "have", "has", "had",
+  "but", "not", "all", "can", "will", "just", "from", "into", "about", "like", "they", "them", "their",
+  "what", "when", "where", "who", "how", "why", "its", "it's", "our", "out", "get", "got", "one", "more",
+  "some", "than", "then", "also", "very", "too", "here", "there", "been", "being", "would", "could", "should",
+]);
+
+const EMOJI_MAP: Record<string, string> = {
+  fire: "🔥", hot: "🔥", viral: "🔥", money: "💰", cash: "💵", dollar: "💵", rich: "💰",
+  fast: "⚡", quick: "⚡", speed: "⚡", power: "⚡", secret: "🤫", hidden: "👀", watch: "👀",
+  love: "❤️", heart: "❤️", best: "🏆", win: "🏆", winner: "🏆", champion: "🏆", tip: "💡",
+  idea: "💡", learn: "🧠", mind: "🤯", crazy: "🤯", stop: "🛑", wait: "⏳", warning: "⚠️",
+  growth: "📈", grow: "📈", chart: "📈", video: "🎬", camera: "📸", film: "🎬", music: "🎵",
+  sound: "🔊", audio: "🎧", time: "⏰", clock: "⏰", rocket: "🚀", launch: "🚀", boost: "🚀",
+  star: "⭐", free: "🎁", gift: "🎁", check: "✅", yes: "✅", never: "❌", mistake: "❌",
+  wrong: "❌", right: "✅", world: "🌍", phone: "📱", app: "📱", ai: "🤖",
+};
+
+/**
+ * Automatically highlight impactful keywords (numbers, power words, longer content words)
+ * in caption segments, optionally appending matching creator emojis (Submagic / CapCut Pro style).
+ */
+export function autoHighlightCaptions(
+  ctx: EditContext,
+  ids: string[],
+  opts: { appendEmojis?: boolean } = {},
+): { highlightedWords: number; emojisAdded: number } {
+  let highlightedWords = 0;
+  let emojisAdded = 0;
+  for (const id of ids) {
+    const el = requireCaption(ctx, id);
+    let touched = false;
+    el.words.forEach((w) => {
+      const clean = w.text.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (!clean) return;
+      const isNumber = /\d/.test(clean);
+      const hasEmoji = clean in EMOJI_MAP;
+      const isKeyword = isNumber || hasEmoji || (clean.length >= 6 && !CAPTION_STOPWORDS.has(clean));
+      if (isKeyword && !w.highlighted) {
+        w.highlighted = true;
+        highlightedWords++;
+        touched = true;
+      }
+      if (opts.appendEmojis && hasEmoji && !w.text.includes(EMOJI_MAP[clean])) {
+        w.text = `${w.text} ${EMOJI_MAP[clean]}`;
+        emojisAdded++;
+        touched = true;
+      }
+    });
+    if (touched) ctx.touch(id);
+  }
+  return { highlightedWords, emojisAdded };
+}
+
 export function setCaptionStyle(ctx: EditContext, ids: string[], styleId: string, overrides?: Partial<TextStyle>, highlightColor?: string) {
   for (const id of ids) {
     const el = requireCaption(ctx, id);

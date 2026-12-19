@@ -357,6 +357,36 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
       </div>
       <PrecisionControl {...numberProps("fontSizeNorm", "Size (%)")} min={0.1} max={100} step={0.1} scale={100} />
       <ColorControl {...colorProps("color", "Fill")} />
+      <StyleSection label={t("Gradient & curve")} status={isVisibleHexColor(style.fillGradientTo) || (style.curveAmount ?? 0) !== 0 ? t("On") : t("Off")}>
+        <label className="text-style-effect-toggle">
+          <input
+            type="checkbox"
+            checked={isVisibleHexColor(style.fillGradientTo)}
+            onChange={() => setStyle({ fillGradientTo: isVisibleHexColor(style.fillGradientTo) ? "#00000000" : "#FFE14D" })}
+          />
+          {t("Gradient fill")}
+        </label>
+        {isVisibleHexColor(style.fillGradientTo) && (
+          <ColorControl
+            label={t("End color")}
+            value={style.fillGradientTo ?? "#FFE14D"}
+            preview={(value) => preview({ fillGradientTo: value })}
+            commit={(value) => setStyle({ fillGradientTo: value })}
+            cancel={clearDraft}
+          />
+        )}
+        <PrecisionControl
+          label={t("Curve (%)")}
+          value={style.curveAmount ?? 0}
+          min={-100}
+          max={100}
+          step={1}
+          scale={100}
+          preview={(value) => preview({ curveAmount: value })}
+          commit={(value) => setStyle({ curveAmount: value })}
+          cancel={clearDraft}
+        />
+      </StyleSection>
       <div className="text-style-control text-style-select">
         <label htmlFor="text-style-align">{t("Alignment")}</label>
         <select id="text-style-align" value={style.align} onChange={(event) => setStyle({ align: event.currentTarget.value as TextStyle["align"] })}>

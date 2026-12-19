@@ -10,6 +10,7 @@ import {
   TextStyleSchema,
   addCaptions,
   addGenerator,
+  autoHighlightCaptions,
   captionText,
   editCaption,
   editText,
@@ -321,6 +322,18 @@ export const textTools = [
       const ids = captionIds(ctx, a.elementIds);
       if (!ids.length) throw new EditError("INVALID_ARGUMENT", "There are no captions");
       return mutate(ctx, "Caption highlight color", (c) => setCaptionHighlightColor(c, ids, a.color), { expectedVersion: a.expectedVersion });
+    },
+  }),
+  defineTool({
+    name: "autoHighlightCaptions",
+    title: "Auto-highlight caption keywords",
+    category: "text",
+    description: "Automatically highlight key words and optionally append matching creator emojis across captions (default: all).",
+    input: z.object({ elementIds: z.array(z.string()).optional(), appendEmojis: z.boolean().optional(), expectedVersion }),
+    handler: (a, ctx) => {
+      const ids = captionIds(ctx, a.elementIds);
+      if (!ids.length) throw new EditError("INVALID_ARGUMENT", "There are no captions");
+      return mutate(ctx, "Auto-highlight captions", (c) => autoHighlightCaptions(c, ids, { appendEmojis: a.appendEmojis }), { expectedVersion: a.expectedVersion }, (r) => r);
     },
   }),
   // ------------------------------------------------------------ teleprompter
