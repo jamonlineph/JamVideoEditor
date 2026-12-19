@@ -35,3 +35,4 @@ export * from "./vision/service.js";
 export * from "./ai/claude.js";
 export * from "./ai/features.js";
 export * from "./autopilot.js";
+export * from "./parity.js";

@@ -1,0 +1,1289 @@
+{
+  "schemaVersion": 3,
+  "id": "prj_6",
+  "name": "Parity Session",
+  "createdAt": 0,
+  "canvas": {
+    "aspectRatio": "16:9",
+    "resolution": "1080p",
+    "fps": 29.97,
+    "backgroundColor": "#111214"
+  },
+  "tracks": [
+    {
+      "id": "trk_7",
+      "kind": "main",
+      "behavior": "magnetic",
+      "name": "Main",
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "elementIds": [
+        "el_20"
+      ]
+    },
+    {
+      "id": "trk_11",
+      "kind": "overlay",
+      "behavior": "free",
+      "name": "Overlay",
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "elementIds": [
+        "el_10"
+      ]
+    },
+    {
+      "id": "trk_15",
+      "kind": "text",
+      "behavior": "free",
+      "name": "Text",
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "elementIds": [
+        "el_14"
+      ]
+    },
+    {
+      "id": "trk_13",
+      "kind": "music",
+      "behavior": "free",
+      "name": "Music",
+      "locked": false,
+      "hidden": false,
+      "muted": false,
+      "elementIds": [
+        "el_12"
+      ]
+    }
+  ],
+  "elements": {
+    "el_10": {
+      "type": "image",
+      "id": "el_10",
+      "trackId": "trk_11",
+      "name": "logo.png",
+      "start": 1.5,
+      "duration": 3,
+      "transform": {
+        "x": 0.75,
+        "y": 0.25,
+        "scale": 0.6,
+        "rotationDegrees": 15,
+        "fit": "contain"
+      },
+      "opacity": 1,
+      "blendMode": "normal",
+      "mask": {
+        "type": "none",
+        "centerX": 0.5,
+        "centerY": 0.5,
+        "sizeW": 0.6,
+        "sizeH": 0.6,
+        "cornerRadius": 0,
+        "feather": 0,
+        "rotation": 0,
+        "invert": false
+      },
+      "keyframes": {
+        "opacity": [
+          {
+            "offsetSeconds": 0,
+            "value": 0,
+            "easing": {
+              "type": "easeInOut"
+            }
+          },
+          {
+            "offsetSeconds": 1,
+            "value": 1,
+            "easing": {
+              "type": "linear"
+            }
+          }
+        ],
+        "grade.exposure": [
+          {
+            "offsetSeconds": 0,
+            "value": 20,
+            "easing": {
+              "type": "cubicBezier",
+              "bezier": [
+                0.25,
+                0.1,
+                0.25,
+                1
+              ]
+            }
+          }
+        ]
+      },
+      "color": {
+        "grade": {
+          "exposure": 0,
+          "brightness": 0,
+          "contrast": 0,
+          "highlights": 0,
+          "shadows": 0,
+          "whites": 0,
+          "blacks": 0,
+          "temperature": 0,
+          "tint": 0,
+          "vibrance": 0,
+          "saturation": 0,
+          "clarity": 0,
+          "fade": 0
+        },
+        "wheels": {
+          "shadows": {
+            "hue": 0,
+            "intensity": 0
+          },
+          "midtones": {
+            "hue": 0,
+            "intensity": 0
+          },
+          "highlights": {
+            "hue": 0,
+            "intensity": 0
+          },
+          "global": {
+            "hue": 0,
+            "intensity": 0
+          }
+        },
+        "hsl": {
+          "red": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "orange": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "yellow": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "green": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "aqua": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "blue": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "purple": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "magenta": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          }
+        },
+        "curves": {
+          "luma": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "red": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "green": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "blue": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        }
+      },
+      "effects": [],
+      "mediaId": "med_3",
+      "flip": {
+        "horizontal": false,
+        "vertical": false
+      },
+      "anchor": {
+        "elementId": "el_20",
+        "offsetSeconds": 1.5
+      }
+    },
+    "el_12": {
+      "type": "audio",
+      "id": "el_12",
+      "trackId": "trk_13",
+      "name": "Main Bed",
+      "start": 0,
+      "duration": 10,
+      "mediaId": "med_2",
+      "sourceInSourceSeconds": 0,
+      "sourceDurationSourceSeconds": 10,
+      "speed": {
+        "mode": "constant",
+        "rate": 1
+      },
+      "reversed": false,
+      "volume": 1,
+      "muted": false,
+      "fadeInSeconds": 0,
+      "fadeOutSeconds": 0,
+      "voiceEnhance": {
+        "enabled": false,
+        "reduceNoise": 0,
+        "enhanceVoice": 0
+      },
+      "ducking": {
+        "enabled": false,
+        "amountDb": -12,
+        "attackSeconds": 0.2,
+        "releaseSeconds": 0.4
+      },
+      "keyframes": {},
+      "role": "music",
+      "anchor": {
+        "elementId": "el_20",
+        "offsetSeconds": 0
+      }
+    },
+    "el_14": {
+      "type": "text",
+      "id": "el_14",
+      "trackId": "trk_15",
+      "name": "Hello Rust",
+      "start": 1,
+      "duration": 4,
+      "transform": {
+        "x": 0.5,
+        "y": 0.5,
+        "scale": 1,
+        "rotationDegrees": 0,
+        "fit": "contain"
+      },
+      "opacity": 1,
+      "blendMode": "normal",
+      "mask": {
+        "type": "none",
+        "centerX": 0.5,
+        "centerY": 0.5,
+        "sizeW": 0.6,
+        "sizeH": 0.6,
+        "cornerRadius": 0,
+        "feather": 0,
+        "rotation": 0,
+        "invert": false
+      },
+      "keyframes": {},
+      "color": {
+        "grade": {
+          "exposure": 0,
+          "brightness": 0,
+          "contrast": 0,
+          "highlights": 0,
+          "shadows": 0,
+          "whites": 0,
+          "blacks": 0,
+          "temperature": 0,
+          "tint": 0,
+          "vibrance": 0,
+          "saturation": 0,
+          "clarity": 0,
+          "fade": 0
+        },
+        "wheels": {
+          "shadows": {
+            "hue": 0,
+            "intensity": 0
+          },
+          "midtones": {
+            "hue": 0,
+            "intensity": 0
+          },
+          "highlights": {
+            "hue": 0,
+            "intensity": 0
+          },
+          "global": {
+            "hue": 0,
+            "intensity": 0
+          }
+        },
+        "hsl": {
+          "red": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "orange": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "yellow": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "green": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "aqua": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "blue": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "purple": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "magenta": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          }
+        },
+        "curves": {
+          "luma": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "red": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "green": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "blue": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        }
+      },
+      "effects": [],
+      "text": "Hello Rust",
+      "style": {
+        "fontFamily": "Helvetica Neue",
+        "fontWeight": 700,
+        "italic": false,
+        "fontSizeNorm": 0.06,
+        "color": "#FFFFFF",
+        "strokeWidth": 0,
+        "shadowBlur": 0,
+        "shadowOffsetX": 0,
+        "shadowOffsetY": 0,
+        "backgroundPadding": 0.25,
+        "backgroundCornerRadius": 0,
+        "align": "center",
+        "lineHeight": 1.15,
+        "letterSpacing": 0,
+        "uppercase": false,
+        "underline": false,
+        "maxWidthNorm": 0.86
+      },
+      "animation": {},
+      "emphasis": [],
+      "anchor": {
+        "elementId": "el_20",
+        "offsetSeconds": 1
+      }
+    },
+    "el_20": {
+      "type": "compound",
+      "id": "el_20",
+      "trackId": "trk_7",
+      "name": "Opening Cut",
+      "start": 0,
+      "duration": 10,
+      "transform": {
+        "x": 0.5,
+        "y": 0.5,
+        "scale": 1,
+        "rotationDegrees": 0,
+        "fit": "cover"
+      },
+      "opacity": 1,
+      "blendMode": "normal",
+      "mask": {
+        "type": "none",
+        "centerX": 0.5,
+        "centerY": 0.5,
+        "sizeW": 0.6,
+        "sizeH": 0.6,
+        "cornerRadius": 0,
+        "feather": 0,
+        "rotation": 0,
+        "invert": false
+      },
+      "keyframes": {},
+      "color": {
+        "grade": {
+          "exposure": 0,
+          "brightness": 0,
+          "contrast": 0,
+          "highlights": 0,
+          "shadows": 0,
+          "whites": 0,
+          "blacks": 0,
+          "temperature": 0,
+          "tint": 0,
+          "vibrance": 0,
+          "saturation": 0,
+          "clarity": 0,
+          "fade": 0
+        },
+        "wheels": {
+          "shadows": {
+            "hue": 0,
+            "intensity": 0
+          },
+          "midtones": {
+            "hue": 0,
+            "intensity": 0
+          },
+          "highlights": {
+            "hue": 0,
+            "intensity": 0
+          },
+          "global": {
+            "hue": 0,
+            "intensity": 0
+          }
+        },
+        "hsl": {
+          "red": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "orange": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "yellow": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "green": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "aqua": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "blue": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "purple": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          },
+          "magenta": {
+            "hue": 0,
+            "saturation": 0,
+            "luminance": 0
+          }
+        },
+        "curves": {
+          "luma": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "red": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "green": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ],
+          "blue": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 1,
+              "y": 1
+            }
+          ]
+        }
+      },
+      "effects": [],
+      "sequenceId": "seq_21",
+      "sourceInSourceSeconds": 0,
+      "volume": 1,
+      "muted": false
+    }
+  },
+  "media": {
+    "med_1": {
+      "id": "med_1",
+      "kind": "video",
+      "name": "intro.mp4",
+      "path": "/media/intro.mp4",
+      "durationSourceSeconds": 12.5,
+      "width": 1920,
+      "height": 1080,
+      "fps": 29.97,
+      "hasVideo": true,
+      "hasAudio": true,
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "colorSpace": "bt709",
+      "colorTransfer": "bt709",
+      "audioChannels": 2,
+      "sampleRate": 48000,
+      "sizeBytes": 12345678,
+      "importedAt": 0
+    },
+    "med_2": {
+      "id": "med_2",
+      "kind": "audio",
+      "name": "bed.wav",
+      "path": "/media/bed.wav",
+      "durationSourceSeconds": 30,
+      "hasVideo": false,
+      "hasAudio": true,
+      "audioCodec": "pcm_s16le",
+      "audioChannels": 2,
+      "sampleRate": 48000,
+      "sizeBytes": 5760000,
+      "importedAt": 0
+    },
+    "med_3": {
+      "id": "med_3",
+      "kind": "image",
+      "name": "logo_v2.png",
+      "path": "/relinked/logo_v2.png",
+      "width": 512,
+      "height": 512,
+      "hasVideo": true,
+      "hasAudio": false,
+      "sizeBytes": 42000,
+      "importedAt": 0
+    }
+  },
+  "mediaFolders": [
+    {
+      "id": "fld_8",
+      "name": "Footage"
+    }
+  ],
+  "transitions": [],
+  "beatMarkers": [
+    {
+      "id": "bm_17",
+      "timeSeconds": 2.5,
+      "source": "manual",
+      "strength": 0.8
+    }
+  ],
+  "markers": [
+    {
+      "id": "mk_18",
+      "timeSeconds": 0,
+      "name": "Intro",
+      "kind": "chapter",
+      "color": "#5fd39a"
+    },
+    {
+      "id": "mk_19",
+      "timeSeconds": 5,
+      "name": "Check audio level",
+      "kind": "note"
+    }
+  ],
+  "beatDensity": "off",
+  "rippleSettings": {
+    "magnetEnabled": true,
+    "snappingEnabled": true,
+    "tier1RippleEnabled": true,
+    "tier2RippleEnabled": false
+  },
+  "teleprompter": {
+    "text": "",
+    "fontSize": 48,
+    "scrollSpeed": 140
+  },
+  "exportSettings": {
+    "format": "video",
+    "audioFormat": "mp3",
+    "resolution": "1080p",
+    "fps": 29.97,
+    "codec": "h264",
+    "quality": "high",
+    "container": "mp4",
+    "audioBitrateKbps": 192,
+    "burnInCaptions": true
+  },
+  "brief": "Parity verification session.",
+  "sequences": {
+    "seq_21": {
+      "id": "seq_21",
+      "name": "Opening Cut",
+      "tracks": [
+        {
+          "id": "trk_22",
+          "kind": "main",
+          "behavior": "magnetic",
+          "name": "Main",
+          "locked": false,
+          "hidden": false,
+          "muted": false,
+          "elementIds": [
+            "el_9",
+            "el_16"
+          ]
+        },
+        {
+          "id": "trk_23",
+          "kind": "text",
+          "behavior": "free",
+          "name": "Text",
+          "locked": false,
+          "hidden": false,
+          "muted": false,
+          "elementIds": [
+            "el_24"
+          ]
+        }
+      ],
+      "elements": {
+        "el_9": {
+          "type": "video",
+          "id": "el_9",
+          "trackId": "trk_22",
+          "name": "intro.mp4",
+          "start": 0,
+          "duration": 5,
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scale": 1,
+            "rotationDegrees": 0,
+            "fit": "cover"
+          },
+          "opacity": 1,
+          "blendMode": "normal",
+          "mask": {
+            "type": "none",
+            "centerX": 0.5,
+            "centerY": 0.5,
+            "sizeW": 0.6,
+            "sizeH": 0.6,
+            "cornerRadius": 0,
+            "feather": 0,
+            "rotation": 0,
+            "invert": false
+          },
+          "keyframes": {},
+          "color": {
+            "grade": {
+              "exposure": 0,
+              "brightness": 0,
+              "contrast": 0,
+              "highlights": 0,
+              "shadows": 0,
+              "whites": 0,
+              "blacks": 0,
+              "temperature": 0,
+              "tint": 0,
+              "vibrance": 0,
+              "saturation": 0,
+              "clarity": 0,
+              "fade": 0
+            },
+            "wheels": {
+              "shadows": {
+                "hue": 0,
+                "intensity": 0
+              },
+              "midtones": {
+                "hue": 0,
+                "intensity": 0
+              },
+              "highlights": {
+                "hue": 0,
+                "intensity": 0
+              },
+              "global": {
+                "hue": 0,
+                "intensity": 0
+              }
+            },
+            "hsl": {
+              "red": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "orange": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "yellow": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "green": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "aqua": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "blue": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "purple": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "magenta": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              }
+            },
+            "curves": {
+              "luma": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ],
+              "red": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ],
+              "green": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ],
+              "blue": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ]
+            }
+          },
+          "effects": [],
+          "mediaId": "med_1",
+          "sourceInSourceSeconds": 0,
+          "sourceDurationSourceSeconds": 5,
+          "speed": {
+            "mode": "constant",
+            "rate": 1
+          },
+          "reversed": false,
+          "volume": 1,
+          "muted": false,
+          "fadeInSeconds": 0,
+          "fadeOutSeconds": 0,
+          "voiceEnhance": {
+            "enabled": false,
+            "reduceNoise": 0,
+            "enhanceVoice": 0
+          },
+          "ducking": {
+            "enabled": false,
+            "amountDb": -12,
+            "attackSeconds": 0.2,
+            "releaseSeconds": 0.4
+          },
+          "flip": {
+            "horizontal": false,
+            "vertical": false
+          },
+          "audioDetached": false,
+          "reverseStatus": "none"
+        },
+        "el_16": {
+          "type": "video",
+          "id": "el_16",
+          "trackId": "trk_22",
+          "name": "intro.mp4",
+          "start": 5,
+          "duration": 5,
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scale": 1,
+            "rotationDegrees": 0,
+            "fit": "cover"
+          },
+          "opacity": 1,
+          "blendMode": "normal",
+          "mask": {
+            "type": "none",
+            "centerX": 0.5,
+            "centerY": 0.5,
+            "sizeW": 0.6,
+            "sizeH": 0.6,
+            "cornerRadius": 0,
+            "feather": 0,
+            "rotation": 0,
+            "invert": false
+          },
+          "keyframes": {},
+          "color": {
+            "grade": {
+              "exposure": 0,
+              "brightness": 0,
+              "contrast": 0,
+              "highlights": 0,
+              "shadows": 0,
+              "whites": 0,
+              "blacks": 0,
+              "temperature": 0,
+              "tint": 0,
+              "vibrance": 0,
+              "saturation": 0,
+              "clarity": 0,
+              "fade": 0
+            },
+            "wheels": {
+              "shadows": {
+                "hue": 0,
+                "intensity": 0
+              },
+              "midtones": {
+                "hue": 0,
+                "intensity": 0
+              },
+              "highlights": {
+                "hue": 0,
+                "intensity": 0
+              },
+              "global": {
+                "hue": 0,
+                "intensity": 0
+              }
+            },
+            "hsl": {
+              "red": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "orange": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "yellow": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "green": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "aqua": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "blue": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "purple": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "magenta": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              }
+            },
+            "curves": {
+              "luma": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ],
+              "red": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ],
+              "green": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ],
+              "blue": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ]
+            }
+          },
+          "effects": [],
+          "mediaId": "med_1",
+          "sourceInSourceSeconds": 5,
+          "sourceDurationSourceSeconds": 5,
+          "speed": {
+            "mode": "constant",
+            "rate": 1
+          },
+          "reversed": false,
+          "volume": 1,
+          "muted": false,
+          "fadeInSeconds": 0,
+          "fadeOutSeconds": 0,
+          "voiceEnhance": {
+            "enabled": false,
+            "reduceNoise": 0,
+            "enhanceVoice": 0
+          },
+          "ducking": {
+            "enabled": false,
+            "amountDb": -12,
+            "attackSeconds": 0.2,
+            "releaseSeconds": 0.4
+          },
+          "flip": {
+            "horizontal": false,
+            "vertical": false
+          },
+          "audioDetached": false,
+          "reverseStatus": "none"
+        },
+        "el_24": {
+          "type": "text",
+          "id": "el_24",
+          "trackId": "trk_23",
+          "name": "Inside compound",
+          "start": 0,
+          "duration": 2,
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "scale": 1,
+            "rotationDegrees": 0,
+            "fit": "contain"
+          },
+          "opacity": 1,
+          "blendMode": "normal",
+          "mask": {
+            "type": "none",
+            "centerX": 0.5,
+            "centerY": 0.5,
+            "sizeW": 0.6,
+            "sizeH": 0.6,
+            "cornerRadius": 0,
+            "feather": 0,
+            "rotation": 0,
+            "invert": false
+          },
+          "keyframes": {},
+          "color": {
+            "grade": {
+              "exposure": 0,
+              "brightness": 0,
+              "contrast": 0,
+              "highlights": 0,
+              "shadows": 0,
+              "whites": 0,
+              "blacks": 0,
+              "temperature": 0,
+              "tint": 0,
+              "vibrance": 0,
+              "saturation": 0,
+              "clarity": 0,
+              "fade": 0
+            },
+            "wheels": {
+              "shadows": {
+                "hue": 0,
+                "intensity": 0
+              },
+              "midtones": {
+                "hue": 0,
+                "intensity": 0
+              },
+              "highlights": {
+                "hue": 0,
+                "intensity": 0
+              },
+              "global": {
+                "hue": 0,
+                "intensity": 0
+              }
+            },
+            "hsl": {
+              "red": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "orange": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "yellow": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "green": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "aqua": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "blue": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "purple": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              },
+              "magenta": {
+                "hue": 0,
+                "saturation": 0,
+                "luminance": 0
+              }
+            },
+            "curves": {
+              "luma": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ],
+              "red": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ],
+              "green": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ],
+              "blue": [
+                {
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "x": 1,
+                  "y": 1
+                }
+              ]
+            }
+          },
+          "effects": [],
+          "text": "Inside compound",
+          "style": {
+            "fontFamily": "Helvetica Neue",
+            "fontWeight": 700,
+            "italic": false,
+            "fontSizeNorm": 0.06,
+            "color": "#FFFFFF",
+            "strokeWidth": 0,
+            "shadowBlur": 0,
+            "shadowOffsetX": 0,
+            "shadowOffsetY": 0,
+            "backgroundPadding": 0.25,
+            "backgroundCornerRadius": 0,
+            "align": "center",
+            "lineHeight": 1.15,
+            "letterSpacing": 0,
+            "uppercase": false,
+            "underline": false,
+            "maxWidthNorm": 0.86
+          },
+          "animation": {},
+          "emphasis": [],
+          "anchor": {
+            "elementId": "el_9",
+            "offsetSeconds": 0
+          }
+        }
+      },
+      "transitions": [],
+      "durationSeconds": 10
+    }
+  }
+}

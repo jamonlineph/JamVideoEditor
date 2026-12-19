@@ -2,7 +2,7 @@
 
 **Goal:** one Rust engine that runs natively on Windows, macOS, Linux, Android, iOS/iPadOS and ChromeOS, with a browser edition last. Users keep their projects. AI agents keep the same tools.
 
-**Status:** started Dec 8, 2026. R0.1 is done (the workspace in `crates/`, with CI on every platform; see [crates/README.md](../crates/README.md)). R0.2 is done (Dec 11): today's UI runs in the Tauri app on all five native platforms ([apps/tauri](../apps/tauri/README.md)). R0.3 is done (Dec 12): `wgpu` draws video under the webview on all five, so D3 is a go. R0 runs **alongside** the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)). One developer, with AI help. Decisions are listed at the end.
+**Status:** started Dec 8, 2026. R0.1 is done (the workspace in `crates/`, with CI on every platform; see [crates/README.md](../crates/README.md)). R0.2 is done (Dec 11): today's UI runs in the Tauri app on all five native platforms ([apps/tauri](../apps/tauri/README.md)). R0.3 is done (Dec 12): `wgpu` draws video under the webview on all five, so D3 is a go. R0.6 (parity recorder in `packages/engine/src/parity.ts` + `scripts/parity/record.mjs`) and R1.1 (initial v3 serde schema in `crates/jamcut-core/src/schema.rs` + `tests/parity_schema.rs`) started Dec 19. R0 runs **alongside** the v0.1.0 release (Phase 5 in [PLAN.md](PLAN.md)). One developer, with AI help. Decisions are listed at the end.
 
 ---
 
