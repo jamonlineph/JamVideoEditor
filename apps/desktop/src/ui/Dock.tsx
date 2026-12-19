@@ -70,10 +70,12 @@ function MediaTab() {
   const project = s.project!;
   const [filter, setFilter] = useState<"all" | "video" | "audio" | "image">("all");
   const [unused, setUnused] = useState(false);
+  const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"date_imported" | "name" | "duration" | "type">("date_imported");
   const used = useMemo(() => new Set(allElements(project).flatMap((e) => ("mediaId" in e ? [e.mediaId] : []))), [s.revision]);
+  const q = query.trim().toLowerCase();
   const items = Object.values(project.media)
-    .filter((m) => !m.name.startsWith("Subject mask") && !m.name.startsWith("Stabilized: ") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)))
+    .filter((m) => !m.name.startsWith("Subject mask") && !m.name.startsWith("Stabilized: ") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)) && (!q || m.name.toLowerCase().includes(q)))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "duration" ? (a.durationSourceSeconds ?? 0) - (b.durationSourceSeconds ?? 0) : sort === "type" ? a.kind.localeCompare(b.kind) : a.importedAt - b.importedAt));
   const add = (m: MediaAsset, overlay = false) => void live.run("addMedia", overlay ? { mediaId: m.id, asOverlay: true, start: ui.get().playhead } : m.kind === "audio" ? { mediaId: m.id, start: ui.get().playhead, role: "music" } : { mediaId: m.id });
   return (
@@ -86,8 +88,8 @@ function MediaTab() {
       style={{ minHeight: "100%" }}
     >
       <div className="row" style={{ marginBottom: 8 }}>
-        <button className="primary" onClick={() => void importFiles()}>
-          {t("Import")}
+        <button className="primary icon-btn" onClick={() => void importFiles()}>
+          <EditorIcon name="import" size={14} /><span>{t("Import")}</span>
         </button>
         <select aria-label={t("Sort media")} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} style={{ flex: 1 }}>
           <option value="date_imported">{t("Date imported")}</option>
@@ -96,6 +98,10 @@ function MediaTab() {
           <option value="type">{t("Type")}</option>
         </select>
       </div>
+      <label className="dock-search">
+        <EditorIcon name="search" size={14} />
+        <input type="search" aria-label={t("Search media")} placeholder={t("Search media")} value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
       <div className="chips">
         {(["all", "video", "audio", "image"] as const).map((f) => (
           <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
@@ -241,7 +247,21 @@ function TextTab({ captions }: { captions: boolean }) {
     <>
       <div className="dock-subhead">
         <strong>{captions ? t("Caption styles") : t("Styles")}</strong>
-        {!captions && <button className="ghost icon-btn" onClick={() => add("classic")}><EditorIcon name="plus" size={14} /><span>{t("Add title")}</span></button>}
+        {!captions ? (
+          <button className="ghost icon-btn" onClick={() => add("classic")}><EditorIcon name="plus" size={14} /><span>{t("Add title")}</span></button>
+        ) : (
+          <button
+            className="ghost icon-btn"
+            title={t("Import subtitles from an .srt or .vtt file")}
+            onClick={() =>
+              void ipcRenderer.invoke("pick-files", { title: "Import subtitles", extensions: ["srt", "vtt"], multi: false }).then((files: string[]) => {
+                if (files[0]) void live.run("importSubtitles", { path: files[0] }).then((r) => r && live.toast("info", "Subtitles imported"));
+              })
+            }
+          >
+            <EditorIcon name="import" size={14} /><span>{t("Import .srt/.vtt")}</span>
+          </button>
+        )}
       </div>
       {!captions && <div className="tiles text-style-grid">
         {TEXT_PRESETS.map((p) => {
@@ -337,6 +357,42 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" |
         ))}
       </div>
       {tab !== "stickers" && <div className="muted small" style={{ marginBottom: 8 }}>{sel ? t("Applies to: {name}", { name: sel.name ?? sel.type }) : t("Select a clip to apply.")}</div>}
+      {(tab === "filters" || tab === "effects") && (
+        <div className="row" style={{ marginBottom: 8 }}>
+          <button
+            className="ghost icon-btn"
+            style={{ width: "100%", justifyContent: "center" }}
+            title={t("Add a layer that grades or applies effects to everything underneath it")}
+            onClick={() => void live.run("addAdjustmentLayer", { start: ui.get().playhead, duration: 5 })}
+          >
+            <EditorIcon name="adjust" size={14} /><span>{t("Add adjustment layer")}</span>
+          </button>
+        </div>
+      )}
+      {tab === "stickers" && (
+        <>
+          <div className="section-title" style={{ marginTop: 4 }}>{t("Shapes")}</div>
+          <div className="tiles" style={{ marginBottom: 10 }}>
+            {([
+              ["rectangle", "Rectangle", "shapeRect", { widthNorm: 0.4, heightNorm: 0.22, fillColor: "#BC243C" }],
+              ["ellipse", "Ellipse", "shapeEllipse", { widthNorm: 0.3, heightNorm: 0.3, fillColor: "#BC243C" }],
+              ["line", "Line", "shapeLine", { widthNorm: 0.5, heightNorm: 0.02, fillColor: "#FFFFFF" }],
+              ["scrim", "Gradient scrim", "shapeScrim", { widthNorm: 1, heightNorm: 0.4, fillColor: "#00000000", gradientToColor: "#000000CC" }],
+            ] as const).map(([shape, label, icon, extra]) => (
+              <button
+                key={shape}
+                className="tile"
+                title={label}
+                onClick={() => void live.run("addShape", { shape, start: ui.get().playhead, duration: 3, ...extra })}
+              >
+                <EditorIcon name={icon} size={20} />
+                <span className="label">{label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="section-title">{t("Stickers")}</div>
+        </>
+      )}
       <div className="tiles">
         {(items as { id: string; name: string; category: string; data: { svgPath?: string; requiresSubjectMask?: boolean } }[]).map((i) => {
           if (tab === "stickers" || i.id === "custom") {

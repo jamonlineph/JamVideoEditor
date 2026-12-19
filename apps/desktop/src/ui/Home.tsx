@@ -333,6 +333,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
                 <span className="muted">{job.status === "running" ? job.step : job.status}</span>
               </div>)}
               {!jobs.length && !waiting.length && <p className="muted">{t("No jobs yet.")}</p>}
+              <StyleGuideEditor connected={connected} />
             </section>}
           </>}
           {section === "settings" && <>
@@ -541,6 +542,35 @@ function CreateProjectDialog({ mode, aspect, setAspect, onClose }: {
         </div>
       </form>
     </dialog>
+  );
+}
+
+function StyleGuideEditor({ connected }: { connected: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [markdown, setMarkdown] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!open || !connected) return;
+    void live.call<{ markdown: string }>("get_style_guide").then((r) => setMarkdown(r.markdown)).catch(() => {});
+  }, [open, connected]);
+  const save = async () => {
+    if (!markdown.trim()) return;
+    setSaving(true);
+    try {
+      const r = await live.run("save_style_guide", { markdown });
+      if (r) live.toast("info", "Style guide saved");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <details className="style-guide-editor" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>{t("Edit STYLE.md")}</summary>
+      <textarea rows={6} value={markdown} placeholder={t("Write editing rules for agents and autopilot…")} onChange={(e) => setMarkdown(e.target.value)} disabled={saving} />
+      <div className="dialog-actions">
+        <button type="button" className="primary" disabled={saving || !connected || !markdown.trim()} onClick={() => void save()}>{saving ? t("Saving…") : t("Save")}</button>
+      </div>
+    </details>
   );
 }
 

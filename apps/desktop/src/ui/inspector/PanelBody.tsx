@@ -17,7 +17,9 @@ import { TextStylePanel } from "../TextStylePanel.js";
 import { t } from "../i18n.js";
 import { live, useFeatures } from "../live.js";
 import { ui } from "../uiStore.js";
-import { HslPanel, CurvesPanel } from "./ColorPanels.js";
+import { useState } from "react";
+import { EditorIcon } from "../EditorIcon.js";
+import { HslPanel, CurvesPanel, ColorWheel } from "./ColorPanels.js";
 import { EffectsPanel } from "./EffectsPanel.js";
 import { KeyframesPanel } from "./KeyframesPanel.js";
 import { StabilizePanel } from "./StabilizePanel.js";
@@ -223,12 +225,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       return <KeyframesPanel el={el} playhead={playhead} />;
     case "volume": {
       if (el.type !== "video" && el.type !== "audio") return null;
-      return (
-        <>
-          <Slider label={t("Volume")} value={db(el.volume)} min={-60} max={20} step={0.5} format={(v) => `${v.toFixed(1)} dB`} onCommit={(v) => call("setSound", { volumeDb: v })} />
-          <Toggle label={t("Mute")} value={el.muted} onChange={(v) => call("setSound", { muted: v })} />
-        </>
-      );
+      return <VolumePanel el={el} call={call} />;
     }
     case "voiceEnhance":
     case "noiseReduction": {
@@ -308,15 +305,17 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
     case "colorWheels": {
       if (!("color" in el)) return null;
       return (
-        <>
+        <div className="color-wheels-grid">
           {WHEELS.map((w) => (
-            <div key={w}>
-              <Title>{w}</Title>
-              <Slider label={t("Hue")} value={el.color.wheels[w].hue} min={0} max={360} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(v) => call("setColorWheel", { wheel: w, hue: v })} />
-              <Slider label={t("Intensity")} value={el.color.wheels[w].intensity} min={0} max={100} step={1} onCommit={(v) => call("setColorWheel", { wheel: w, intensity: v })} />
-            </div>
+            <ColorWheel
+              key={w}
+              label={w[0].toUpperCase() + w.slice(1)}
+              hue={el.color.wheels[w].hue}
+              intensity={el.color.wheels[w].intensity}
+              onCommit={(hue, intensity) => call("setColorWheel", { wheel: w, hue, intensity })}
+            />
           ))}
-        </>
+        </div>
       );
     }
     case "hsl":
@@ -437,4 +436,36 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
     default:
       return <div className="muted small">{t("No controls for this panel.")}</div>;
   }
+}
+
+function VolumePanel({ el, call }: { el: Extract<Element, { type: "video" | "audio" }>; call: (tool: string, args?: Args) => void }) {
+  const [lufs, setLufs] = useState<{ integratedLufs?: number; truePeakDbfs?: number; rangeLu?: number } | null>(null);
+  const [measuring, setMeasuring] = useState(false);
+  const measure = async () => {
+    setMeasuring(true);
+    try {
+      const r = await live.call<{ integratedLufs?: number; truePeakDbfs?: number; rangeLu?: number }>("loudness", { elementId: el.id });
+      setLufs(r);
+    } catch (e) {
+      live.toast("error", (e as Error).message);
+    } finally {
+      setMeasuring(false);
+    }
+  };
+  return (
+    <>
+      <Slider label={t("Volume")} value={db(el.volume)} min={-60} max={20} step={0.5} format={(v) => `${v.toFixed(1)} dB`} onCommit={(v) => call("setSound", { volumeDb: v })} />
+      <Toggle label={t("Mute")} value={el.muted} onChange={(v) => call("setSound", { muted: v })} />
+      <div className="row" style={{ marginTop: 10 }}>
+        <button className="ghost icon-btn" disabled={measuring} onClick={() => void measure()}>
+          <EditorIcon name="gauge" size={14} /><span>{measuring ? t("Measuring…") : t("Measure loudness")}</span>
+        </button>
+      </div>
+      {lufs && lufs.integratedLufs !== undefined && (
+        <div className="muted small" style={{ marginTop: 6 }}>
+          {lufs.integratedLufs.toFixed(1)} LUFS{lufs.truePeakDbfs !== undefined ? ` · Peak ${lufs.truePeakDbfs.toFixed(1)} dBTP` : ""}{lufs.rangeLu !== undefined ? ` · LRA ${lufs.rangeLu.toFixed(1)}` : ""}
+        </div>
+      )}
+    </>
+  );
 }

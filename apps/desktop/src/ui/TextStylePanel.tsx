@@ -15,6 +15,7 @@ import {
 } from "@jamcut/core";
 import { ipcRenderer } from "electron";
 import { live } from "./live.js";
+import { EditorIcon } from "./EditorIcon.js";
 import { importFontFiles, refreshUserFonts, userFonts, useUserFonts } from "./userFonts.js";
 import { ui, type UiState } from "./uiStore.js";
 import { t } from "./i18n.js";
@@ -108,10 +109,23 @@ function FontPicker({ sample, style, onPick, onPickUser }: { sample: string; sty
               <div className="section-title">{t("Your fonts")}</div>
               {myFamilies.length === 0 && <p className="muted small text-style-font-hint">{t("Add .ttf, .otf, .woff or .woff2 files. They are kept in the workspace, so exports use them too.")}</p>}
               {myFamilies.map((family) => (
-                <button type="button" key={`mine-${family}`} aria-label={family} aria-pressed={family === style.fontFamily} onClick={() => { onPickUser(family); close(); }}>
-                  <span>{family}</span>
-                  <ShortSample sample={sample} style={{ fontFamily: `"${family.replace(/"/g, "")}", sans-serif` }} />
-                </button>
+                <div className="user-font-row" key={`mine-${family}`}>
+                  <button type="button" aria-label={family} aria-pressed={family === style.fontFamily} onClick={() => { onPickUser(family); close(); }}>
+                    <span>{family}</span>
+                    <ShortSample sample={sample} style={{ fontFamily: `"${family.replace(/"/g, "")}", sans-serif` }} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon ghost danger user-font-remove"
+                    title={t("Remove font")}
+                    aria-label={t("Remove font")}
+                    onClick={() => {
+                      void live.run("removeFont", { family }).then(() => refreshUserFonts().catch(() => {}));
+                    }}
+                  >
+                    <EditorIcon name="delete" size={13} />
+                  </button>
+                </div>
               ))}
             </div>}
             {([true, false] as const).map((bundled) => {

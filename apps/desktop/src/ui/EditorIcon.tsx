@@ -86,6 +86,15 @@ const paths = {
   cut: "M6 6a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z M6 13a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z M8 10l12 8 M8 14l12-8",
   trimStart: "M5 5v14 M9 12h11 M13 8l-4 4 4 4",
   trimEnd: "M19 5v14 M4 12h11 M11 8l4 4-4 4",
+  history: "M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l3 2",
+  adjust: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 3v18",
+  shapeRect: "M4 6h16v12H4z",
+  shapeEllipse: "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z",
+  shapeLine: "M5 19L19 5",
+  shapeScrim: "M4 5h16v14H4z M4 12h16 M4 15.5h16",
+  layerUp: "M12 19V5 M6 11l6-6 6 6",
+  layerDown: "M12 5v14 M6 13l6 6 6-6",
+  gauge: "M12 14l3.5-3.5 M5 18a8 8 0 1 1 14 0",
 } satisfies Record<string, string>;
 
 export type EditorIconName = keyof typeof paths;

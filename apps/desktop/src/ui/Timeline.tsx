@@ -781,6 +781,36 @@ function ClipContextMenu({ x, y, el, project, sequenceId, selectionIds, onClose 
           <EditorIcon name="freeze" size={14} /><span>{t("Freeze frame")}</span>
         </button>
       )}
+      {!inCompound && el.type === "video" && (
+        <button role="menuitem" onClick={() => act(() => {
+          live.toast("info", "Detecting scene cuts…");
+          void live.run<{ splits?: number; cuts?: unknown[] }>("detectCuts", { elementId: el.id, splitAtCuts: true }).then((r) => {
+            if (r) live.toast("info", r.splits ? `Split at ${r.splits} detected cut${r.splits === 1 ? "" : "s"}` : "No scene cuts detected");
+          });
+        })}>
+          <EditorIcon name="cut" size={14} /><span>{t("Split at scene cuts")}</span>
+        </button>
+      )}
+      {!inCompound && onMain && (
+        <button role="menuitem" onClick={() => act(() => void live.run("convertToOverlay", { elementId: el.id }))}>
+          <EditorIcon name="overlay" size={14} /><span>{t("Move to overlay")}</span>
+        </button>
+      )}
+      {!inCompound && !onMain && (el.type === "video" || el.type === "image" || el.type === "compound") && (
+        <button role="menuitem" onClick={() => act(() => void live.run("convertToMain", { elementId: el.id }))}>
+          <EditorIcon name="video" size={14} /><span>{t("Move to main track")}</span>
+        </button>
+      )}
+      {!inCompound && !onMain && (
+        <>
+          <button role="menuitem" onClick={() => act(() => void live.run("moveToLayer", { elementId: el.id, direction: "up" }))}>
+            <EditorIcon name="layerUp" size={14} /><span>{t("Move layer up")}</span>
+          </button>
+          <button role="menuitem" onClick={() => act(() => void live.run("moveToLayer", { elementId: el.id, direction: "down" }))}>
+            <EditorIcon name="layerDown" size={14} /><span>{t("Move layer down")}</span>
+          </button>
+        </>
+      )}
       {!inCompound && selectionIds.length >= 2 && (
         <button role="menuitem" onClick={() => act(() => void live.run("createCompoundClip", { elementIds: selectionIds }))}>
           <EditorIcon name="layers" size={14} /><span>{t("Group into compound clip")}</span>

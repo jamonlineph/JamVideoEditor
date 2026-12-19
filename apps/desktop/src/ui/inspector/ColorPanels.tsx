@@ -99,3 +99,64 @@ export function CurvesPanel({ points, onCommit }: { points: Record<"luma" | "red
     </>
   );
 }
+
+/** Interactive circular color wheel for shadows / midtones / highlights (Lift / Gamma / Gain). */
+export function ColorWheel({ label, hue, intensity, onCommit }: { label: string; hue: number; intensity: number; onCommit: (hue: number, intensity: number) => void }) {
+  const [drag, setDrag] = useState<{ hue: number; intensity: number } | null>(null);
+  const current = drag ?? { hue, intensity };
+  const rad = (current.hue * Math.PI) / 180;
+  const r = (Math.min(100, Math.max(0, current.intensity)) / 100) * 44;
+  const px = 50 + Math.cos(rad) * r;
+  const py = 50 + Math.sin(rad) * r;
+  const read = (e: React.PointerEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const dy = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    const dist = Math.min(1, Math.hypot(dx, dy));
+    let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (deg < 0) deg += 360;
+    return { hue: Math.round(deg), intensity: Math.round(dist * 100) };
+  };
+  return (
+    <div className="color-wheel-card">
+      <div className="color-wheel-head">
+        <strong>{label}</strong>
+        <button type="button" className="ghost small" onClick={() => onCommit(0, 0)}>{t("Reset")}</button>
+      </div>
+      <div className="color-wheel-wrap">
+        <svg
+          className="color-wheel-svg"
+          viewBox="0 0 100 100"
+          role="slider"
+          aria-label={label}
+          aria-valuetext={`${current.hue}°, ${current.intensity}%`}
+          onPointerDown={(e) => {
+            capturePointer(e.currentTarget, e.pointerId);
+            setDrag(read(e));
+          }}
+          onPointerMove={(e) => {
+            if (!drag) return;
+            setDrag(read(e));
+          }}
+          onPointerUp={(e) => {
+            if (!drag) return;
+            const final = read(e);
+            setDrag(null);
+            onCommit(final.hue, final.intensity);
+          }}
+          onPointerCancel={() => setDrag(null)}
+          onDoubleClick={() => onCommit(0, 0)}
+        >
+          <foreignObject x="4" y="4" width="92" height="92">
+            <div className="color-wheel-disc" />
+          </foreignObject>
+          <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
+          <line x1="50" y1="6" x2="50" y2="94" stroke="rgba(255,255,255,0.16)" strokeWidth="0.8" />
+          <line x1="6" y1="50" x2="94" y2="50" stroke="rgba(255,255,255,0.16)" strokeWidth="0.8" />
+          <circle cx={px} cy={py} r="5.5" fill="rgba(255,255,255,0.9)" stroke="#141215" strokeWidth="2" />
+        </svg>
+        <div className="muted small color-wheel-readout">{current.hue}° · {current.intensity}%</div>
+      </div>
+    </div>
+  );
+}

@@ -2769,6 +2769,56 @@ kbd {
 .sequence-breadcrumbs .crumb-wrap { display: inline-flex; align-items: center; gap: 6px; }
 .sequence-breadcrumbs .crumb-sep { color: var(--muted); }
 
+/* Snapshots dialog, STYLE.md editor, dock search, custom font removal, and color wheels. */
+.snapshots-dialog { width: min(500px, calc(100vw - 24px)); }
+.snapshots-dialog::backdrop { background: rgb(10 6 8 / 74%); }
+.snapshots-dialog .dialog-heading p { margin: 2px 0 0; }
+.snapshot-form { display: flex; gap: 8px; margin-bottom: 12px; }
+.snapshot-form input { flex: 1; min-width: 0; }
+.snapshot-list { max-height: min(45dvh, 320px); overflow: auto; display: grid; gap: 4px; }
+.style-guide-editor { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.style-guide-editor summary { cursor: pointer; font-weight: 600; color: var(--select); font-size: 13px; margin-bottom: 8px; }
+.style-guide-editor textarea { font: 12px/1.45 ui-monospace, monospace; margin-bottom: 8px; }
+.dock-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 8px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.dock-search:focus-within { border-color: var(--select); }
+.dock-search input,
+.dock-search input:focus {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+}
+.user-font-row { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.user-font-row > button:first-child { flex: 1; margin-bottom: 0; }
+.user-font-remove { flex: none; min-width: 26px; width: 26px; padding: 3px; }
+.color-wheels-grid { display: grid; gap: 10px; }
+.color-wheel-card { padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.color-wheel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 12px; }
+.color-wheel-head button { min-height: 22px; padding: 2px 7px; font-size: 11px; }
+.color-wheel-wrap { display: grid; justify-items: center; gap: 4px; }
+.color-wheel-svg { width: 136px; height: 136px; cursor: crosshair; touch-action: none; }
+.color-wheel-disc {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.25) 0%, rgba(0, 0, 0, 0) 68%),
+    conic-gradient(from 90deg, #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
+  opacity: 0.82;
+}
+.color-wheel-readout { font: 11px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
 /* Speakers (project settings) */
 .speakers-find { gap: 6px; margin-bottom: 6px; }
 .speakers-find select { flex: 1; min-width: 0; }

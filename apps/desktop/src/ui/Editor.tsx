@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { refreshUserFonts } from "./userFonts.js";
 import { compositionDuration, exactFps, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
-import { setActiveJob, ui, useUi, type UiState } from "./uiStore.js";
+import { setActiveJob, popSequenceTo, ui, useUi, type UiState } from "./uiStore.js";
 import { Dock, DOCK_LABEL, DOCK_RAIL, importFiles } from "./Dock.js";
 import { Viewport, type ViewportApi } from "./Viewport.js";
 import { Inspector } from "./Inspector.js";
@@ -10,6 +10,7 @@ import { Timeline } from "./Timeline.js";
 import { actionFor, type ShortcutMapId } from "./shortcuts.js";
 import { cutToAngle, multicamPieceAt } from "./multicam.js";
 import { ShortcutsDialog } from "./ShortcutsDialog.js";
+import { SnapshotsDialog } from "./SnapshotsDialog.js";
 import { recorder } from "./recorder.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { EditingCacheDialog } from "./EditingCacheDialog.js";
@@ -60,6 +61,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
   const [job, setJob] = useState<ExportJob | null>(null);
   const [exportPending, setExportPending] = useState(false);
   const [cacheOpen, setCacheOpen] = useState(false);
+  const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [paneSizes, setPaneSizes] = useState<PaneSizes>(loadPaneSizes);
   const activeJobs = useUi("activeJobs");
   const libraryToggle = useRef<HTMLButtonElement>(null);
@@ -158,7 +160,14 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
     const onKey = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
-      if (e.key === "Escape") setCompactPanel(null);
+      if (e.key === "Escape") {
+        if (ui.get().sequenceStack.length) {
+          e.preventDefault();
+          popSequenceTo(ui.get().sequenceStack.length - 2);
+          return;
+        }
+        setCompactPanel(null);
+      }
       if (t?.closest("input, textarea, select, [contenteditable=true]")) return;
       if ((e.key === " " || e.key === "Enter") && t?.closest("button, summary")) return;
       // 1-9 cut a multicam clip to that angle at the playhead (live switching while playing).
@@ -185,14 +194,35 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           player?.toggle();
           break;
         case "split": {
+          const stack = ui.get().sequenceStack;
+          const activeCrumb = stack[stack.length - 1];
+          const activeSeq = activeCrumb ? p.sequences?.[activeCrumb.sequenceId] : undefined;
+          if (activeCrumb && activeSeq) {
+            const innerSel = ui.get().innerSelection;
+            const target = innerSel.find((id) => { const el = activeSeq.elements[id]; return el && ph > el.start && ph < el.start + el.duration; })
+              ?? activeSeq.tracks[0]?.elementIds.find((id) => { const el = activeSeq.elements[id]; return el && ph > el.start && ph < el.start + el.duration; });
+            if (target) void live.run("editCompoundClip", { sequenceId: activeCrumb.sequenceId, op: "split", elementId: target, time: ph });
+            break;
+          }
           // Split the selection at the playhead, or everything under it on the main track.
           const targets = sel.length ? sel : mainTrack(p).elementIds;
           void live.run("splitAt", { times: [ph], elementIds: targets });
           break;
         }
-        case "delete":
+        case "delete": {
+          const stack = ui.get().sequenceStack;
+          const activeCrumb = stack[stack.length - 1];
+          if (activeCrumb) {
+            const innerSel = ui.get().innerSelection;
+            if (innerSel.length) {
+              void live.run("editCompoundClip", { sequenceId: activeCrumb.sequenceId, op: "delete", elementIds: innerSel });
+              ui.set({ innerSelection: [] });
+            }
+            break;
+          }
           if (sel.length) void live.run("delete", { elementIds: sel });
           break;
+        }
         case "undo":
           void live.run("undo");
           break;
@@ -281,16 +311,31 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       const a = (e as CustomEvent<string>).detail;
       if (a === "export") ui.set({ exportOpen: true });
       if (a === "import") void importFiles();
+      if (a === "undo") void live.run("undo");
+      if (a === "redo") void live.run("redo");
+      if (a === "shortcuts") setShortcutsOpen(true);
     };
     window.addEventListener("menu", onMenu);
     const onSeek = (e: Event) => viewport.current?.player?.seek((e as CustomEvent<number>).detail);
     window.addEventListener("jamcut-seek", onSeek);
+    const onBack = () => {
+      const openDialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+      if (openDialog) { openDialog.close(); return; }
+      if (ui.get().sequenceStack.length) { popSequenceTo(ui.get().sequenceStack.length - 2); return; }
+      if (compactPanel) { setCompactPanel(null); return; }
+      if (!recorderBusy) {
+        viewport.current?.player?.pause();
+        onHome();
+      }
+    };
+    window.addEventListener("jamcut-back", onBack);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("menu", onMenu);
       window.removeEventListener("jamcut-seek", onSeek);
+      window.removeEventListener("jamcut-back", onBack);
     };
-  }, [shortcutMap]);
+  }, [shortcutMap, compactPanel, recorderBusy, onHome]);
 
   const [agentActive, setAgentActive] = useState(false);
   useEffect(() => {
@@ -422,6 +467,10 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
                 }}><EditorIcon name="teleprompter" size={15} /><span>{t("Teleprompter")}</span></button>
                 <button onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
+                  setSnapshotsOpen(true);
+                }}><EditorIcon name="history" size={15} /><span>{t("Snapshots")}</span></button>
+                <button onClick={(e) => {
+                  e.currentTarget.closest("details")!.open = false;
                   setCacheOpen(true);
                 }}><EditorIcon name="storage" size={15} /><span>{t("Editing cache")}</span></button>
                 <button onClick={(e) => {
@@ -476,6 +525,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       </div>
       {exportOpen && <ExportDialog job={job} pending={exportPending} runJob={runExport} onClose={() => ui.set({ exportOpen: false })} />}
       <EditingCacheDialog open={cacheOpen} onClose={() => setCacheOpen(false)} />
+      <SnapshotsDialog open={snapshotsOpen} onClose={() => setSnapshotsOpen(false)} />
       <ShortcutsDialog open={shortcutsOpen} map={shortcutMap} onClose={() => setShortcutsOpen(false)} />
     </>
   );
