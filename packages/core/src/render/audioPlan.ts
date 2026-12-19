@@ -1,4 +1,4 @@
-import type { AudioElement, Keyframe, Project, Speed, VideoElement } from "../schema.js";
+import type { AudioEffectInstance, AudioElement, Keyframe, Project, Speed, VideoElement } from "../schema.js";
 import { evaluateKeyframes } from "../keyframes.js";
 import { isAudioKind } from "../timeline/query.js";
 import { MAX_NESTING, sequenceProject } from "../timeline/sequences.js";
@@ -26,6 +26,8 @@ export interface AudioClipPlan {
   fadeOutSeconds: number;
   voiceEnhance: { enabled: boolean; reduceNoise: number; enhanceVoice: number };
   ducking: { enabled: boolean; amountDb: number; attackSeconds: number; releaseSeconds: number };
+  pitchSemitones?: number;
+  audioEffects?: AudioEffectInstance[];
 }
 
 /** Every audible clip on the timeline, honoring element/track mutes and detached audio. */
@@ -133,6 +135,8 @@ function planTracks(project: Project, depth: number): AudioClipPlan[] {
         fadeOutSeconds: el.fadeOutSeconds,
         voiceEnhance: el.voiceEnhance,
         ducking: isAudioKind(track.kind) || el.type === "audio" ? el.ducking : { ...el.ducking, enabled: false },
+        ...(el.pitchSemitones ? { pitchSemitones: el.pitchSemitones } : {}),
+        ...(el.audioEffects?.length ? { audioEffects: el.audioEffects } : {}),
       });
     }
   }

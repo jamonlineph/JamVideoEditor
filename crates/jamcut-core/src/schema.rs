@@ -542,6 +542,20 @@ pub struct Ducking {
     pub release_seconds: f64,
 }
 
+/// Non-destructive audio effect or voice changer instance on a clip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioEffectInstance {
+    /// Unique instance id on the element.
+    pub instance_id: String,
+    /// Audio effect catalog id.
+    pub effect_id: String,
+    /// Wet mix intensity (`0..=100`).
+    pub intensity: f64,
+    /// Effect-specific parameters.
+    pub params: BTreeMap<String, EffectParamValue>,
+}
+
 // ---------------------------------------------------------------- text & captions
 
 /// Horizontal text alignment.
@@ -872,6 +886,12 @@ pub struct VideoElement {
     pub voice_enhance: VoiceEnhance,
     /// Ducking settings.
     pub ducking: Ducking,
+    /// Optional pitch shift in semitones (`-12..=12`), independent of speed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pitch_semitones: Option<f64>,
+    /// Optional non-destructive audio FX / voice changers stack.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_effects: Option<Vec<AudioEffectInstance>>,
     /// Optional crop insets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crop: Option<Crop>,
@@ -973,6 +993,12 @@ pub struct AudioElement {
     pub voice_enhance: VoiceEnhance,
     /// Ducking settings.
     pub ducking: Ducking,
+    /// Optional pitch shift in semitones (`-12..=12`), independent of speed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pitch_semitones: Option<f64>,
+    /// Optional non-destructive audio FX / voice changers stack.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_effects: Option<Vec<AudioEffectInstance>>,
     /// Keyframed properties.
     pub keyframes: Keyframes,
     /// Audio role.

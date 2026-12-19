@@ -22,6 +22,7 @@ export * from "./models.js";
 export * from "./onnx.js";
 export * from "./vision/onnx.js";
 export * from "./audio/mix.js";
+export * from "./audio/sfx.js";
 export * from "./audio/service.js";
 export * from "./render/hostClient.js";
 export * from "./render/service.js";

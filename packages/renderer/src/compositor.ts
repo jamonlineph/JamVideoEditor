@@ -474,8 +474,12 @@ export class Compositor {
     const num = (name: string, fallback: number) => (typeof fx.params[name] === "number" ? (fx.params[name] as number) : fallback);
     const short = Math.min(src.width, src.height);
     const blurred = type === 1 ? this.blurTexture(src, (num("radius", 40) / 100) * 0.06 * short) : null;
-    const maskBlur = type !== 1 ? this.blurTexture(mask, ((type === 2 ? num("radius", 30) : num("width", 8)) / 100) * (type === 2 ? 0.12 : 0.25) * Math.min(mask.width, mask.height)) : null;
-    const color = hexToRgba(typeof fx.params.color === "string" ? fx.params.color : "#FFFFFF");
+    const maskBlur = type === 2 || type === 3 ? this.blurTexture(mask, ((type === 2 ? num("radius", 30) : num("width", 8)) / 100) * (type === 2 ? 0.12 : 0.25) * Math.min(mask.width, mask.height)) : null;
+    const pct = (name: string, fallback: number) => num(name, fallback) / 100;
+    const color =
+      type === 4
+        ? ([pct("saturation", 0), 0, 0, 1] as [number, number, number, number])
+        : hexToRgba(typeof fx.params.color === "string" ? fx.params.color : "#FFFFFF");
     const out = this.acquire(src.width, src.height);
     this.pass(this.programs.subject, out, (p) => {
       this.bind(0, src.tex);
@@ -489,6 +493,8 @@ export class Compositor {
       gl.uniform1i(p.loc("uType"), type);
       gl.uniform3f(p.loc("uColor"), color[0], color[1], color[2]);
       gl.uniform1f(p.loc("uAmount"), fx.intensity / 100);
+      gl.uniform2f(p.loc("uTexel"), 1 / src.width, 1 / src.height);
+      gl.uniform1f(p.loc("uSize"), num("size", 24) * (short / 1080));
     });
     if (blurred) this.release(blurred);
     if (maskBlur) this.release(maskBlur);
@@ -552,6 +558,10 @@ export class Compositor {
       const [r, g, b] = hexToRgba(typeof fx.params.keyColor === "string" ? fx.params.keyColor : "#00B140");
       return this.runEffect(src, type, [r, g, b, pct("similarity", 40)], amount, time, undefined, [pct("smoothness", 10), pct("spill", 50), 0, 0]);
     }
+    if (fx.effectId === "color_vignette") {
+      const [r, g, b] = hexToRgba(typeof fx.params.color === "string" ? fx.params.color : "#220A1E");
+      return this.runEffect(src, type, [r, g, b, pct("softness", 65)], amount, time);
+    }
     const rad = (name: string, fallback: number) => (num(name, fallback) * Math.PI) / 180;
     const params: Record<string, [number, number, number, number]> = {
       vignette: [pct("softness", 60), 0, 0, 0],
@@ -573,6 +583,28 @@ export class Compositor {
       shake: [pct("amount", 30), num("frequency", 8), 0, 0],
       zoom_pulse: [pct("amount", 15), num("frequency", 2), 0, 0],
       denoise: [pct("amount", 40), 0, 0, 0],
+      halation: [pct("threshold", 68), pct("amount", 55), 0, 0],
+      bloom_mist: [pct("threshold", 60), pct("softness", 50), 0, 0],
+      anamorphic_flare: [pct("threshold", 75), num("hue", 210), 0, 0],
+      starburst: [pct("threshold", 78), pct("length", 50), 0, 0],
+      sunbeams: [rad("angle", 45), pct("amount", 45), 0, 0],
+      super_8: [pct("scratches", 40), pct("flicker", 35), 0, 0],
+      crt: [pct("curvature", 35), pct("scanlines", 55), 0, 0],
+      thermal: [pct("contrast", 50), 0, 0, 0],
+      night_vision: [pct("noise", 35), 0, 0, 0],
+      negative: [pct("contrast", 50), 0, 0, 0],
+      comic: [num("levels", 5), pct("edge", 65), 0, 0],
+      neon_edges: [num("hue", 190), pct("threshold", 25), 0, 0],
+      duotone: [num("shadowHue", 260), num("highlightHue", 42), 0, 0],
+      wave: [pct("amount", 30), num("speed", 2.5), 0, 0],
+      swirl: [pct("amount", 45), pct("radius", 60), 0, 0],
+      grid_mirror: [num("tiles", 2), 0, 0, 0],
+      handheld: [pct("amount", 35), num("speed", 1.2), 0, 0],
+      spin_blur: [pct("amount", 35), 0, 0, 0],
+      rgb_echo: [pct("amount", 45), rad("angle", 0), 0, 0],
+      tv_static: [pct("amount", 45), 0, 0, 0],
+      datamosh: [pct("amount", 50), Math.max(4, num("blockSize", 20) * scale), 0, 0],
+      skin_smooth: [pct("amount", 50), 0, 0, 0],
     };
     // Effects with an "amount" parameter scale their strength by it (the catalog default gives 1x).
     const AMOUNT_DEFAULTS: Record<string, number> = { film_grain: 25, sharpen: 40, chromatic_aberration: 20 };

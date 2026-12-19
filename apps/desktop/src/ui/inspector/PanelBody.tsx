@@ -1,5 +1,6 @@
 import {
   ADJUST_PRESETS,
+  AUDIO_EFFECTS_CATALOG,
   COLOR_GRADE_KEYS,
   EFFECTS_CATALOG,
   FILTERS_CATALOG,
@@ -445,7 +446,34 @@ function VolumePanel({ el, call }: { el: Extract<Element, { type: "video" | "aud
   return (
     <>
       <Slider label={t("Volume")} value={db(el.volume)} min={-60} max={20} step={0.5} format={(v) => `${v.toFixed(1)} dB`} onCommit={(v) => call("setSound", { volumeDb: v })} />
+      <Slider reset={0} label={t("Pitch")} value={el.pitchSemitones ?? 0} min={-12} max={12} step={0.5} format={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} st`} onCommit={(v) => call("setPitch", { semitones: v })} />
       <Toggle label={t("Mute")} value={el.muted} onChange={(v) => call("setSound", { muted: v })} />
+      <div className="section-title" style={{ marginTop: 10 }}>{t("Voice changers & FX")}</div>
+      {(el.audioEffects ?? []).map((fx) => {
+        const def = AUDIO_EFFECTS_CATALOG.find((c) => c.id === fx.effectId);
+        return (
+          <div key={fx.instanceId} style={{ borderBottom: "1px solid var(--line)", paddingBottom: 6, marginBottom: 6 }}>
+            <div className="row">
+              <b className="grow" style={{ flex: 1 }}>{def?.name ?? fx.effectId}</b>
+              <button className="icon ghost" title={t("Remove")} aria-label={t("Remove")} onClick={() => call("applyAudioEffect", { effectId: fx.effectId, instanceId: fx.instanceId, remove: true })}>
+                <EditorIcon name="close" size={14} />
+              </button>
+            </div>
+            <Slider reset={100} label={t("Intensity")} min={0} max={100} step={1} value={fx.intensity} onCommit={(v) => call("applyAudioEffect", { effectId: fx.effectId, instanceId: fx.instanceId, intensity: v })} />
+          </div>
+        );
+      })}
+      <select
+        aria-label={t("Add audio effect")}
+        value=""
+        onChange={(e) => { if (e.target.value) call("applyAudioEffect", { effectId: e.target.value }); }}
+        style={{ width: "100%", marginBottom: 6 }}
+      >
+        <option value="">{t("Add audio effect")}…</option>
+        {AUDIO_EFFECTS_CATALOG.map((fx) => (
+          <option key={fx.id} value={fx.id}>{fx.name}</option>
+        ))}
+      </select>
       <div className="row" style={{ marginTop: 10 }}>
         <button className="ghost icon-btn" disabled={measuring} onClick={() => void measure()}>
           <EditorIcon name="gauge" size={14} /><span>{measuring ? t("Measuring…") : t("Measure loudness")}</span>

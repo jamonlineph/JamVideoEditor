@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { buildAudioPlan, clipGainAt, compositionDuration, type AudioClipPlan, type Project } from "@jamcut/core";
 import { atempoChain, decodePcm } from "../ffmpeg.js";
+import { audioEffectFilters, pitchShiftFilters } from "./sfx.js";
 
 export const MIX_SAMPLE_RATE = 48000;
 
@@ -38,6 +39,10 @@ export function clipFilterGraph(clip: AudioClipPlan): { filters?: string; filter
       pre.push(`equalizer=f=220:t=q:w=1:g=${(-ve.enhanceVoice * 0.03).toFixed(2)}`);
       pre.push(`acompressor=threshold=-18dB:ratio=${(1 + ve.enhanceVoice / 50).toFixed(2)}:attack=10:release=120:makeup=${(1 + ve.enhanceVoice / 100).toFixed(2)}`);
     }
+  }
+  if (clip.pitchSemitones) pre.push(...pitchShiftFilters(clip.pitchSemitones, MIX_SAMPLE_RATE));
+  if (clip.audioEffects?.length) {
+    for (const fx of clip.audioEffects) pre.push(...audioEffectFilters(fx, MIX_SAMPLE_RATE));
   }
   if (clip.segments.length === 1) return { filters: [...pre, ...atempoChain(clip.segments[0].rate)].join(",") };
   const span = clip.sourceDurationSourceSeconds;
@@ -149,6 +154,7 @@ export async function renderAudioMix(project: Project, opts: MixOptions = {}): P
       const window = opts.playbackWindow ? decodeWindow(clip, rangeStart, dest.length / 2) : undefined;
       if (window && window.count === 0) return;
       const direct = window && !clip.reversed && clip.segments.length === 1 && clip.segments[0].rate === 1
+        && !clip.pitchSemitones && !clip.audioEffects?.length
         && (!clip.voiceEnhance.enabled || (!clip.voiceEnhance.reduceNoise && !clip.voiceEnhance.enhanceVoice));
       // Ordinary forward playback can seek straight to this range, with a short decode
       // lead-in for resampling. Stateful filters still see the original clip's prefix.

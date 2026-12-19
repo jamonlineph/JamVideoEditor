@@ -303,6 +303,14 @@ export const DuckingSchema = z.object({
   releaseSeconds: z.number().min(0).max(5),
 });
 
+export const AudioEffectInstanceSchema = z.object({
+  instanceId: Id,
+  effectId: z.string(),
+  intensity: z.number().min(0).max(100),
+  params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
+});
+export type AudioEffectInstance = z.infer<typeof AudioEffectInstanceSchema>;
+
 const audioProps = {
   /** Linear gain 0..10 (1 = 0 dB). */
   volume: z.number().min(0).max(10),
@@ -311,6 +319,10 @@ const audioProps = {
   fadeOutSeconds: z.number().min(0),
   voiceEnhance: VoiceEnhanceSchema,
   ducking: DuckingSchema,
+  /** Optional pitch shift in semitones (-12..12), independent of clip speed. */
+  pitchSemitones: z.number().min(-12).max(12).optional(),
+  /** Optional stack of non-destructive audio FX / voice changers. */
+  audioEffects: z.array(AudioEffectInstanceSchema).optional(),
 };
 
 // ---------------------------------------------------------------- text

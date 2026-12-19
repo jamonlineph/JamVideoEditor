@@ -3,6 +3,7 @@ import {
   BeatDensitySchema,
   ExportSettingsSchema,
   addBeatMarker,
+  applyAudioEffect,
   gainToDb,
   removeBeatMarker,
   requireElement,
@@ -10,6 +11,7 @@ import {
   setDucking,
   setExportSettings,
   setFade,
+  setPitch,
   setSound,
   setVoiceEnhance,
 } from "@jamcut/core";
@@ -96,6 +98,72 @@ export const audioTools = [
     description: "Beat marker density: off, lowest, low, medium, high, extreme.",
     input: z.object({ density: BeatDensitySchema, expectedVersion }),
     handler: (a, ctx) => mutate(ctx, "Beat density", (c) => setBeatDensity(c, a.density), { expectedVersion: a.expectedVersion, skipFinalize: true }),
+  }),
+  defineTool({
+    name: "setPitch",
+    title: "Set pitch shift",
+    category: "audio",
+    description: "Shift pitch in semitones (-12..12) without changing clip speed.",
+    input: z.object({ elementId: z.string().optional(), semitones: z.number().min(-12).max(12), expectedVersion }),
+    handler: ({ elementId, semitones, expectedVersion: ev }, ctx) => {
+      const id = resolveElementId(ctx, elementId);
+      return mutate(ctx, "Pitch shift", (c) => setPitch(c, requireElement(c.draft, id), semitones), { expectedVersion: ev }, () => {
+        const el = ctx.host.project.elements[id] as { pitchSemitones?: number };
+        return { pitchSemitones: el.pitchSemitones ?? 0 };
+      });
+    },
+  }),
+  defineTool({
+    name: "applyAudioEffect",
+    title: "Apply audio effect",
+    category: "audio",
+    description: "Add, update, or remove a voice changer or audio FX preset (see listCatalog kind 'audioEffects') on a video/audio element.",
+    input: z.object({
+      elementId: z.string().optional(),
+      effectId: z.string(),
+      instanceId: z.string().optional(),
+      intensity: z.number().min(0).max(100).optional(),
+      params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(),
+      remove: z.boolean().optional(),
+      expectedVersion,
+    }),
+    handler: ({ elementId, effectId, expectedVersion: ev, ...opts }, ctx) => {
+      const id = resolveElementId(ctx, elementId);
+      return mutate(ctx, opts.remove ? "Remove audio effect" : "Audio effect", (c) => applyAudioEffect(c, requireElement(c.draft, id), effectId, opts), { expectedVersion: ev }, (inst) => ({ effect: inst }));
+    },
+  }),
+  defineTool({
+    name: "previewSoundEffect",
+    title: "Preview sound effect",
+    category: "audio",
+    description: "Synthesize and cache a built-in procedural SFX WAV file and return its path for instant preview.",
+    input: z.object({ sfxId: z.string(), durationSeconds: z.number().min(0.05).max(30).optional() }),
+    readOnly: true,
+    handler: ({ sfxId, durationSeconds }, ctx) => ctx.host.audio.ensureSfxFile(sfxId, durationSeconds),
+  }),
+  defineTool({
+    name: "addSoundEffect",
+    title: "Add sound effect",
+    category: "audio",
+    description: "Synthesize and insert a built-in procedural SFX (see listCatalog kind 'sfx') onto the timeline at `start` (default: playhead).",
+    input: z.object({
+      sfxId: z.string(),
+      start: z.number().min(0).optional(),
+      durationSeconds: z.number().min(0.05).max(30).optional(),
+      volume: z.number().min(0).max(10).optional(),
+      expectedVersion,
+    }),
+    handler: ({ sfxId, start, durationSeconds, volume, expectedVersion: ev }, ctx) =>
+      ctx.host.audio.addSfx(sfxId, { start, durationSeconds, volume, source: ctx.source, expectedVersion: ev }),
+  }),
+  defineTool({
+    name: "addTransitionSfx",
+    title: "Add transition SFX",
+    category: "audio",
+    description: "Automatically place matching whoosh/glitch/riser SFX centered on every main-track transition.",
+    input: z.object({ sfxId: z.string().optional(), volume: z.number().min(0).max(10).optional(), expectedVersion }),
+    handler: ({ sfxId, volume, expectedVersion: ev }, ctx) =>
+      ctx.host.audio.addTransitionSfx({ sfxId, volume, source: ctx.source, expectedVersion: ev }),
   }),
 ];
 

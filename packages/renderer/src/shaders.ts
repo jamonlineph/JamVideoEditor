@@ -404,11 +404,214 @@ void main() {
     vec3 despilled = clamp(fromYCbCr(dot(rgb, LUMA), cc - dir * toward * uParams2.y), 0.0, 1.0);
     float alpha = mix(1.0, keep, uAmount);
     c = vec4(mix(rgb, despilled, uAmount) * c.a * alpha, c.a * alpha);
+#elif EFFECT_TYPE == 24 // halation: threshold, amount
+    vec3 accH = vec3(0.0);
+    float tw = 0.0;
+    for (int i = -6; i <= 6; i++) {
+      for (int j = -1; j <= 1; j++) {
+        vec2 o = vec2(float(i) * 3.0, float(j) * 5.0) * uTexel;
+        vec3 s = unpremul(texture(uTex, vUv + o));
+        float hi = smoothstep(uParams.x, min(1.0, uParams.x + 0.2), dot(s, LUMA));
+        float w = exp(-float(i * i) / 14.0);
+        accH += s * hi * w;
+        tw += w;
+      }
+    }
+    vec3 halo = (accH / tw) * vec3(1.45, 0.38, 0.14) * (uParams.y * 1.4) * uAmount;
+    c.rgb = min(c.rgb + halo * c.a, vec3(c.a));
+#elif EFFECT_TYPE == 25 // anamorphic flare: threshold, hue deg
+    vec3 streak = vec3(0.0);
+    for (int i = -12; i <= 12; i++) {
+      vec3 s = unpremul(texture(uTex, vUv + vec2(float(i) * 0.012, 0.0)));
+      float hi = smoothstep(uParams.x, 1.0, dot(s, LUMA));
+      streak += hi * exp(-abs(float(i)) / 5.5) * hueColor(uParams.y);
+    }
+    c.rgb = min(c.rgb + streak * 0.16 * uAmount * c.a, vec3(c.a));
+#elif EFFECT_TYPE == 26 // starburst: threshold, length 0..1
+    vec3 star = vec3(0.0);
+    for (int d = 0; d < 3; d++) {
+      float a = float(d) * 1.0472 + 0.35;
+      vec2 dir = vec2(cos(a), sin(a)) * shortUv() * (0.012 + uParams.y * 0.02);
+      for (int i = -6; i <= 6; i++) {
+        vec3 s = unpremul(texture(uTex, vUv + dir * float(i)));
+        float hi = smoothstep(uParams.x, 1.0, dot(s, LUMA));
+        star += s * hi * exp(-abs(float(i)) / 2.6);
+      }
+    }
+    c.rgb = min(c.rgb + star * 0.06 * uAmount * c.a, vec3(c.a));
+#elif EFFECT_TYPE == 27 // super_8: scratches 0..1, flicker 0..1
+    float f = floor(uSeconds * 18.0);
+    vec2 weave = vec2(noise1(f * 1.7) - 0.5, noise1(f * 2.3 + 9.0) - 0.5) * 0.008 * uAmount;
+    vec2 uv = clamp(vUv + weave, 0.0, 1.0);
+    vec4 b8 = texture(uTex, uv);
+    vec3 col = unpremul(b8);
+    // Warm vintage Kodak-like fade
+    col = mix(col, vec3(dot(col, LUMA)), 0.18);
+    col *= vec3(1.06, 0.99, 0.85);
+    col = col * 0.88 + 0.06;
+    float flick = 1.0 + (noise1(uSeconds * 14.0) - 0.5) * 0.28 * uParams.y;
+    col *= flick;
+    float scratchX = hash(vec2(f, 11.0));
+    float scratch = step(0.992, 1.0 - abs(uv.x - scratchX)) * step(0.35, hash(vec2(f, 4.0))) * uParams.x;
+    col += scratch * 0.55;
+    float dust = step(0.9985, hash(floor(uv * 220.0) + f)) * uParams.x;
+    col *= 1.0 - dust * 0.7;
+    float vig = 1.0 - smoothstep(0.5, 1.15, distance(vUv, vec2(0.5)) * 1.45) * 0.45;
+    c = mix(c, vec4(clamp(col * vig, 0.0, 1.0) * b8.a, b8.a), uAmount);
+#elif EFFECT_TYPE == 28 // crt: curvature 0..1, scanlines 0..1
+    vec2 q = vUv * 2.0 - 1.0;
+    float k = uParams.x * 0.28;
+    q *= 1.0 + k * dot(q, q);
+    vec2 uv = q * 0.5 + 0.5;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { c = vec4(0.0, 0.0, 0.0, 1.0); }
+    else {
+      float ca = 0.0025;
+      vec3 rgbC = vec3(texture(uTex, uv + vec2(ca, 0.0)).r, texture(uTex, uv).g, texture(uTex, uv - vec2(ca, 0.0)).b);
+      float scan = 1.0 - uParams.y * 0.32 * (0.5 + 0.5 * sin(uv.y / uTexel.y * 1.6));
+      float triad = 1.0 - uParams.y * 0.1 * (0.5 + 0.5 * sin(uv.x / uTexel.x * 2.1));
+      float vig = 1.0 - smoothstep(0.65, 1.35, length(q)) * 0.4;
+      c = mix(c, vec4(clamp(rgbC * scan * triad * vig, 0.0, 1.0), 1.0), uAmount);
+    }
+#elif EFFECT_TYPE == 29 // thermal: contrast 0..1
+    float l = dot(unpremul(c), LUMA);
+    l = clamp((l - 0.5) * (0.8 + uParams.x * 1.2) + 0.5, 0.0, 1.0);
+    vec3 heat = mix(vec3(0.06, 0.02, 0.35), vec3(0.05, 0.45, 0.85), smoothstep(0.0, 0.28, l));
+    heat = mix(heat, vec3(0.85, 0.15, 0.45), smoothstep(0.25, 0.58, l));
+    heat = mix(heat, vec3(1.0, 0.65, 0.05), smoothstep(0.55, 0.82, l));
+    heat = mix(heat, vec3(1.0, 0.98, 0.85), smoothstep(0.8, 1.0, l));
+    c = mix(c, vec4(heat * c.a, c.a), uAmount);
+#elif EFFECT_TYPE == 30 // night_vision: noise 0..1
+    float l = dot(unpremul(c), LUMA);
+    float n = (hash(vUv * 512.0 + uTime) - 0.5) * uParams.x * 0.35;
+    float scan = 0.9 + 0.1 * sin(vUv.y / uTexel.y * 1.5);
+    float vig = 1.0 - smoothstep(0.55, 1.05, distance(vUv, vec2(0.5)) * 1.4) * 0.75;
+    vec3 nv = vec3(0.18, 1.0, 0.32) * clamp(pow(l, 0.75) * 1.25 + n, 0.0, 1.0) * scan * vig;
+    c = mix(c, vec4(nv * c.a, c.a), uAmount);
+#elif EFFECT_TYPE == 31 // negative: contrast 0..1
+    vec3 inv = 1.0 - unpremul(c);
+    inv = clamp((inv - 0.5) * (0.8 + uParams.x * 0.8) + 0.5, 0.0, 1.0);
+    c = mix(c, vec4(inv * c.a, c.a), uAmount);
+#elif EFFECT_TYPE == 32 // comic / cel shade: levels, edge 0..1
+    vec3 base = unpremul(c);
+    float lv = max(uParams.x, 2.0);
+    vec3 poster = floor(base * lv + 0.5) / lv;
+    float lx = dot(unpremul(texture(uTex, vUv + vec2(uTexel.x, 0.0))), LUMA) - dot(unpremul(texture(uTex, vUv - vec2(uTexel.x, 0.0))), LUMA);
+    float ly = dot(unpremul(texture(uTex, vUv + vec2(0.0, uTexel.y))), LUMA) - dot(unpremul(texture(uTex, vUv - vec2(0.0, uTexel.y))), LUMA);
+    float ink = smoothstep(0.08, 0.24, length(vec2(lx, ly))) * uParams.y;
+    c = mix(c, vec4(poster * (1.0 - ink * 0.92) * c.a, c.a), uAmount);
+#elif EFFECT_TYPE == 33 // neon_edges: hue deg, threshold 0..1
+    float lx = dot(unpremul(texture(uTex, vUv + vec2(uTexel.x * 1.5, 0.0))), LUMA) - dot(unpremul(texture(uTex, vUv - vec2(uTexel.x * 1.5, 0.0))), LUMA);
+    float ly = dot(unpremul(texture(uTex, vUv + vec2(0.0, uTexel.y * 1.5))), LUMA) - dot(unpremul(texture(uTex, vUv - vec2(0.0, uTexel.y * 1.5))), LUMA);
+    float e = smoothstep(uParams.y * 0.4, uParams.y * 0.4 + 0.18, length(vec2(lx, ly)));
+    vec3 neon = hueColor(uParams.x) * e * 1.45;
+    c = mix(c, vec4(clamp(unpremul(c) * 0.15 + neon, 0.0, 1.0) * c.a, c.a), uAmount);
+#elif EFFECT_TYPE == 34 // wave: amount 0..1, speed
+    float t = uSeconds * uParams.y;
+    vec2 w = vec2(sin(vUv.y * 18.0 + t * 2.2), cos(vUv.x * 14.0 + t * 1.8)) * uParams.x * 0.025 * uAmount;
+    c = texture(uTex, clamp(vUv + w, 0.0, 1.0));
+#elif EFFECT_TYPE == 35 // swirl: amount 0..1, radius 0..1
+    vec2 p = (vUv - 0.5) * vec2(aspect(), 1.0);
+    float dist = length(p);
+    float rad = max(uParams.y * 0.8, 0.05);
+    float f = max(0.0, 1.0 - dist / rad);
+    float ang = f * f * uParams.x * 4.2 * uAmount;
+    vec2 q = vec2(p.x * cos(ang) - p.y * sin(ang), p.x * sin(ang) + p.y * cos(ang)) / vec2(aspect(), 1.0) + 0.5;
+    c = texture(uTex, clamp(q, 0.0, 1.0));
+#elif EFFECT_TYPE == 36 // grid_mirror: tiles 2..4
+    float tiles = floor(max(2.0, min(4.0, uParams.x)) + 0.5);
+    vec2 uv = fract(vUv * tiles);
+    c = mix(c, texture(uTex, uv), uAmount);
+#elif EFFECT_TYPE == 37 // handheld: amount 0..1, speed
+    float t = uSeconds * max(uParams.y, 0.1);
+    float s = uParams.x * uAmount;
+    vec2 off = vec2(sin(t * 1.3) * 0.6 + sin(t * 2.7) * 0.4, cos(t * 1.1) * 0.7 + sin(t * 2.1) * 0.3) * s * 0.025;
+    float rot = sin(t * 0.9) * s * 0.03;
+    float zoom = 1.0 + s * 0.08;
+    vec2 p = (vUv - 0.5) / zoom;
+    p = vec2(p.x * cos(rot) - p.y * sin(rot), p.x * sin(rot) + p.y * cos(rot)) + 0.5 + off;
+    c = texture(uTex, clamp(p, 0.0, 1.0));
+#elif EFFECT_TYPE == 38 // tv_static: amount 0..1
+    float f = floor(uSeconds * 30.0);
+    float snow = hash(floor(vUv / (uTexel * 2.0)) + f * 3.17);
+    float band = step(0.92, hash(vec2(floor(vUv.y * 24.0), f)));
+    c = mix(c, vec4(vec3(mix(snow, 1.0, band * 0.35)) * c.a, c.a), uParams.x * uAmount * 0.85);
+#elif EFFECT_TYPE == 39 // rgb_echo: amount 0..1, angle rad
+    vec2 d = vec2(cos(uParams.y), sin(uParams.y)) * uParams.x * 0.035 * uAmount;
+    vec4 e1 = texture(uTex, clamp(vUv - d, 0.0, 1.0));
+    vec4 e2 = texture(uTex, clamp(vUv - d * 2.0, 0.0, 1.0));
+    vec3 outRgb = unpremul(c) * 0.6 + vec3(e1.r, c.g, e2.b) * 0.45;
+    c = vec4(clamp(outRgb, 0.0, 1.0) * c.a, c.a);
+#elif EFFECT_TYPE == 40 // spin_blur: amount 0..1
+    vec2 p = vUv - 0.5;
+    vec4 accS = vec4(0.0);
+    float maxA = uParams.x * 0.22 * uAmount;
+    for (int i = -6; i <= 6; i++) {
+      float a = maxA * float(i) / 6.0;
+      vec2 q = vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)) + 0.5;
+      accS += texture(uTex, clamp(q, 0.0, 1.0));
+    }
+    c = accS / 13.0;
+#elif EFFECT_TYPE == 41 // sunbeams: angle rad, amount 0..1
+    vec2 dir = vec2(cos(uParams.x), sin(uParams.x));
+    float ray = 0.0;
+    for (int i = 0; i < 12; i++) {
+      vec2 sUv = clamp(vUv - dir * (float(i) * 0.03), 0.0, 1.0);
+      float l = dot(unpremul(texture(uTex, sUv)), LUMA);
+      ray += smoothstep(0.55, 1.0, l) * (1.0 - float(i) / 12.0);
+    }
+    c.rgb = min(c.rgb + vec3(1.0, 0.92, 0.72) * (ray / 12.0) * uParams.y * 1.4 * uAmount * c.a, vec3(c.a));
+#elif EFFECT_TYPE == 42 // duotone: shadowHue, highlightHue
+    float l = dot(unpremul(c), LUMA);
+    vec3 sh = hueColor(uParams.x) * 0.55;
+    vec3 hi = mix(hueColor(uParams.y), vec3(1.0), 0.22);
+    c = mix(c, vec4(mix(sh, hi, smoothstep(0.05, 0.95, l)) * c.a, c.a), uAmount);
+#elif EFFECT_TYPE == 43 // bloom_mist: threshold, softness
+    vec3 mist = vec3(0.0);
+    float tw = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float a = float(i) * 2.39996;
+      float r = sqrt((float(i) + 0.5) / 16.0) * (0.015 + uParams.y * 0.04) * shortUv().x * 1080.0;
+      vec2 o = vec2(cos(a), sin(a)) * uTexel * r;
+      vec3 s = unpremul(texture(uTex, clamp(vUv + o, 0.0, 1.0)));
+      float hi = smoothstep(uParams.x, min(1.0, uParams.x + 0.35), dot(s, LUMA));
+      mist += s * hi;
+      tw += 1.0;
+    }
+    vec3 col = 1.0 - (1.0 - unpremul(c)) * (1.0 - (mist / tw) * uAmount * 0.9);
+    c = vec4(clamp(col, 0.0, 1.0) * c.a, c.a);
+#elif EFFECT_TYPE == 44 // color_vignette: uParams = color rgb, softness
+    float d = distance(vUv, vec2(0.5)) * 1.41421;
+    float soft = mix(0.2, 0.9, uParams.w);
+    float m = smoothstep(1.0 - soft, 1.0, d) * uAmount;
+    c.rgb = mix(c.rgb, uParams.rgb * c.a, m * 0.85);
+#elif EFFECT_TYPE == 45 // skin_smooth: amount 0..1
+    vec3 rgb = unpremul(c);
+    vec2 cc = toCbCr(rgb);
+    // Warm skin-tone chroma mask
+    float skin = 1.0 - smoothstep(0.04, 0.16, distance(cc, vec2(-0.07, 0.13)));
+    vec3 acc = vec3(0.0);
+    float wsum = 0.0;
+    for (int y = -2; y <= 2; y++) {
+      for (int x = -2; x <= 2; x++) {
+        vec3 s = unpremul(texture(uTex, vUv + vec2(float(x), float(y)) * uTexel * 2.2));
+        float w = exp(-float(x * x + y * y) / 5.0) * exp(-dot(s - rgb, s - rgb) / 0.045);
+        acc += s * w;
+        wsum += w;
+      }
+    }
+    c = vec4(mix(rgb, acc / wsum, skin * uParams.x * uAmount) * c.a, c.a);
+#elif EFFECT_TYPE == 46 // datamosh: amount 0..1, blockSize px
+    float f = floor(uSeconds * 12.0);
+    vec2 blk = uTexel * max(uParams.y, 4.0);
+    vec2 cell = floor(vUv / blk);
+    float active = step(0.62 - uParams.x * 0.35, hash(cell + f * 1.7));
+    vec2 smear = (vec2(hash(cell * 1.3 + f), hash(cell * 2.1 - f)) - 0.5) * 0.18 * uParams.x * active * uAmount;
+    c = mix(c, texture(uTex, clamp(vUv + smear, 0.0, 1.0)), active * uAmount);
 #endif
   outColor = c;
 }`;
 
-/** Effects limited to a subject mask: 1 background_blur, 2 subject_glow, 3 outline. */
+/** Effects limited to a subject mask: 1 background_blur, 2 subject_glow, 3 outline, 4 subject_color_pop, 5 subject_censor. */
 export const SUBJECT_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
@@ -418,6 +621,8 @@ uniform sampler2D uMaskBlur;
 uniform int uType;
 uniform vec3 uColor;
 uniform float uAmount;
+uniform vec2 uTexel;
+uniform float uSize;
 in vec2 vUv;
 out vec4 outColor;
 void main() {
@@ -430,14 +635,28 @@ void main() {
     float g = texture(uMaskBlur, vUv).r;
     float halo = clamp(g * 1.8, 0.0, 1.0) * (1.0 - m) * uAmount;
     outColor = vec4(min(c.rgb + uColor * halo, vec3(1.0)), max(c.a, halo));
-  } else {
+  } else if (uType == 3) {
     float g = texture(uMaskBlur, vUv).r;
     float ring = smoothstep(0.02, 0.12, g) * (1.0 - smoothstep(0.35, 0.6, m)) * uAmount;
     outColor = mix(c, vec4(uColor, 1.0), ring);
+  } else if (uType == 4) {
+    float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 bg = mix(vec3(l), c.rgb, clamp(uColor.r, 0.0, 1.0));
+    outColor = mix(c, mix(vec4(bg, c.a), c, m), uAmount);
+  } else {
+    vec2 cell = max(uTexel * max(uSize, 4.0), vec2(0.002));
+    vec4 pix = texture(uTex, (floor(vUv / cell) + 0.5) * cell);
+    outColor = mix(c, mix(c, pix, m), uAmount);
   }
 }`;
 
-export const SUBJECT_TYPES: Record<string, number> = { background_blur: 1, subject_glow: 2, outline: 3 };
+export const SUBJECT_TYPES: Record<string, number> = {
+  background_blur: 1,
+  subject_glow: 2,
+  outline: 3,
+  subject_color_pop: 4,
+  subject_censor: 5,
+};
 
 /** Composites a premultiplied layer over the opaque backdrop with a blend mode. */
 export const BLEND_FS = `#version 300 es
@@ -557,6 +776,139 @@ void main() {
 #elif TRANSITION_TYPE == 17 // flash: cut under a white flash
     float w = pow(1.0 - abs(2.0 * p - 1.0), 2.0);
     c = mix(p < 0.5 ? a : b, vec4(1.0), w);
+#elif TRANSITION_TYPE == 18 // whip_pan_right
+    vec4 s = vec4(0.0);
+    float blur = sin(3.14159 * p) * 0.12;
+    for (int i = -6; i <= 6; i++) {
+      vec2 w = uv + vec2(float(i) / 6.0 * blur, 0.0);
+      s += w.x > e ? texture(uFrom, w - vec2(e, 0.0)) : texture(uTo, w + vec2(1.0 - e, 0.0));
+    }
+    c = s / 13.0;
+#elif TRANSITION_TYPE == 19 // whip_pan_up
+    vec4 s = vec4(0.0);
+    float blur = sin(3.14159 * p) * 0.12;
+    for (int i = -6; i <= 6; i++) {
+      vec2 w = uv + vec2(0.0, float(i) / 6.0 * blur);
+      s += w.y < 1.0 - e ? texture(uFrom, w + vec2(0.0, e)) : texture(uTo, w - vec2(0.0, 1.0 - e));
+    }
+    c = s / 13.0;
+#elif TRANSITION_TYPE == 20 // whip_pan_down
+    vec4 s = vec4(0.0);
+    float blur = sin(3.14159 * p) * 0.12;
+    for (int i = -6; i <= 6; i++) {
+      vec2 w = uv + vec2(0.0, float(i) / 6.0 * blur);
+      s += w.y > e ? texture(uFrom, w - vec2(0.0, e)) : texture(uTo, w + vec2(0.0, 1.0 - e));
+    }
+    c = s / 13.0;
+#elif TRANSITION_TYPE == 21 // zoom_blur_in
+    float s = sin(3.14159 * p) * 0.25;
+    vec4 sa = vec4(0.0), sb = vec4(0.0);
+    for (int i = 0; i < 10; i++) {
+      float z = 1.0 + s * float(i) / 9.0;
+      sa += texture(uFrom, (uv - 0.5) / (z + e * 0.6) + 0.5);
+      sb += texture(uTo, (uv - 0.5) / (1.0 + (1.0 - e) * 0.6 + s * float(i) / 9.0) + 0.5);
+    }
+    c = mix(sa, sb, e) / 10.0;
+#elif TRANSITION_TYPE == 22 // zoom_blur_out
+    float s = sin(3.14159 * p) * 0.25;
+    vec4 sa = vec4(0.0), sb = vec4(0.0);
+    for (int i = 0; i < 10; i++) {
+      float z = 1.0 + s * float(i) / 9.0;
+      sa += texture(uFrom, (uv - 0.5) * (1.0 + e * 0.6) / z + 0.5);
+      sb += texture(uTo, (uv - 0.5) * (1.0 + (1.0 - e) * 0.6) / z + 0.5);
+    }
+    c = mix(sa, sb, e) / 10.0;
+#elif TRANSITION_TYPE == 23 // pull_in (zoom + micro shake)
+    float shake = sin(p * 42.0) * sin(3.14159 * p) * 0.018;
+    vec2 q = (uv - 0.5) / (1.0 + sin(3.14159 * p) * 0.35) + 0.5 + vec2(shake, -shake * 0.6);
+    c = mix(texture(uFrom, clamp(q, 0.0, 1.0)), texture(uTo, clamp(q, 0.0, 1.0)), smoothstep(0.35, 0.65, p));
+#elif TRANSITION_TYPE == 24 || TRANSITION_TYPE == 25 // rotate_cw / rotate_ccw
+    float dir = (TRANSITION_TYPE == 24) ? 1.0 : -1.0;
+    float ang = dir * sin(3.14159 * p) * 1.5708;
+    vec2 q = (uv - 0.5) * vec2(uAspect, 1.0);
+    q = vec2(q.x * cos(ang) - q.y * sin(ang), q.x * sin(ang) + q.y * cos(ang)) / vec2(uAspect, 1.0) + 0.5;
+    c = p < 0.5 ? texture(uFrom, clamp(q, 0.0, 1.0)) : texture(uTo, clamp(q, 0.0, 1.0));
+#elif TRANSITION_TYPE == 26 // flip_3d (horizontal card flip)
+    float scaleX = max(0.01, abs(cos(p * 3.14159)));
+    float qx = (uv.x - 0.5) / scaleX + 0.5;
+    float qy = (uv.y - 0.5) * (1.0 + (1.0 - scaleX) * 0.12) + 0.5;
+    if (qx < 0.0 || qx > 1.0 || qy < 0.0 || qy > 1.0) c = vec4(0.0, 0.0, 0.0, 1.0);
+    else c = p < 0.5 ? texture(uFrom, vec2(qx, qy)) : texture(uTo, vec2(qx, qy));
+#elif TRANSITION_TYPE == 27 // cube_3d
+    if (uv.x < 1.0 - e) {
+      float fx = uv.x / max(1.0 - e, 0.001);
+      float fy = (uv.y - 0.5) / mix(1.0, 0.78, e * fx) + 0.5;
+      c = (fy < 0.0 || fy > 1.0) ? vec4(0.0, 0.0, 0.0, 1.0) : texture(uFrom, vec2(fx, fy)) * mix(1.0, 0.55, e);
+    } else {
+      float bx = (uv.x - (1.0 - e)) / max(e, 0.001);
+      float by = (uv.y - 0.5) / mix(0.78, 1.0, bx + e * (1.0 - bx)) + 0.5;
+      c = (by < 0.0 || by > 1.0) ? vec4(0.0, 0.0, 0.0, 1.0) : texture(uTo, vec2(bx, by)) * mix(0.55, 1.0, e);
+    }
+#elif TRANSITION_TYPE == 28 // light_leak_wipe
+    float glow = exp(-pow((uv.x - e) * 3.8, 2.0)) * sin(3.14159 * p);
+    vec4 base = mix(a, b, smoothstep(-0.18, 0.18, e - uv.x));
+    c = vec4(min(base.rgb + vec3(1.0, 0.58, 0.2) * glow * 1.15, vec3(1.0)), 1.0);
+#elif TRANSITION_TYPE == 29 // film_burn
+    float burn = smoothstep(0.0, 1.0, sin(3.14159 * p) * (1.2 - 0.6 * abs(uv.y - 0.5)));
+    vec3 flame = mix(vec3(0.95, 0.22, 0.04), vec3(1.0, 0.92, 0.45), pow(burn, 1.6));
+    c = vec4(min(mix(p < 0.5 ? a.rgb : b.rgb, flame, burn * 0.92), vec3(1.0)), 1.0);
+#elif TRANSITION_TYPE == 30 // film_roll
+    float y = fract(uv.y + e);
+    float bar = smoothstep(0.03, 0.0, abs(fract(uv.y + e) - 0.02));
+    c = (uv.y + e < 1.0 ? texture(uFrom, vec2(uv.x, y)) : texture(uTo, vec2(uv.x, y))) * (1.0 - bar * 0.9);
+#elif TRANSITION_TYPE == 31 // rgb_split_cut
+    float burst = sin(3.14159 * p);
+    float ca = 0.065 * burst;
+    vec4 base = p < 0.5 ? a : b;
+    c = vec4(
+      p < 0.5 ? texture(uFrom, clamp(uv + vec2(ca, 0.0), 0.0, 1.0)).r : texture(uTo, clamp(uv + vec2(ca, 0.0), 0.0, 1.0)).r,
+      base.g,
+      p < 0.5 ? texture(uFrom, clamp(uv - vec2(ca, 0.0), 0.0, 1.0)).b : texture(uTo, clamp(uv - vec2(ca, 0.0), 0.0, 1.0)).b,
+      1.0
+    );
+#elif TRANSITION_TYPE == 32 // tv_off (CRT collapse)
+    if (p < 0.5) {
+      float t = p * 2.0;
+      float sy = max(0.004, 1.0 - t * t);
+      float sx = t > 0.7 ? max(0.005, 1.0 - (t - 0.7) / 0.3) : 1.0;
+      vec2 q = (uv - 0.5) / vec2(sx, sy) + 0.5;
+      bool inB = q.x >= 0.0 && q.x <= 1.0 && q.y >= 0.0 && q.y <= 1.0;
+      c = inB ? mix(texture(uFrom, q), vec4(1.0), t * 0.65) : vec4(0.0, 0.0, 0.0, 1.0);
+    } else {
+      float t = (1.0 - p) * 2.0;
+      float sy = max(0.004, 1.0 - t * t);
+      vec2 q = (uv - 0.5) / vec2(1.0, sy) + 0.5;
+      c = (q.y >= 0.0 && q.y <= 1.0) ? mix(texture(uTo, q), vec4(1.0), t * 0.5) : vec4(0.0, 0.0, 0.0, 1.0);
+    }
+#elif TRANSITION_TYPE == 33 // pixel_dissolve
+    float sz = 1.0 + sin(3.14159 * p) * 64.0;
+    vec2 cell = vec2(sz / (uAspect * 100.0), sz / 100.0);
+    vec2 puv = (floor(uv / cell) + 0.5) * cell;
+    c = mix(texture(uFrom, clamp(puv, 0.0, 1.0)), texture(uTo, clamp(puv, 0.0, 1.0)), e);
+#elif TRANSITION_TYPE == 34 // wipe_right
+    c = mix(a, b, smoothstep(-0.02, 0.02, e - uv.x));
+#elif TRANSITION_TYPE == 35 // wipe_up
+    c = mix(a, b, smoothstep(-0.02, 0.02, uv.y - (1.0 - e)));
+#elif TRANSITION_TYPE == 36 // wipe_down
+    c = mix(a, b, smoothstep(-0.02, 0.02, e - uv.y));
+#elif TRANSITION_TYPE == 37 // diagonal_wipe
+    float d = (uv.x + uv.y) * 0.5;
+    c = mix(a, b, smoothstep(-0.025, 0.025, e - d));
+#elif TRANSITION_TYPE == 38 // clock_wipe
+    vec2 q = uv - 0.5;
+    float ang = mod(atan(q.x, -q.y), 6.2831853) / 6.2831853;
+    c = mix(a, b, smoothstep(-0.01, 0.01, e - ang));
+#elif TRANSITION_TYPE == 39 // barn_door
+    c = mix(a, b, smoothstep(-0.02, 0.02, e * 0.5 - abs(uv.x - 0.5)));
+#elif TRANSITION_TYPE == 40 // iris_close
+    float d = length((uv - 0.5) * vec2(uAspect, 1.0));
+    float r = (1.0 - e) * length(vec2(uAspect, 1.0)) * 0.5;
+    c = mix(a, b, smoothstep(-0.006, 0.006, d - r));
+#elif TRANSITION_TYPE == 41 // heart_reveal
+    vec2 q = (uv - 0.5) * vec2(uAspect, -1.0) / max(0.001, e * 1.65);
+    q.y += 0.25;
+    float hs = q.x * q.x + pow(q.y - sqrt(max(0.0, abs(q.x))), 2.0) - 0.6;
+    c = mix(b, a, smoothstep(-0.03, 0.03, hs));
 #else
   c = mix(a, b, p);
 #endif
@@ -567,21 +919,45 @@ export const TRANSITION_TYPES: Record<string, number> = {
   dissolve: 0,
   blur_dissolve: 14,
   spin: 13,
+  rotate_cw: 24,
+  rotate_ccw: 25,
+  flip_3d: 26,
+  cube_3d: 27,
   glitch: 15,
+  rgb_split_cut: 31,
+  pixel_dissolve: 33,
   fade_black: 1,
   fade_white: 2,
   flash: 17,
+  light_leak_wipe: 28,
+  film_burn: 29,
+  film_roll: 30,
+  tv_off: 32,
   slide_left: 3,
   slide_right: 4,
   slide_up: 5,
   slide_down: 6,
   push_left: 7,
   whip_pan: 16,
+  whip_pan_right: 18,
+  whip_pan_up: 19,
+  whip_pan_down: 20,
+  pull_in: 23,
   push_up: 8,
   zoom_in: 9,
   zoom_out: 10,
+  zoom_blur_in: 21,
+  zoom_blur_out: 22,
   wipe_left: 11,
+  wipe_right: 34,
+  wipe_up: 35,
+  wipe_down: 36,
+  diagonal_wipe: 37,
+  clock_wipe: 38,
+  barn_door: 39,
   circle_reveal: 12,
+  iris_close: 40,
+  heart_reveal: 41,
 };
 
 /** Transition ids drawn with their own shader (others fall back to a dissolve). */
@@ -626,6 +1002,29 @@ export const EFFECT_TYPES: Record<string, number> = {
   zoom_pulse: 21,
   denoise: 22,
   chroma_key: 23,
+  halation: 24,
+  anamorphic_flare: 25,
+  starburst: 26,
+  super_8: 27,
+  crt: 28,
+  thermal: 29,
+  night_vision: 30,
+  negative: 31,
+  comic: 32,
+  neon_edges: 33,
+  wave: 34,
+  swirl: 35,
+  grid_mirror: 36,
+  handheld: 37,
+  tv_static: 38,
+  rgb_echo: 39,
+  spin_blur: 40,
+  sunbeams: 41,
+  duotone: 42,
+  bloom_mist: 43,
+  color_vignette: 44,
+  skin_smooth: 45,
+  datamosh: 46,
 };
 
 /** The second glow pass (adds the blurred highlights back). */

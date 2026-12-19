@@ -439,6 +439,13 @@ export const es: Record<string, string> = {
   "Relink missing file…": "Volver a vincular archivo faltante…",
   "Remove all unused media from this project": "Eliminar todos los archivos sin usar de este proyecto",
   "Remove unused media": "Eliminar archivo sin usar",
+  "Add audio effect": "Añadir efecto de audio",
+  "Add matching whoosh/glitch/riser SFX on every main-track transition": "Añadir efectos whoosh/glitch/riser en cada transición de la pista principal",
+  "All": "Todo",
+  "Auto-SFX on transitions": "Auto-SFX en transiciones",
+  "Built-in SFX": "SFX integrados",
+  "Pitch": "Tono",
   "Rename clip": "Renombrar clip",
   "Unmute all": "Activar todo el audio",
+  "Voice changers & FX": "Cambiadores de voz y FX",
 };

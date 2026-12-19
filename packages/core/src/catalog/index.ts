@@ -1,5 +1,6 @@
 import { EditError } from "../errors.js";
 import { SPEED_CURVE_PRESETS } from "../speed.js";
+import { AUDIO_EFFECTS_CATALOG, SFX_CATALOG } from "./audio.js";
 import { CAPTION_STYLES, FONTS, TEXT_ANIMATIONS, TEXT_PRESETS } from "./text.js";
 import {
   ADJUST_PRESETS,
@@ -18,6 +19,7 @@ import {
 import type { CatalogItem } from "./types.js";
 
 export * from "./types.js";
+export * from "./audio.js";
 export * from "./text.js";
 export * from "./visual.js";
 
@@ -39,6 +41,8 @@ export const CATALOG = {
   luts: { description: "Camera log to Rec.709 LUTs (applyLUT)", items: LUTS_CATALOG },
   effects: { description: "Video effects (applyEffect)", items: EFFECTS_CATALOG },
   transitions: { description: "Main-track transitions (addTransition)", items: TRANSITIONS_CATALOG },
+  sfx: { description: "Built-in procedural sound effects (addSoundEffect)", items: SFX_CATALOG },
+  audioEffects: { description: "Voice changers and audio FX (applyAudioEffect)", items: AUDIO_EFFECTS_CATALOG },
   stickers: { description: "Vector stickers (addSticker)", items: STICKERS_CATALOG },
   shapes: { description: "Shapes and scrims (addShape)", items: SHAPES_CATALOG },
   maskTypes: { description: "Parametric mask types (setMask)", items: MASK_TYPES_CATALOG },

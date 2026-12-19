@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { ipcRenderer, webUtils } from "electron";
-import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, allElements, fontStack, mainTrack, type MediaAsset } from "@jamcut/core";
+import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, SFX_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, allElements, fontStack, mainTrack, type MediaAsset } from "@jamcut/core";
 import { fileUrl, live, selectedElements, useFeatures, useLive, WEB, WORKSPACE } from "./live.js";
 import { ui, useUi, type UiState } from "./uiStore.js";
 import { PreviewTile } from "./PreviewTile.js";
@@ -191,6 +191,7 @@ function AudioTab() {
   const project = s.project!;
   const [library, setLibrary] = useState<{ name: string; path: string; group: string }[]>([]);
   const [query, setQuery] = useState("");
+  const [sfxCat, setSfxCat] = useState("all");
   const [playing, setPlaying] = useState<string | null>(null);
   const audio = useRef(new Audio());
   useEffect(() => {
@@ -206,7 +207,7 @@ function AudioTab() {
       }
     }
     setLibrary(out);
-  return () => audio.current.pause();
+    return () => audio.current.pause();
   }, []);
   const preview = (file: string) => {
     if (playing === file) {
@@ -218,11 +219,64 @@ function AudioTab() {
     void audio.current.play();
     setPlaying(file);
   };
-  const imported = Object.values(project.media).filter((m) => m.kind === "audio" && (!query || m.name.toLowerCase().includes(query.toLowerCase())));
+  const previewSfx = async (sfxId: string) => {
+    const key = `sfx:${sfxId}`;
+    if (playing === key) {
+      audio.current.pause();
+      setPlaying(null);
+      return;
+    }
+    try {
+      const r = await live.call<{ path: string }>("previewSoundEffect", { sfxId });
+      audio.current.src = fileUrl(r.path);
+      audio.current.onended = () => setPlaying((cur) => (cur === key ? null : cur));
+      void audio.current.play();
+      setPlaying(key);
+    } catch (e) {
+      live.toast("error", (e as Error).message);
+    }
+  };
+  const q = query.trim().toLowerCase();
+  const sfxCategories = ["all", ...new Set(SFX_CATALOG.map((i) => i.category))];
+  const builtinSfx = SFX_CATALOG.filter((i) => (sfxCat === "all" || i.category === sfxCat) && (!q || `${i.name} ${i.category} ${i.description ?? ""}`.toLowerCase().includes(q)));
+  const imported = Object.values(project.media).filter((m) => m.kind === "audio" && (!q || m.name.toLowerCase().includes(q)));
   const selectedAudio = selectedElements(s).find((e) => e.type === "audio" || e.type === "video");
   return (
     <>
       <input placeholder={t("Search audio")} value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: "100%", marginBottom: 8 }} />
+      <div className="row" style={{ alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+        <div className="section-title" style={{ margin: 0 }}>{t("Built-in SFX")}</div>
+        {project.transitions.length > 0 && (
+          <button
+            className="ghost icon-btn"
+            title={t("Add matching whoosh/glitch/riser SFX on every main-track transition")}
+            onClick={() => void live.run("addTransitionSfx", {}).then((r) => r && live.toast("info", "Added transition SFX"))}
+          >
+            <EditorIcon name="spark" size={13} /><span>{t("Auto-SFX on transitions")}</span>
+          </button>
+        )}
+      </div>
+      <div className="chips" style={{ marginBottom: 6 }}>
+        {sfxCategories.map((c) => (
+          <button key={c} className={sfxCat === c ? "on" : ""} aria-pressed={sfxCat === c} onClick={() => setSfxCat(c)}>
+            {c === "all" ? t("All") : c}
+          </button>
+        ))}
+      </div>
+      <div style={{ maxHeight: 220, overflowY: "auto", marginBottom: 8 }}>
+        {builtinSfx.map((item) => (
+          <div key={item.id} className="list-row" title={item.description}>
+            <button className="icon ghost" aria-label={playing === `sfx:${item.id}` ? t("Pause") : t("Play")} onClick={() => void previewSfx(item.id)}>
+              <EditorIcon name={playing === `sfx:${item.id}` ? "pause" : "play"} size={14} filled />
+            </button>
+            <span className="grow">{item.name}</span>
+            <span className="muted small" style={{ marginRight: 4 }}>{item.data.defaultDurationSeconds.toFixed(1)}s</span>
+            <button className="icon ghost" title={t("Add at the playhead")} aria-label={t("Add at the playhead")} onClick={() => void live.run("addSoundEffect", { sfxId: item.id, start: ui.get().playhead })}>
+              <EditorIcon name="plus" size={15} />
+            </button>
+          </div>
+        ))}
+      </div>
       {["Music", "Sound effects"].map((group) => (
         <div key={group}>
           <div className="section-title">{group}</div>
@@ -360,9 +414,13 @@ function TextTab({ captions }: { captions: boolean }) {
 function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" | "filters" | "luts" | "stickers"> }) {
   const s = useLive();
   const sel = selectedElements(s)[0];
+  const [cat, setCat] = useState("all");
+  useEffect(() => { setCat("all"); }, [tab]);
   const need = (what: string) => live.toast("info", `Select ${what} first`);
-  const items =
+  const rawItems =
     tab === "filters" ? FILTERS_CATALOG : tab === "effects" ? EFFECTS_CATALOG : tab === "transitions" ? TRANSITIONS_CATALOG : tab === "luts" ? LUTS_CATALOG : STICKERS_CATALOG;
+  const categories = tab === "effects" || tab === "transitions" || tab === "filters" ? ["all", ...new Set(rawItems.map((i) => i.category))] : [];
+  const items = categories.length && cat !== "all" ? rawItems.filter((i) => i.category === cat) : rawItems;
   const apply = (id: string) => {
     const p = s.project!;
     if (tab === "stickers") return void live.run("addSticker", { stickerId: id, start: ui.get().playhead, duration: 3 });
@@ -392,6 +450,15 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" |
           </button>
         ))}
       </div>
+      {categories.length > 0 && (
+        <div className="chips" style={{ marginBottom: 6 }}>
+          {categories.map((c) => (
+            <button key={c} className={cat === c ? "on" : ""} aria-pressed={cat === c} onClick={() => setCat(c)}>
+              {c === "all" ? t("All") : c}
+            </button>
+          ))}
+        </div>
+      )}
       {tab !== "stickers" && <div className="muted small" style={{ marginBottom: 8 }}>{sel ? t("Applies to: {name}", { name: sel.name ?? sel.type }) : t("Select a clip to apply.")}</div>}
       {(tab === "filters" || tab === "effects") && (
         <div className="row" style={{ marginBottom: 8 }}>

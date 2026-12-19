@@ -1,4 +1,5 @@
-import type { Element } from "../schema.js";
+import type { AudioEffectInstance, Element } from "../schema.js";
+import { assertCatalogId } from "../catalog/index.js";
 import { EditError } from "../errors.js";
 import { EPS, cleanTime, dbToGain } from "../units.js";
 import { assertUnlocked } from "../timeline/query.js";
@@ -45,4 +46,51 @@ export function setFade(ctx: EditContext, el: Element, opts: { fadeInSeconds?: n
   el.fadeInSeconds = cleanTime(fi);
   el.fadeOutSeconds = cleanTime(fo);
   ctx.touch(el.id);
+}
+
+/** Set clip pitch shift in semitones (-12..12), independent of playback speed. */
+export function setPitch(ctx: EditContext, el: Element, semitones: number) {
+  requireAudio(el);
+  assertUnlocked(ctx.draft, el);
+  const clamped = Math.max(-12, Math.min(12, Math.round(semitones * 2) / 2));
+  if (Math.abs(clamped) < 1e-6) delete el.pitchSemitones;
+  else el.pitchSemitones = clamped;
+  ctx.touch(el.id);
+}
+
+/** Add, update, or remove a non-destructive audio effect / voice changer on a video or audio clip. */
+export function applyAudioEffect(
+  ctx: EditContext,
+  el: Element,
+  effectId: string,
+  opts: { instanceId?: string; intensity?: number; params?: Record<string, number | string | boolean>; remove?: boolean } = {},
+): AudioEffectInstance | null {
+  requireAudio(el);
+  assertUnlocked(ctx.draft, el);
+  const list = (el.audioEffects ??= []);
+  if (opts.remove) {
+    const before = list.length;
+    el.audioEffects = list.filter((fx) => (opts.instanceId ? fx.instanceId !== opts.instanceId : fx.effectId !== effectId));
+    if (el.audioEffects.length === before) throw new EditError("INVALID_ARGUMENT", `Audio effect "${opts.instanceId ?? effectId}" is not on ${el.id}`);
+    if (el.audioEffects.length === 0) delete el.audioEffects;
+    ctx.touch(el.id);
+    return null;
+  }
+  assertCatalogId("audioEffects", effectId);
+  const existing = opts.instanceId ? list.find((fx) => fx.instanceId === opts.instanceId) : undefined;
+  if (existing) {
+    if (opts.intensity !== undefined) existing.intensity = Math.max(0, Math.min(100, opts.intensity));
+    if (opts.params) Object.assign(existing.params, opts.params);
+    ctx.touch(el.id);
+    return existing;
+  }
+  const inst: AudioEffectInstance = {
+    instanceId: ctx.ids("fx"),
+    effectId,
+    intensity: Math.max(0, Math.min(100, opts.intensity ?? 100)),
+    params: { ...(opts.params ?? {}) },
+  };
+  list.push(inst);
+  ctx.touch(el.id);
+  return inst;
 }

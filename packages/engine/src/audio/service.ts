@@ -3,10 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   EditError,
+  SFX_CATALOG,
   addMediaAssets,
+  addMediaToTimeline,
   extractAudio,
   replaceElementMedia,
   requireElement,
+  sfxForTransition,
   sourceTimeAt,
   timelineTimeOfSource,
   type MediaAsset,
@@ -15,6 +18,7 @@ import type { EngineHost } from "../host.js";
 import { decodePcm, expandHome, runFfmpeg, writeWav } from "../ffmpeg.js";
 import { detectHums } from "./dsp.js";
 import { renderAudioMix, toMono } from "./mix.js";
+import { synthesizeSfx } from "./sfx.js";
 
 export interface AudioTarget {
   /** Analyze this element's source window; results are reported in timeline seconds. */
@@ -259,5 +263,87 @@ export class AudioService {
       return audio.id;
     }, { expectedVersion: opts.expectedVersion });
     return { commit: res, mediaId: asset.id, path: out, audioElementId: res.result, applied, humFrequenciesHz: hums, before, after };
+  }
+
+  /** Synthesize a built-in procedural SFX into the project cache (WAV 48 kHz stereo) and return its path + asset metadata. */
+  ensureSfxFile(sfxId: string, durationSeconds?: number): { path: string; name: string; durationSeconds: number; sizeBytes: number } {
+    const def = SFX_CATALOG.find((s) => s.id === sfxId);
+    if (!def) throw new EditError("CATALOG_ITEM_NOT_FOUND", `Unknown sound effect "${sfxId}"`);
+    const dur = durationSeconds ?? def.data.defaultDurationSeconds;
+    const tag = Math.round(dur * 1000);
+    const out = path.join(this.cacheDir("sfx"), `${sfxId}-${tag}ms.wav`);
+    if (!fs.existsSync(out)) {
+      const synth = synthesizeSfx(sfxId, { durationSeconds: dur });
+      writeWav(out, synth.samples, synth.sampleRate, 2);
+    }
+    const stat = fs.statSync(out);
+    return { path: out, name: `${def.name}.wav`, durationSeconds: dur, sizeBytes: stat.size };
+  }
+
+  /** Add a built-in procedural sound effect onto the timeline at `start` (default: playhead) as one undo step. */
+  addSfx(sfxId: string, opts: { start?: number; durationSeconds?: number; volume?: number; source: string; expectedVersion?: number }) {
+    const file = this.ensureSfxFile(sfxId, opts.durationSeconds);
+    const start = Math.max(0, opts.start ?? this.host.appState.playheadSeconds);
+    const commit = this.host.mutate("Add sound effect", opts.source, (ctx) => {
+      const existing = Object.values(ctx.draft.media).find((m) => m.path === file.path);
+      const asset: MediaAsset = existing ?? {
+        id: ctx.ids("med"),
+        kind: "audio",
+        name: file.name,
+        path: file.path,
+        durationSourceSeconds: file.durationSeconds,
+        hasVideo: false,
+        hasAudio: true,
+        audioCodec: "pcm_s16le",
+        audioChannels: 2,
+        sampleRate: 48000,
+        sizeBytes: file.sizeBytes,
+        importedAt: ctx.now,
+      };
+      if (!existing) addMediaAssets(ctx, [asset]);
+      const el = addMediaToTimeline(ctx, asset, { start, durationSeconds: file.durationSeconds, role: "sfx" });
+      if (opts.volume !== undefined && el.type === "audio") el.volume = Math.max(0, Math.min(10, opts.volume));
+      return { elementId: el.id, mediaId: asset.id, start, durationSeconds: file.durationSeconds };
+    }, { expectedVersion: opts.expectedVersion });
+    return { commit, ...(commit.result as { elementId: string; mediaId: string; start: number; durationSeconds: number }) };
+  }
+
+  /** Drop matching procedural whoosh/glitch/riser SFX centered on every main-track transition. */
+  addTransitionSfx(opts: { sfxId?: string; volume?: number; source: string; expectedVersion?: number }) {
+    const project = this.host.project;
+    if (!project.transitions.length) throw new EditError("INVALID_ARGUMENT", "Add at least one transition on the main track first.");
+    const jobs = project.transitions.map((tr) => {
+      const from = project.elements[tr.fromElementId];
+      const cut = from ? from.start + from.duration : 0;
+      const id = opts.sfxId ?? sfxForTransition(tr.type);
+      const file = this.ensureSfxFile(id);
+      return { cut, start: Math.max(0, cut - file.durationSeconds * 0.5), file, type: tr.type };
+    });
+    const commit = this.host.mutate("Add transition SFX", opts.source, (ctx) => {
+      const added: string[] = [];
+      for (const job of jobs) {
+        const existing = Object.values(ctx.draft.media).find((m) => m.path === job.file.path);
+        const asset: MediaAsset = existing ?? {
+          id: ctx.ids("med"),
+          kind: "audio",
+          name: job.file.name,
+          path: job.file.path,
+          durationSourceSeconds: job.file.durationSeconds,
+          hasVideo: false,
+          hasAudio: true,
+          audioCodec: "pcm_s16le",
+          audioChannels: 2,
+          sampleRate: 48000,
+          sizeBytes: job.file.sizeBytes,
+          importedAt: ctx.now,
+        };
+        if (!existing) addMediaAssets(ctx, [asset]);
+        const el = addMediaToTimeline(ctx, asset, { start: job.start, durationSeconds: job.file.durationSeconds, role: "sfx" });
+        if (el.type === "audio") el.volume = Math.max(0, Math.min(10, opts.volume ?? 0.65));
+        added.push(el.id);
+      }
+      return { addedIds: added, count: added.length };
+    }, { expectedVersion: opts.expectedVersion });
+    return { commit, ...(commit.result as { addedIds: string[]; count: number }) };
   }
 }
