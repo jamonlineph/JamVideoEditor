@@ -657,7 +657,29 @@ function mainLayers(project: Project, t: number, size: RenderSize, opts: SceneOp
     const el = project.elements[id];
     if (el && active(el, t)) {
       const layer = drawLayer(project, el, t, size, opts);
-      return layer ? [layer] : [];
+      if (!layer) return [];
+      if (project.canvas.backgroundBlur && layer.kind === "media" && (el.type === "video" || el.type === "image")) {
+        const media = project.media[el.mediaId];
+        const dims = { width: media?.width ?? size.width, height: media?.height ?? size.height };
+        const cover = baselineFit(size, dims, "cover");
+        const bg: MediaLayer = {
+          ...layer,
+          elementId: `${layer.elementId}__bg`,
+          cx: size.width / 2,
+          cy: size.height / 2,
+          width: cover.width * 1.06,
+          height: cover.height * 1.06,
+          rotationDegrees: 0,
+          crop: NO_CROP,
+          opacity: 1,
+          mask: { type: "none", centerX: 0.5, centerY: 0.5, sizeW: 1, sizeH: 1, cornerRadius: 0, feather: 0, rotation: 0, invert: false },
+          effects: [{ instanceId: "bg_blur", effectId: "blur", intensity: 70, params: { radius: 55 } }],
+          subjectEffects: [],
+          subjectMasks: [],
+        };
+        return [bg, layer];
+      }
+      return [layer];
     }
   }
   return [];

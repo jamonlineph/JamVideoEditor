@@ -84,6 +84,9 @@ pub struct Canvas {
     pub fps: f64,
     /// Hex background color (`#RRGGBB` or `#RRGGBBAA`).
     pub background_color: String,
+    /// Automatically fill pillar/letterbox bars with a blurred cover copy of the main clip.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_blur: Option<bool>,
 }
 
 // ---------------------------------------------------------------- transform & geometry

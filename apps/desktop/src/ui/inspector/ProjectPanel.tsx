@@ -1,11 +1,11 @@
-import { ASPECT_RATIOS, FRAME_RATES, mainTrack, type Project } from "@jamcut/core";
+import { ASPECT_RATIOS, FRAME_RATES, STARTER_TEMPLATES, mainTrack, type Project } from "@jamcut/core";
 import { useEffect, useState } from "react";
 import { EditorIcon } from "../EditorIcon.js";
 import { SpeakersPanel } from "../SpeakersPanel.js";
 import { t } from "../i18n.js";
 import { live, useFeatures, useLive } from "../live.js";
 import { setActiveJob } from "../uiStore.js";
-import { type Args, run, Select, ColorField, Title } from "./controls.js";
+import { type Args, run, Select, ColorField, Toggle, Title } from "./controls.js";
 
 // The inspector with nothing selected: canvas, ripple, brief, speakers and transcript edits.
 
@@ -30,6 +30,20 @@ export function ProjectPanel({ project }: { project: Project }) {
         <Select label={t("Resolution")} value={project.canvas.resolution} options={["720p", "1080p", "4K"]} onChange={(v) => run("setCanvas", { resolution: v })} />
         <Select label={t("Frame rate")} value={String(project.canvas.fps)} options={FRAME_RATES.map(String)} onChange={(v) => run("setCanvas", { fps: Number(v) })} />
         <ColorField label={t("Background")} value={project.canvas.backgroundColor} onChange={(v) => run("setCanvas", { backgroundColor: v })} />
+        <Toggle label={t("Blurred background fill")} value={Boolean(project.canvas.backgroundBlur)} onChange={(v) => run("setCanvas", { backgroundBlur: v })} />
+        <Title>{t("Smart tools")}</Title>
+        <div className="row" style={{ flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+          <button onClick={() => run("autoPunchIn", {})}>{t("Auto punch-in")}</button>
+          <button onClick={() => run("beatSyncCuts", { addTransitions: false })}>{t("Beat-sync cuts")}</button>
+        </div>
+        <Title>{t("Starter templates")}</Title>
+        <div className="row" style={{ flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+          {STARTER_TEMPLATES.map((tpl) => (
+            <button key={tpl.id} title={tpl.description} onClick={() => run("applyStarterTemplate", { templateId: tpl.id })}>
+              {tpl.name}
+            </button>
+          ))}
+        </div>
         <Title>{t("Timeline")}</Title>
         <Select label={t("Beat markers")} value={project.beatDensity} options={["off", "lowest", "low", "medium", "high", "extreme"]} onChange={(v) => run("setBeatDensity", { density: v })} />
         <Title>{t("Brief")}</Title>

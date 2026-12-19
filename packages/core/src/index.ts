@@ -43,4 +43,5 @@ export * from "./transcript/words.js";
 export * from "./transcript/ops.js";
 export * from "./transcript/subtitles.js";
 export * from "./ops/reframe.js";
+export * from "./ops/smart.js";
 export * from "./render/context.js";

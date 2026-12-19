@@ -27,6 +27,8 @@ export const CanvasSchema = z.object({
   resolution: ResolutionSchema,
   fps: FpsSchema,
   backgroundColor: HexColor,
+  /** When true, automatically fill pillarbox/letterbox bars with a blurred cover copy of the main clip. */
+  backgroundBlur: z.boolean().optional(),
 });
 export type Canvas = z.infer<typeof CanvasSchema>;
 
