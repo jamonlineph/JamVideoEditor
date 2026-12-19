@@ -19,6 +19,8 @@ export function EffectsPanel({ el, call, playhead }: { el: Extract<Element, { ef
         const time = ui.get().playhead;
         run("setTransformKeyframe", { elementId: el.id, property: prop, time, value: propAt(el, prop, stored, time) });
       },
+      onPreview: (v: number) => ui.set({ inspectorDraft: { kind: "effect", elementId: el.id, instanceId: fx.instanceId, param, value: v } }),
+      onCancel: () => { if (ui.get().inspectorDraft) ui.set({ inspectorDraft: null }); },
       onCommit: (v: number) => (keyed ? run("setTransformKeyframe", { elementId: el.id, property: prop, time: ui.get().playhead, value: v }) : set(v)),
     };
   };
@@ -32,8 +34,8 @@ export function EffectsPanel({ el, call, playhead }: { el: Extract<Element, { ef
               <b className="grow" style={{ flex: 1 }}>
                 {def?.name ?? fx.effectId}
               </b>
-              <button className="icon ghost" title={t("Remove")} onClick={() => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, remove: true })}>
-                ✕
+              <button className="icon ghost" title={t("Remove")} aria-label={t("Remove")} onClick={() => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, remove: true })}>
+                <EditorIcon name="close" size={14} />
               </button>
             </div>
             <Slider reset={100} label={t("Intensity")} min={0} max={100} step={1} {...animated(fx, "intensity", fx.intensity, (v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, intensity: v }))} />

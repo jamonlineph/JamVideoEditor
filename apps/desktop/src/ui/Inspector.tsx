@@ -1,4 +1,4 @@
-import { TOOL_PANELS, mainTrack } from "@jamcut/core";
+import { COLOR_GRADE_KEYS, TOOL_PANELS, mainTrack } from "@jamcut/core";
 import { useSyncExternalStore } from "react";
 import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { t } from "./i18n.js";
@@ -53,21 +53,25 @@ export function Inspector() {
       </div>
       {tabs.length > 1 && (
         <div className="inspector-tabs" role="tablist" aria-label={t("Inspector sections")}>
-          {tabs.map((t) => (
-            <button key={t.id} role="tab" className={t.id === tab.id ? "on" : ""} aria-selected={t.id === tab.id} title={t.label} onClick={() => openTab(t)}>
-              <EditorIcon name={t.icon} />
-              <span>{t.label}</span>
+          {tabs.map((tabItem) => (
+            <button key={tabItem.id} role="tab" className={tabItem.id === tab.id ? "on" : ""} aria-selected={tabItem.id === tab.id} title={t(tabItem.label)} onClick={() => openTab(tabItem)}>
+              <EditorIcon name={tabItem.icon} />
+              <span>{t(tabItem.label)}</span>
             </button>
           ))}
         </div>
       )}
       {tab.panels.length > 1 && (
         <div className="panel-list">
-          {tab.panels.map((p) => (
-            <button key={p.id} className={p.id === panel.id ? "on" : ""} aria-pressed={p.id === panel.id} onClick={() => choose(p.id)}>
-              {p.id === "textStyle" ? "Style" : p.name}
-            </button>
-          ))}
+          {tab.panels.map((p) => {
+            const icon = PANEL_ICONS[p.id];
+            return (
+              <button key={p.id} className={p.id === panel.id ? "on" : ""} aria-pressed={p.id === panel.id} onClick={() => choose(p.id)}>
+                {icon && <EditorIcon name={icon} size={13} />}
+                <span>{p.id === "textStyle" ? "Style" : p.name}</span>
+              </button>
+            );
+          })}
         </div>
       )}
       <div className="pane">
@@ -98,6 +102,47 @@ function tabOf(panelId: string, category: string): (typeof INSPECTOR_TABS)[numbe
   return (INSPECTOR_TABS.some((t) => t.id === category) ? category : "layout") as (typeof INSPECTOR_TABS)[number]["id"];
 }
 
+/** Compact icons for Inspector sub-panel pills. */
+const PANEL_ICONS: Record<string, EditorIconName> = {
+  transform: "transform",
+  crop: "crop",
+  mask: "mask",
+  flip: "flip",
+  opacity: "opacity",
+  blend: "blend",
+  splitScreen: "splitScreen",
+  autoReframe: "camera",
+  stabilize: "fit",
+  replace: "replace",
+  speed: "speed",
+  speedCurve: "curve",
+  reverse: "undo",
+  volume: "sound",
+  voiceEnhance: "voice",
+  noiseReduction: "waveform",
+  fade: "opacity",
+  ducking: "muted",
+  extractAudio: "audio",
+  beats: "spark",
+  adjust: "sliders",
+  adjustPresets: "color",
+  colorWheels: "filters",
+  hsl: "eyedropper",
+  curves: "curve",
+  filters: "filters",
+  lut: "luts",
+  effects: "effects",
+  transitions: "transitions",
+  cutout: "layers",
+  subjectEffect: "spark",
+  textEdit: "edit",
+  textStyle: "text",
+  textAnimation: "animate",
+  textToSpeech: "sound",
+  captionsTranscript: "captions",
+  keyframeEasing: "keyframe",
+};
+
 /** The panel last opened in each section, so switching sections back and forth keeps your place. */
 const lastPanelInTab = new Map<string, string>();
 
@@ -117,6 +162,23 @@ function SelectedPanel(props: Omit<Parameters<typeof PanelBody>[0], "playhead">)
         el.keyframes?.scale?.length ? Math.round(propAt(el, "scale", scale, playhead) * 100) : 0,
         el.keyframes?.rotationDegrees?.length ? Math.round(propAt(el, "rotationDegrees", rotationDegrees, playhead)) : 0,
       ].join(",");
+    }
+    if (id === "adjust" && "color" in el) {
+      const keys = COLOR_GRADE_KEYS.filter((k) => el.keyframes?.[`grade.${k}`]?.length);
+      if (keys.length) return keys.map((k) => Math.round(propAt(el, `grade.${k}`, el.color.grade[k], playhead))).join(",");
+    }
+    if (id === "effects" && "effects" in el) {
+      const parts: string[] = [];
+      for (const fx of el.effects) {
+        const ip = `effect.${fx.instanceId}.intensity` as const;
+        if (el.keyframes?.[ip]?.length) parts.push(`${fx.instanceId}:i:${Math.round(propAt(el, ip, fx.intensity, playhead))}`);
+        for (const [param, val] of Object.entries(fx.params)) {
+          if (typeof val !== "number") continue;
+          const pp = `effect.${fx.instanceId}.${param}` as const;
+          if (el.keyframes?.[pp]?.length) parts.push(`${fx.instanceId}:${param}:${Math.round(propAt(el, pp, val, playhead) * 100)}`);
+        }
+      }
+      if (parts.length) return parts.join(",");
     }
     return null;
   });

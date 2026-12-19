@@ -2,6 +2,7 @@ import { type Element } from "@jamcut/core";
 import { useEffect, useState } from "react";
 import { t } from "../i18n.js";
 import { live } from "../live.js";
+import { setActiveJob } from "../uiStore.js";
 import { run, Slider, Toggle } from "./controls.js";
 
 // Video stabilization settings and the progress of the analysis job.
@@ -37,9 +38,11 @@ export function StabilizePanel({ el }: { el: Extract<Element, { type: "video" }>
         if (!alive) return;
         if (view.status === "running") {
           setJob(view);
+          setActiveJob(`stabilize:${el.id}`, { label: t("Stabilizing"), progress: view.progress, kind: "stabilize" });
           continue;
         }
         stabilizeJobs.delete(el.id);
+        setActiveJob(`stabilize:${el.id}`, null);
         setJob(null);
         if (view.status === "failed") live.toast("error", view.error?.message ?? "Stabilizing failed");
         else if (view.status === "done") live.toast("info", view.result?.method === "deshake" ? "Stabilized (basic mode: this FFmpeg has no vid.stab)" : "Stabilized");

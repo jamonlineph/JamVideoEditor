@@ -1,5 +1,5 @@
 import { type Element } from "@jamcut/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n.js";
 import { live } from "../live.js";
 import { run, Slider, Select, Title } from "./controls.js";
@@ -8,7 +8,24 @@ import { run, Slider, Select, Title } from "./controls.js";
 
 export function TextEdit({ text, onCommit }: { text: string; onCommit: (t: string) => void }) {
   const [v, setV] = useState(text);
-  return <textarea rows={4} style={{ width: "100%" }} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== text && v.trim() && onCommit(v)} />;
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setV(text);
+  }, [text]);
+  return (
+    <textarea
+      rows={4}
+      style={{ width: "100%" }}
+      value={v}
+      onFocus={() => { focused.current = true; }}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => {
+        focused.current = false;
+        if (v !== text && v.trim()) onCommit(v);
+        else setV(text);
+      }}
+    />
+  );
 }
 
 export function TtsPanel({ onSpeak }: { onSpeak: (voice: string, rate: number) => void }) {
@@ -30,7 +47,12 @@ export function TtsPanel({ onSpeak }: { onSpeak: (voice: string, rate: number) =
 }
 
 export function CaptionWords({ el }: { el: Extract<Element, { type: "caption" }> }) {
-  const [text, setText] = useState(el.words.map((w) => w.text).join(" "));
+  const joined = el.words.map((w) => w.text).join(" ");
+  const [text, setText] = useState(joined);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setText(joined);
+  }, [joined]);
   return (
     <>
       <div className="row" style={{ flexWrap: "wrap", gap: 4 }}>
@@ -47,7 +69,18 @@ export function CaptionWords({ el }: { el: Extract<Element, { type: "caption" }>
         ))}
       </div>
       <Title>{t("Edit text")}</Title>
-      <textarea rows={3} style={{ width: "100%" }} value={text} onChange={(e) => setText(e.target.value)} onBlur={() => text !== el.words.map((w) => w.text).join(" ") && run("editCaption", { elementId: el.id, text })} />
+      <textarea
+        rows={3}
+        style={{ width: "100%" }}
+        value={text}
+        onFocus={() => { focused.current = true; }}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => {
+          focused.current = false;
+          if (text !== joined && text.trim()) run("editCaption", { elementId: el.id, text });
+          else setText(joined);
+        }}
+      />
       <button style={{ marginTop: 8 }} onClick={() => run("generateCaptions", {})}>
         {t("Regenerate all captions")}
       </button>

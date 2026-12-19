@@ -25,11 +25,19 @@ export interface Toast {
   text: string;
 }
 
+export interface HistorySummary {
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  redoLabel: string | null;
+}
+
 export interface LiveState {
   connected: boolean;
   appState: AppState | null;
   project: Project | null;
   version: number;
+  history: HistorySummary;
   /** Latest edit, for the "who changed what" indicator. */
   lastChange: { label: string; source: string; at: number } | null;
   toasts: Toast[];
@@ -57,7 +65,16 @@ export class Live {
   private listeners = new Set<Listener>();
   private toastSeq = 0;
   private uiHandler: UiRequestHandler | null = null;
-  state: LiveState = { connected: false, appState: null, project: null, version: 0, lastChange: null, toasts: [], revision: 0 };
+  state: LiveState = {
+    connected: false,
+    appState: null,
+    project: null,
+    version: 0,
+    history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null },
+    lastChange: null,
+    toasts: [],
+    revision: 0,
+  };
 
   constructor(private url: string) {}
 
@@ -79,7 +96,14 @@ export class Live {
       ws.onmessage = (ev) => {
         const msg = JSON.parse(String(ev.data));
         if (msg.type === "hello") {
-          this.set({ connected: true, appState: msg.appState, project: msg.project?.state ?? null, version: msg.project?.version ?? 0, revision: this.state.revision + 1 });
+          this.set({
+            connected: true,
+            appState: msg.appState,
+            project: msg.project?.state ?? null,
+            version: msg.project?.version ?? 0,
+            history: msg.history ?? this.state.history,
+            revision: this.state.revision + 1,
+          });
           ws.send(JSON.stringify({ type: "register", role: "ui" }));
           if (!settled) {
             settled = true;
@@ -128,22 +152,23 @@ export class Live {
     }, 1000);
   }
 
-  private async onChange(msg: { kind: string; version: number; label: string; source: string; patches: Patch[]; state?: Project; projectId: string }) {
+  private async onChange(msg: { kind: string; version: number; label: string; source: string; patches: Patch[]; state?: Project; projectId: string; history?: HistorySummary }) {
+    const historyPatch = msg.history ? { history: msg.history } : {};
     if (msg.kind === "close") {
-      this.set({ project: null, version: 0, revision: this.state.revision + 1 });
+      this.set({ project: null, version: 0, history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null }, revision: this.state.revision + 1 });
       return;
     }
     if (msg.kind === "open" && msg.state) {
-      this.set({ project: msg.state, version: msg.version, revision: this.state.revision + 1 });
+      this.set({ project: msg.state, version: msg.version, ...historyPatch, revision: this.state.revision + 1 });
       return;
     }
     const current = this.state.project;
     if (current && msg.version === this.state.version + 1 && current.id === msg.projectId) {
-      this.set({ project: applyPatches(current, msg.patches), version: msg.version, revision: this.state.revision + 1, lastChange: { label: msg.label, source: msg.source, at: Date.now() } });
+      this.set({ project: applyPatches(current, msg.patches), version: msg.version, ...historyPatch, revision: this.state.revision + 1, lastChange: { label: msg.label, source: msg.source, at: Date.now() } });
     } else {
       // Missed an update (or a different project): resync from the engine.
       const r = await this.call<{ version: number; project: Project }>("state");
-      this.set({ project: r.project, version: r.version, revision: this.state.revision + 1, lastChange: { label: msg.label, source: msg.source, at: Date.now() } });
+      this.set({ project: r.project, version: r.version, ...historyPatch, revision: this.state.revision + 1, lastChange: { label: msg.label, source: msg.source, at: Date.now() } });
     }
     if (msg.source !== "ui" && msg.kind === "commit") this.toast("agent", `${msg.source.replace(/^mcp:/, "")}: ${msg.label}`);
   }

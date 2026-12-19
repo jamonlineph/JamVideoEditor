@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { editingCache, useEditingCache } from "./editingCache.js";
 import { live } from "./live.js";
 import { invalidateMediaThumbnails } from "./TimelineFilmstrip.js";
+import { setActiveJob } from "./uiStore.js";
 import { t } from "./i18n.js";
 
 interface ProxyJob {
@@ -43,7 +44,10 @@ export function EditingCacheDialog({ open, onClose }: { open: boolean; onClose: 
     const poll = async () => {
       const current = await live.call<ProxyJob>("editingProxyStatus", { jobId: activeId }).catch(() => null);
       if (disposed) return;
-      if (current) setJob(current);
+      if (current) {
+        setJob(current);
+        setActiveJob("proxies", current.status === "running" ? { label: t("Proxies"), progress: current.progress, kind: "proxies" } : null);
+      }
       if (!current || current.status === "running") timer = setTimeout(poll, 1000);
       else void editingCache.refresh();
     };

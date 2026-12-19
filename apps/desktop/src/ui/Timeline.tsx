@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { compositionDuration, isAudioKind, mainTrack, MARKER_COLORS, type Element, type Marker, type Project, type Track } from "@jamcut/core";
 import { additiveClick, live, useLive } from "./live.js";
 import { droppedPaths } from "./Dock.js";
-import { EditorIcon } from "./EditorIcon.js";
+import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
+import { openPanel } from "./inspector/controls.js";
 import { formatClock, formatTime, ui, useUi, capturePointer, seek } from "./uiStore.js";
 import { TimelineFilmstrip } from "./TimelineFilmstrip.js";
 import { t } from "./i18n.js";
@@ -78,13 +79,16 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     setDragState(d);
   };
   const [dropX, setDropX] = useState<number | null>(null);
+  const [snapX, setSnapX] = useState<number | null>(null);
   const [editingMarker, setEditingMarker] = useState<string | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; elementId: string } | null>(null);
   const rs = project.rippleSettings;
 
   const snapTargets = useMemo(() => {
     const t: number[] = [0];
     for (const el of Object.values(project.elements)) t.push(el.start, el.start + el.duration);
     for (const b of project.beatMarkers) t.push(b.timeSeconds);
+    for (const m of project.markers) t.push(m.timeSeconds);
     return t;
   }, [project]);
 
@@ -149,10 +153,25 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     if (!drag) return;
     if (drag.kind === "scrub") return onSeek(timeAt(e.clientX));
     const dx = e.clientX - drag.startX;
+    const el = project.elements[drag.id];
     if (drag.kind === "move") {
       const lane = laneAtY(e.clientY);
-      setDrag({ ...drag, dx, laneId: lane?.id ?? drag.laneId, moved: drag.moved || Math.abs(dx) > 3 || Math.abs(e.clientY - drag.startY) > 6 });
-    } else setDrag({ ...drag, dx });
+      const moved = drag.moved || Math.abs(dx) > 3 || Math.abs(e.clientY - drag.startY) > 6;
+      setDrag({ ...drag, dx, laneId: lane?.id ?? drag.laneId, moved });
+      if (moved && el && rs.snappingEnabled && lane && lane.kind !== "main") {
+        const raw = Math.max(0, drag.origStart + dx / pps);
+        const targets = [...snapTargets.filter((t) => t !== el.start && t !== el.start + el.duration), ui.get().playhead];
+        const snapped = snapTime(raw, targets, pps);
+        setSnapX(snapped !== raw ? snapped * pps : null);
+      } else setSnapX(null);
+    } else {
+      setDrag({ ...drag, dx });
+      if (el && rs.snappingEnabled) {
+        const raw = drag.side === "l" ? el.start + dx / pps : el.start + el.duration + dx / pps;
+        const snapped = snapTime(raw, [...snapTargets, ui.get().playhead], pps);
+        setSnapX(snapped !== raw ? snapped * pps : null);
+      } else setSnapX(null);
+    }
   };
 
   const laneAtY = (clientY: number): Track | undefined => {
@@ -168,6 +187,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   const onPointerUp = () => {
     const d = dragRef.current;
     setDrag(null);
+    setSnapX(null);
     if (!d || d.kind === "scrub") return;
     const el = project.elements[d.id];
     if (!el) return;
@@ -181,6 +201,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     if (!d.moved) return;
     const main = mainTrack(project);
     const raw = Math.max(0, d.origStart + d.dx / pps);
+    const canSitOnMain = el.type === "video" || el.type === "image" || el.type === "compound";
     if (el.trackId === main.id && d.laneId === main.id) {
       // Reorder on the magnetic main track: drop index from the clip midpoints.
       const center = raw + el.duration / 2;
@@ -191,14 +212,15 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
       return;
     }
     if (el.trackId === main.id && d.laneId !== main.id) return void live.run("convertToOverlay", { elementId: el.id, start: raw });
-    if (el.trackId !== main.id && d.laneId === main.id) {
+    if (el.trackId !== main.id && d.laneId === main.id && canSitOnMain) {
       const others = main.elementIds;
       let index = others.findIndex((id) => raw < project.elements[id].start + project.elements[id].duration / 2);
       if (index < 0) index = others.length;
       return void live.run("convertToMain", { elementId: el.id, index });
     }
+    const targetTrackId = d.laneId === main.id && !canSitOnMain ? el.trackId : d.laneId;
     const start = rs.snappingEnabled ? snapTime(raw, [...snapTargets.filter((t) => t !== el.start && t !== el.start + el.duration), ui.get().playhead], pps) : raw;
-    void live.run("move", { elementId: el.id, start, ...(d.laneId !== el.trackId ? { trackId: d.laneId } : {}), snap: false });
+    void live.run("move", { elementId: el.id, start, ...(targetTrackId !== el.trackId ? { trackId: targetTrackId } : {}), snap: false });
   };
 
   /** Files dragged in from the desktop: import them, then place them where they were dropped. */
@@ -271,33 +293,33 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
           <button className="icon ghost" title={t("Delete selection")} aria-label={t("Delete selection")} disabled={!selection.size} onClick={() => void live.run("delete", { elementIds: [...selection] })}>
             <EditorIcon name="delete" />
           </button>
-          <button className="icon ghost" aria-label={t("Undo")} title={t("Undo")} onClick={() => void live.run("undo")}><EditorIcon name="undo" /></button>
-          <button className="icon ghost" aria-label={t("Redo")} title={t("Redo")} onClick={() => void live.run("redo")}><EditorIcon name="redo" /></button>
+          <button className="icon ghost" aria-label={t("Undo")} title={s.history.undoLabel ? `${t("Undo")}: ${s.history.undoLabel}` : t("Undo")} disabled={!s.history.canUndo} onClick={() => void live.run("undo")}><EditorIcon name="undo" /></button>
+          <button className="icon ghost" aria-label={t("Redo")} title={s.history.redoLabel ? `${t("Redo")}: ${s.history.redoLabel}` : t("Redo")} disabled={!s.history.canRedo} onClick={() => void live.run("redo")}><EditorIcon name="redo" /></button>
           <button className="icon ghost" aria-label={t("Add marker")} title={t("Add marker at playhead (M). Double-click a flag to rename it or make it a chapter.")} onClick={() => void live.run("addMarker", { timeSeconds: ui.get().playhead })}><EditorIcon name="marker" /></button>
           <span className="sep" />
-          <button className={rs.magnetEnabled ? "on" : ""} aria-pressed={rs.magnetEnabled} title={t("Magnetic main track (no gaps)")} onClick={() => void live.run("setRippleTiers", { magnetEnabled: !rs.magnetEnabled })}>
-            {t("Magnet")}
+          <button className={`icon-btn${rs.magnetEnabled ? " on" : ""}`} aria-pressed={rs.magnetEnabled} title={t("Magnetic main track (no gaps)")} onClick={() => void live.run("setRippleTiers", { magnetEnabled: !rs.magnetEnabled })}>
+            <EditorIcon name="magnet" size={14} /><span>{t("Magnet")}</span>
           </button>
-          <button className={rs.snappingEnabled ? "on" : ""} aria-pressed={rs.snappingEnabled} title={t("Snap to edges, playhead and beats")} onClick={() => void live.run("setRippleTiers", { snappingEnabled: !rs.snappingEnabled })}>
-            {t("Snap")}
+          <button className={`icon-btn${rs.snappingEnabled ? " on" : ""}`} aria-pressed={rs.snappingEnabled} title={t("Snap to edges, playhead and beats")} onClick={() => void live.run("setRippleTiers", { snappingEnabled: !rs.snappingEnabled })}>
+            <EditorIcon name="snap" size={14} /><span>{t("Snap")}</span>
           </button>
-          <button className={rs.tier1RippleEnabled ? "on ripple" : "ripple"} aria-pressed={rs.tier1RippleEnabled} title={t("Overlays follow the main clip they sit on")} onClick={() => void live.run("setRippleTiers", { tier1RippleEnabled: !rs.tier1RippleEnabled })}>
-            {t("Ripple linked")}
+          <button className={`icon-btn ripple${rs.tier1RippleEnabled ? " on" : ""}`} aria-pressed={rs.tier1RippleEnabled} title={t("Overlays follow the main clip they sit on")} onClick={() => void live.run("setRippleTiers", { tier1RippleEnabled: !rs.tier1RippleEnabled })}>
+            <EditorIcon name="link" size={14} /><span>{t("Ripple linked")}</span>
           </button>
-          <button className={rs.tier2RippleEnabled ? "on ripple" : "ripple"} aria-pressed={rs.tier2RippleEnabled} title={t("Everything after an edit shifts with it")} onClick={() => void live.run("setRippleTiers", { tier2RippleEnabled: !rs.tier2RippleEnabled })}>
-            {t("Ripple all")}
+          <button className={`icon-btn ripple${rs.tier2RippleEnabled ? " on" : ""}`} aria-pressed={rs.tier2RippleEnabled} title={t("Everything after an edit shifts with it")} onClick={() => void live.run("setRippleTiers", { tier2RippleEnabled: !rs.tier2RippleEnabled })}>
+            <EditorIcon name="ripple" size={14} /><span>{t("Ripple all")}</span>
           </button>
         </div>
         <div className="timeline-zoom">
           <button className="icon ghost" aria-label={t("Zoom out")} title={t("Zoom out")} onClick={() => zoom(pps / 1.5)}>
-            −
+            <EditorIcon name="zoomOut" size={16} />
           </button>
           <input type="range" aria-label={t("Timeline zoom")} min={Math.log(MIN_ZOOM)} max={Math.log(MAX_ZOOM)} step={0.01} value={Math.log(pps)} onChange={(e) => zoom(Math.exp(Number(e.target.value)))} />
           <button className="icon ghost" aria-label={t("Zoom in")} title={t("Zoom in")} onClick={() => zoom(pps * 1.5)}>
-            ＋
+            <EditorIcon name="zoomIn" size={16} />
           </button>
           <button
-            className="ghost"
+            className="ghost icon-btn"
             title={t("Fit the whole timeline")}
             onClick={() => {
               const w = scroller.current?.clientWidth ?? 800;
@@ -305,7 +327,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
               if (scroller.current) scroller.current.scrollLeft = 0;
             }}
           >
-            {t("Fit")}
+            <EditorIcon name="fit" size={14} /><span>{t("Fit")}</span>
           </button>
         </div>
       </div>
@@ -314,30 +336,34 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
           <div className="track-head-caption">{t("Tracks")}</div>
           <div className="track-head-scroll">
             <div ref={trackHeads}>
-              {lanes.map((t) => (
-                <div key={t.id} className="track-head" style={{ height: laneHeight(t) }}>
-                  <span className="grow" title={t.name}>
-                    {t.kind === "main" ? "Main" : t.name}
+              {lanes.map((lane) => {
+                const trackIcon: EditorIconName = lane.kind === "main" ? "video" : isAudioKind(lane.kind) ? "audio" : lane.kind === "text" ? "text" : lane.kind === "caption" ? "captions" : "layers";
+                return (
+                <div key={lane.id} className="track-head" style={{ height: laneHeight(lane) }}>
+                  <EditorIcon name={trackIcon} size={13} />
+                  <span className="grow" title={lane.name}>
+                    {lane.kind === "main" ? t("Main") : lane.name}
                   </span>
-                  <button title={t.locked ? "Unlock" : "Lock"} onClick={() => void live.run("setTrackFlags", { trackId: t.id, locked: !t.locked })} style={{ opacity: t.locked ? 1 : 0.45 }}>
-                    <EditorIcon name={t.locked ? "lock" : "unlock"} />
+                  <button className={lane.locked ? "flag-on lock" : ""} title={lane.locked ? t("Unlock") : t("Lock")} aria-label={lane.locked ? t("Unlock") : t("Lock")} aria-pressed={lane.locked} onClick={() => void live.run("setTrackFlags", { trackId: lane.id, locked: !lane.locked })}>
+                    <EditorIcon name={lane.locked ? "lock" : "unlock"} size={14} />
                   </button>
-                  {isAudioKind(t.kind) || t.kind === "main" ? (
-                    <button title={t.muted ? "Unmute" : "Mute"} onClick={() => void live.run("setTrackFlags", { trackId: t.id, muted: !t.muted })} style={{ opacity: t.muted ? 1 : 0.45 }}>
-                      <EditorIcon name={t.muted ? "muted" : "sound"} />
+                  {isAudioKind(lane.kind) || lane.kind === "main" ? (
+                    <button className={lane.muted ? "flag-on mute" : ""} title={lane.muted ? t("Unmute") : t("Mute")} aria-label={lane.muted ? t("Unmute") : t("Mute")} aria-pressed={lane.muted} onClick={() => void live.run("setTrackFlags", { trackId: lane.id, muted: !lane.muted })}>
+                      <EditorIcon name={lane.muted ? "muted" : "sound"} size={14} />
                     </button>
                   ) : null}
-                  {!isAudioKind(t.kind) && (
-                    <button title={t.hidden ? "Show" : "Hide"} onClick={() => void live.run("setTrackFlags", { trackId: t.id, hidden: !t.hidden })} style={{ opacity: t.hidden ? 1 : 0.45 }}>
-                      <EditorIcon name={t.hidden ? "eyeOff" : "eye"} />
+                  {!isAudioKind(lane.kind) && (
+                    <button className={lane.hidden ? "flag-on hidden" : ""} title={lane.hidden ? t("Show") : t("Hide")} aria-label={lane.hidden ? t("Show") : t("Hide")} aria-pressed={lane.hidden} onClick={() => void live.run("setTrackFlags", { trackId: lane.id, hidden: !lane.hidden })}>
+                      <EditorIcon name={lane.hidden ? "eyeOff" : "eye"} size={14} />
                     </button>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
-        <div className="lanes" ref={scroller} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => setDrag(null)}>
+        <div className="lanes" ref={scroller} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { setDrag(null); setSnapX(null); }}>
           <div className="lanes-inner" style={{ width }}>
             <div
               className="ruler"
@@ -399,7 +425,12 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                 {t.elementIds.map((id) => {
                   const el = project.elements[id];
                   if (!el || (!(drag && "id" in drag && drag.id === id) && !inRange(el.start, el.start + el.duration))) return null;
-                  return <Clip key={id} el={el} project={project} pps={pps} selected={selection.has(id)} drag={drag && "id" in drag && drag.id === id ? drag : null} onPointerDown={(e, kind) => {
+                  return <Clip key={id} el={el} project={project} pps={pps} selected={selection.has(id)} drag={drag && "id" in drag && drag.id === id ? drag : null} onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!selection.has(id)) select(id, false);
+                    setCtxMenu({ x: e.clientX, y: e.clientY, elementId: id });
+                  }} onPointerDown={(e, kind) => {
                     e.stopPropagation();
                     if (e.button !== 0 || dragRef.current) return;
                     if (t.locked) return select(id, additiveClick(e));
@@ -415,15 +446,40 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                     if (!from) return null;
                     const cut = from.start + from.duration;
                     if (!inRange(cut - tr.durationSeconds / 2, cut + tr.durationSeconds / 2)) return null;
-                    return <div key={tr.id} className="tr" title={`${tr.type} ${tr.durationSeconds.toFixed(2)}s`} style={{ position: "absolute", top: 3, bottom: 3, left: (cut - tr.durationSeconds / 2) * pps, width: tr.durationSeconds * pps, zIndex: 3 }} />;
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        className="tr"
+                        aria-label={`${tr.type} transition`}
+                        title={`${tr.type} ${tr.durationSeconds.toFixed(2)}s`}
+                        style={{ position: "absolute", top: 3, bottom: 3, left: (cut - tr.durationSeconds / 2) * pps, width: Math.max(12, tr.durationSeconds * pps), zIndex: 3 }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => {
+                          void live.call("setSelection", { elementIds: [from.id] }).catch(() => {});
+                          openPanel(from.type, "transitions");
+                        }}
+                      />
+                    );
                   })}
               </div>
             ))}
             {dropX !== null && <div className="drop-line" style={{ left: dropX }} />}
+            {snapX !== null && <div className="snap-line" style={{ left: snapX }} />}
             <TimelinePlayhead scroller={scroller} pps={pps} fps={project.canvas.fps} />
           </div>
         </div>
       </div>
+      {ctxMenu && project.elements[ctxMenu.elementId] && (
+        <ClipContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          el={project.elements[ctxMenu.elementId]}
+          project={project}
+          selectionIds={selection.has(ctxMenu.elementId) ? [...selection] : [ctxMenu.elementId]}
+          onClose={() => setCtxMenu(null)}
+        />
+      )}
     </section>
   );
 }
@@ -453,7 +509,7 @@ function TimelinePlayhead({ scroller, pps, fps }: { scroller: RefObject<HTMLDivE
   return <div className="playhead" ref={marker}><span className="playhead-time" ref={label} /></div>;
 }
 
-function Clip({ el, project, pps, selected, drag, onPointerDown }: { el: Element; project: Project; pps: number; selected: boolean; drag: Drag | null; onPointerDown: (e: React.PointerEvent, kind: "body" | "l" | "r") => void }) {
+function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }: { el: Element; project: Project; pps: number; selected: boolean; drag: Drag | null; onPointerDown: (e: React.PointerEvent, kind: "body" | "l" | "r") => void; onContextMenu: (e: React.MouseEvent) => void }) {
   let left = el.start * pps;
   let width = el.duration * pps;
   if (drag?.kind === "move" && drag.moved) left += drag.dx;
@@ -467,20 +523,31 @@ function Clip({ el, project, pps, selected, drag, onPointerDown }: { el: Element
   const kfOffsets = [...new Set(Object.values(el.keyframes ?? {}).flatMap((k) => (k ?? []).map((x) => x.offsetSeconds)))];
   const speed = (el.type === "video" || el.type === "audio") && (el.speed.mode === "curve" || el.speed.rate !== 1) ? (el.speed.mode === "curve" ? " · ramp" : ` · ${el.speed.rate}×`) : "";
   const hasWaveform = (el.type === "video" || el.type === "audio") && project.media[el.mediaId]?.hasAudio && (el.type === "audio" || !el.audioDetached);
+  const isMuted = (el.type === "video" || el.type === "audio") && el.muted;
+  const hasEffects = "effects" in el && el.effects.length > 0;
+  const isMulticam = el.type === "video" && !!el.multicam;
   return (
     <div
       className={`clip clip-${el.type}${selected ? " selected" : ""}${hasWaveform ? " has-waveform" : ""}`}
       data-id={el.id}
       style={{ left, width: Math.max(2, width), background: COLORS[el.type], opacity: drag?.kind === "move" && drag.moved ? 0.8 : 1 }}
       onPointerDown={(e) => onPointerDown(e, "body")}
-      onDoubleClick={() => seek(el.start)}
+      onContextMenu={onContextMenu}
+      onDoubleClick={() => {
+        seek(el.start);
+        if (el.type === "text") openPanel(el.type, "textEdit");
+        if (el.type === "caption") openPanel(el.type, "captionsTranscript");
+      }}
     >
       {(el.type === "video" || el.type === "image") && <TimelineFilmstrip el={el} project={project} pps={pps} />}
       {hasWaveform && (el.type === "video" || el.type === "audio") && <Waveform el={el} project={project} pps={pps} />}
       <div className="name">
+        {el.type === "compound" && <EditorIcon name="layers" size={12} />}
+        {isMulticam && <EditorIcon name="camera" size={12} />}
+        {hasEffects && <EditorIcon name="effects" size={12} />}
+        {isMuted && <EditorIcon name="muted" size={12} />}
         {el.type === "video" && width >= 92 && <span className="clip-duration">{formatClock(el.duration)}</span>}
-        {label}
-        {speed}
+        <span className="clip-label-text">{label}{speed}</span>
       </div>
       {kfOffsets.map((o) => (
         <div key={o} className="kf" style={{ left: o * pps }} />
@@ -577,5 +644,75 @@ function MarkerEditor({ marker, left, onClose }: { marker: Marker; left: number;
         }}><EditorIcon name="delete" /></button>
       </div>
     </form>
+  );
+}
+
+/** Right-click context menu for timeline clips. */
+function ClipContextMenu({ x, y, el, project, selectionIds, onClose }: {
+  x: number;
+  y: number;
+  el: Element;
+  project: Project;
+  selectionIds: string[];
+  onClose: () => void;
+}) {
+  const menu = useRef<HTMLDivElement>(null);
+  const ph = ui.get().playhead;
+  const inside = ph > el.start && ph < el.start + el.duration;
+  const onMain = mainTrack(project).elementIds.includes(el.id);
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node)) onClose();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [onClose]);
+  const act = (fn: () => void) => {
+    fn();
+    onClose();
+  };
+  const left = Math.min(x, Math.max(8, window.innerWidth - 220));
+  const top = Math.min(y, Math.max(8, window.innerHeight - 320));
+  return (
+    <div ref={menu} className="editor-menu clip-context-menu" role="menu" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
+      <button role="menuitem" disabled={!inside} onClick={() => act(() => void live.run("split", { elementId: el.id, time: ph }))}>
+        <EditorIcon name="split" size={14} /><span>{t("Split at playhead")}</span>
+      </button>
+      <button role="menuitem" disabled={!inside} onClick={() => act(() => void live.run("trimStart", { elementId: el.id, time: ph }))}>
+        <EditorIcon name="trimStart" size={14} /><span>{t("Trim start to playhead")}</span>
+      </button>
+      <button role="menuitem" disabled={!inside} onClick={() => act(() => void live.run("trimEnd", { elementId: el.id, time: ph }))}>
+        <EditorIcon name="trimEnd" size={14} /><span>{t("Trim end to playhead")}</span>
+      </button>
+      <button role="menuitem" onClick={() => act(() => void live.call("copyElements", { elementIds: selectionIds, cut: false }).catch((err: Error) => live.toast("error", err.message)))}>
+        <EditorIcon name="copy" size={14} /><span>{t("Copy")}</span>
+      </button>
+      <button role="menuitem" onClick={() => act(() => void live.call("copyElements", { elementIds: selectionIds, cut: true }).catch((err: Error) => live.toast("error", err.message)))}>
+        <EditorIcon name="cut" size={14} /><span>{t("Cut")}</span>
+      </button>
+      <button role="menuitem" onClick={() => act(() => void live.run("duplicate", { elementId: el.id }))}>
+        <EditorIcon name="overlay" size={14} /><span>{t("Duplicate")}</span>
+      </button>
+      {el.type === "video" && onMain && (
+        <button role="menuitem" disabled={ph < el.start - 1e-3 || ph > el.start + el.duration + 1e-3} onClick={() => act(() => void live.run("freezeFrame", { elementId: el.id, atSeconds: ph }))}>
+          <EditorIcon name="freeze" size={14} /><span>{t("Freeze frame")}</span>
+        </button>
+      )}
+      {selectionIds.length >= 2 && (
+        <button role="menuitem" onClick={() => act(() => void live.run("createCompoundClip", { elementIds: selectionIds }))}>
+          <EditorIcon name="layers" size={14} /><span>{t("Group into compound clip")}</span>
+        </button>
+      )}
+      <button role="menuitem" className="danger" onClick={() => act(() => void live.run("delete", { elementIds: selectionIds }))}>
+        <EditorIcon name="delete" size={14} /><span>{t("Delete")}</span>
+      </button>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import { evaluateKeyframes, type Element, type KeyframeProperty } from "@jamcut/core";
 import { useId, useState, type ReactNode } from "react";
+import { EditorIcon } from "../EditorIcon.js";
 import { PreviewTile } from "../PreviewTile.js";
 import { t } from "../i18n.js";
 import { live, type Features } from "../live.js";
@@ -15,11 +16,12 @@ export const run = (tool: string, args: Args) => void live.run(tool, args);
 export const db = (gain: number) => (gain <= 0 ? -60 : 20 * Math.log10(gain));
 
 /** A slider that previews locally and commits once, on release (one undo step per gesture). */
-export function Slider(props: { label: string; value: number; min: number; max: number; step?: number; format?: (v: number) => string; onCommit: (v: number) => void; keyframed?: boolean; onKeyframe?: () => void; /** Value a double-click restores (default: 0 when in range, else the minimum). */ reset?: number }) {
+export function Slider(props: { label: string; value: number; min: number; max: number; step?: number; format?: (v: number) => string; onCommit: (v: number) => void; onPreview?: (v: number) => void; onCancel?: () => void; keyframed?: boolean; onKeyframe?: () => void; /** Value a double-click restores (default: 0 when in range, else the minimum). */ reset?: number }) {
   const [local, setLocal] = useState<number | null>(null);
   const inputId = useId();
   const v = local ?? props.value;
   const commit = () => {
+    props.onCancel?.();
     if (local !== null && local !== props.value) props.onCommit(local);
     setLocal(null);
   };
@@ -35,7 +37,7 @@ export function Slider(props: { label: string; value: number; min: number; max: 
             title={props.keyframed ? "Animated: edits set a keyframe at the playhead" : "Add a keyframe at the playhead"}
             onClick={props.onKeyframe}
           >
-            ◆
+            <EditorIcon name="keyframe" filled={!!props.keyframed} size={13} />
           </button>
         )}
         <label htmlFor={inputId} title={props.label}>{props.label}</label>
@@ -47,13 +49,22 @@ export function Slider(props: { label: string; value: number; min: number; max: 
         max={props.max}
         step={props.step ?? (props.max - props.min) / 200}
         value={v}
-        onChange={(e) => setLocal(Number(e.target.value))}
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          setLocal(next);
+          props.onPreview?.(next);
+        }}
         onPointerUp={commit}
+        onPointerCancel={() => {
+          setLocal(null);
+          props.onCancel?.();
+        }}
         onKeyUp={commit}
         onBlur={commit}
         onDoubleClick={() => {
           const r = props.reset ?? (props.min <= 0 && props.max >= 0 ? 0 : props.min);
           setLocal(null);
+          props.onCancel?.();
           if (r !== props.value) props.onCommit(r);
         }}
       />

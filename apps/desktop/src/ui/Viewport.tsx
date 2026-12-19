@@ -77,6 +77,35 @@ function withCropFrame(project: Project, id: string | null): Project {
   });
 }
 
+function withInspectorDraft(project: Project, draft: UiState["inspectorDraft"]): Project {
+  if (!draft) return project;
+  return produce(project, (copy) => {
+    const el = copy.elements[draft.elementId];
+    if (!el) return;
+    if (draft.kind === "transform" && "transform" in el) {
+      Object.assign(el.transform, draft.patch);
+      for (const k of Object.keys(draft.patch)) delete el.keyframes[k];
+    } else if (draft.kind === "opacity" && "opacity" in el) {
+      el.opacity = draft.value;
+      delete el.keyframes.opacity;
+    } else if (draft.kind === "grade" && "color" in el) {
+      (el.color.grade as Record<string, number>)[draft.key] = draft.value;
+      delete el.keyframes[`grade.${draft.key}`];
+    } else if (draft.kind === "filter" && "color" in el && el.color.filter) {
+      el.color.filter.intensity = draft.intensity;
+    } else if (draft.kind === "lut" && "color" in el && el.color.lut) {
+      el.color.lut.intensity = draft.intensity;
+    } else if (draft.kind === "effect" && "effects" in el) {
+      const fx = el.effects.find((f) => f.instanceId === draft.instanceId);
+      if (fx) {
+        if (draft.param === "intensity") fx.intensity = draft.value;
+        else fx.params[draft.param] = draft.value;
+        delete el.keyframes[`effect.${draft.instanceId}.${draft.param}`];
+      }
+    }
+  });
+}
+
 function withTextStyleDraft(project: Project, draft: UiState["textStyleDraft"]): Project {
   if (!draft) return project;
   return produce(project, (copy) => {
@@ -104,7 +133,9 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   const quality = useUi("previewQuality");
   const project = s.project!;
   const textStyleDraft = useUi("textStyleDraft");
-  const previewProject = useMemo(() => withCropFrame(withTextStyleDraft(project, textStyleDraft), cropping), [project, textStyleDraft, cropping]);
+  const inspectorDraft = useUi("inspectorDraft");
+  const shuttleRate = useUi("shuttleRate");
+  const previewProject = useMemo(() => withCropFrame(withInspectorDraft(withTextStyleDraft(project, textStyleDraft), inspectorDraft), cropping), [project, textStyleDraft, inspectorDraft, cropping]);
   const cache = useEditingCache();
   const proxies = cache.enabled && cache.projectId === project.id ? cache.proxies : undefined;
   const wrap = useRef<HTMLDivElement>(null);
@@ -376,7 +407,7 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   return (
     <section className="stage" aria-label={t("Preview")} inert={blocked}>
       <div className="preview-bar">
-        <strong>{t("Preview")}</strong>
+        <strong><EditorIcon name="video" size={16} />{t("Preview")}</strong>
         <div className="preview-controls">
           {ANDROID_PREVIEW && <label title={t("Experimental Android hardware preview decoding. Unsupported clips fall back to software.")}>
             <input type="checkbox" checked={androidMediaCodec} onChange={(e) => setAndroidMediaCodec(e.target.checked)} />
@@ -471,24 +502,25 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
       <div className="transport">
         <div className="left">
           <button className={loop ? "on icon" : "icon"} aria-label={t("Loop")} aria-pressed={loop} onClick={() => ui.set({ loop: !loop })} title={t("Loop")}>
-            ⟲
+            <EditorIcon name="loop" size={16} />
           </button>
+          {playing && shuttleRate !== 1 && <span className="shuttle-badge" aria-live="polite">{shuttleRate}×</span>}
         </div>
         <div className="center">
           <button className="icon ghost jump-edit" aria-label={t("Previous edit")} title={t("Previous edit")} onClick={() => jumpToEdit(-1)}>
-            <span className="transport-glyph previous-edit" aria-hidden="true" />
+            <EditorIcon name="prevEdit" size={16} filled />
           </button>
           <button className="icon ghost" aria-label={t("Back one frame")} title={t("Back one frame")} onClick={() => engine?.player.seek(ui.get().playhead - frameDuration(project.canvas.fps))}>
-            <span className="transport-glyph back-frame" aria-hidden="true" />
+            <EditorIcon name="stepBack" size={16} filled />
           </button>
-          <button className="icon play" disabled={!duration} onClick={() => engine?.player.toggle()} aria-label={playing ? "Pause" : "Play"} title={t("Play / pause (Space)")}>
-            <span className={`transport-glyph ${playing ? "pause-glyph" : "play-glyph"}`} aria-hidden="true" />
+          <button className="icon play" disabled={!duration} onClick={() => engine?.player.toggle()} aria-label={playing ? t("Pause") : t("Play")} title={t("Play / pause (Space)")}>
+            <EditorIcon name={playing ? "pause" : "play"} size={17} filled />
           </button>
           <button className="icon ghost" aria-label={t("Forward one frame")} title={t("Forward one frame")} onClick={() => engine?.player.seek(ui.get().playhead + frameDuration(project.canvas.fps))}>
-            <span className="transport-glyph forward-frame" aria-hidden="true" />
+            <EditorIcon name="stepForward" size={16} filled />
           </button>
           <button className="icon ghost jump-edit" aria-label={t("Next edit")} title={t("Next edit")} onClick={() => jumpToEdit(1)}>
-            <span className="transport-glyph next-edit" aria-hidden="true" />
+            <EditorIcon name="nextEdit" size={16} filled />
           </button>
         </div>
         <Timecode duration={duration} fps={project.canvas.fps} />
@@ -520,8 +552,17 @@ function Teleprompter() {
       const height = scroll.current?.scrollHeight ?? 1000;
       // Pixels per second so the whole script takes words / (wpm / 60) seconds.
       const pxPerSec = (height * 0.5) / (words / (tp.scrollSpeed / 60));
-      setOffset((o) => Math.min(height, o + ((now - last) / 1000) * pxPerSec));
+      let reachedEnd = false;
+      setOffset((o) => {
+        const next = Math.min(height, o + ((now - last) / 1000) * pxPerSec);
+        if (next >= height) reachedEnd = true;
+        return next;
+      });
       last = now;
+      if (reachedEnd) {
+        setRunning(false);
+        return;
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -530,11 +571,11 @@ function Teleprompter() {
   return (
     <div className="teleprompter">
       <div className="controls">
-        <button className="icon" onClick={() => setRunning(!running)}>
-          {running ? "❚❚" : "▶"}
+        <button className="icon" aria-label={running ? t("Pause") : t("Play")} onClick={() => setRunning(!running)}>
+          <EditorIcon name={running ? "pause" : "play"} size={14} filled />
         </button>
-        <button className="icon" onClick={() => setOffset(0)} title={t("Back to the top")}>
-          ⤒
+        <button className="icon" aria-label={t("Back to the top")} onClick={() => setOffset(0)} title={t("Back to the top")}>
+          <EditorIcon name="toTop" size={14} />
         </button>
         <button className="icon" onClick={() => void live.run("openTeleprompter", { fontSize: Math.max(12, tp.fontSize - 4) })}>
           A−
@@ -549,11 +590,11 @@ function Teleprompter() {
             </option>
           ))}
         </select>
-        <button className="icon" onClick={() => setEditing(!editing)}>
-          ✎
+        <button className="icon" aria-label={t("Edit")} title={t("Edit")} onClick={() => setEditing(!editing)}>
+          <EditorIcon name="edit" size={14} />
         </button>
-        <button className="icon" onClick={() => void live.run("openTeleprompter", { open: false })}>
-          ✕
+        <button className="icon" aria-label={t("Close")} title={t("Close")} onClick={() => void live.run("openTeleprompter", { open: false })}>
+          <EditorIcon name="close" size={14} />
         </button>
       </div>
       {editing ? (
@@ -611,8 +652,8 @@ function RecorderPanel() {
             {t("Record")}
           </button>
         )}
-        <button className="ghost icon" onClick={() => ui.set({ recorder: false })} disabled={r.phase !== "idle"}>
-          ✕
+        <button className="ghost icon" aria-label={t("Close")} title={t("Close")} onClick={() => ui.set({ recorder: false })} disabled={r.phase !== "idle"}>
+          <EditorIcon name="close" size={15} />
         </button>
         {r.error && <span className="small" style={{ color: "var(--accent)" }}>{r.error}</span>}
       </div>

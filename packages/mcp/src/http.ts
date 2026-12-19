@@ -207,8 +207,18 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
       ws.send(text);
     };
     ws.on("error", () => ws.terminate());
-    send({ type: "hello", version: VERSION, appState: host.appState, project: host.isOpen ? { id: host.projectId, version: host.session.version, state: host.project } : null });
-    const onChange = (e: ChangeEvent) => send({ type: "change", ...e, ...(e.kind === "open" && host.isOpen ? { state: host.project } : {}) });
+    const historySummary = () => {
+      if (!host.isOpen) return { canUndo: false, canRedo: false, undoLabel: null as string | null, redoLabel: null as string | null };
+      const h = host.session.history();
+      return {
+        canUndo: h.undo.length > 0,
+        canRedo: h.redo.length > 0,
+        undoLabel: h.undo.length ? h.undo[h.undo.length - 1].label : null,
+        redoLabel: h.redo.length ? h.redo[h.redo.length - 1].label : null,
+      };
+    };
+    send({ type: "hello", version: VERSION, appState: host.appState, history: historySummary(), project: host.isOpen ? { id: host.projectId, version: host.session.version, state: host.project } : null });
+    const onChange = (e: ChangeEvent) => send({ type: "change", ...e, history: historySummary(), ...(e.kind === "open" && host.isOpen ? { state: host.project } : {}) });
     const onApp = (s: AppState) => send({ type: "appState", appState: s });
     host.on("change", onChange);
     host.on("appState", onApp);

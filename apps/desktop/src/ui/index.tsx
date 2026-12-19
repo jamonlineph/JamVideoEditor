@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import "./theme.js";
 import { App } from "./App.js";
 import { live } from "./live.js";
 import { ui } from "./uiStore.js";

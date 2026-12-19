@@ -48,6 +48,9 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
     const time = ui.get().playhead;
     call("setTransformKeyframe", { property: prop, time, value: propAt(el, prop, fallback, time) });
   };
+  const clearDraft = () => {
+    if (ui.get().inspectorDraft) ui.set({ inspectorDraft: null });
+  };
 
   switch (id) {
     case "transform": {
@@ -58,12 +61,13 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       const sc = propAt(el, "scale", tr.scale, playhead);
       const rot = propAt(el, "rotationDegrees", tr.rotationDegrees, playhead);
       const set = (prop: KeyframeProperty, v: number) => call("setTransform", { [prop]: v, ...(isKeyframed(prop) ? { time: ui.get().playhead } : {}) });
+      const previewTr = (patch: Partial<{ x: number; y: number; scale: number; rotationDegrees: number }>) => ui.set({ inspectorDraft: { kind: "transform", elementId, patch } });
       return (
         <>
-          <Slider reset={0.5} label={t("Position X")} value={x} min={-0.5} max={1.5} onCommit={(v) => set("x", v)} keyframed={isKeyframed("x")} onKeyframe={addKf("x", tr.x)} />
-          <Slider reset={0.5} label={t("Position Y")} value={y} min={-0.5} max={1.5} onCommit={(v) => set("y", v)} keyframed={isKeyframed("y")} onKeyframe={addKf("y", tr.y)} />
-          <Slider reset={1} label={t("Scale")} value={sc} min={0.05} max={5} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set("scale", v)} keyframed={isKeyframed("scale")} onKeyframe={addKf("scale", tr.scale)} />
-          <Slider label={t("Rotation")} value={rot} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(v) => set("rotationDegrees", v)} keyframed={isKeyframed("rotationDegrees")} onKeyframe={addKf("rotationDegrees", tr.rotationDegrees)} />
+          <Slider reset={0.5} label={t("Position X")} value={x} min={-0.5} max={1.5} onPreview={(v) => previewTr({ x: v })} onCancel={clearDraft} onCommit={(v) => set("x", v)} keyframed={isKeyframed("x")} onKeyframe={addKf("x", tr.x)} />
+          <Slider reset={0.5} label={t("Position Y")} value={y} min={-0.5} max={1.5} onPreview={(v) => previewTr({ y: v })} onCancel={clearDraft} onCommit={(v) => set("y", v)} keyframed={isKeyframed("y")} onKeyframe={addKf("y", tr.y)} />
+          <Slider reset={1} label={t("Scale")} value={sc} min={0.05} max={5} format={(v) => `${Math.round(v * 100)}%`} onPreview={(v) => previewTr({ scale: v })} onCancel={clearDraft} onCommit={(v) => set("scale", v)} keyframed={isKeyframed("scale")} onKeyframe={addKf("scale", tr.scale)} />
+          <Slider label={t("Rotation")} value={rot} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onPreview={(v) => previewTr({ rotationDegrees: v })} onCancel={clearDraft} onCommit={(v) => set("rotationDegrees", v)} keyframed={isKeyframed("rotationDegrees")} onKeyframe={addKf("rotationDegrees", tr.rotationDegrees)} />
           {(el.type === "video" || el.type === "image") && <Select label={t("Fit")} value={tr.fit} options={["cover", "contain"]} onChange={(v) => call("setTransform", { fit: v })} />}
           {el.type === "text" && (
             <div className="row" style={{ flexWrap: "wrap", marginTop: 8 }}>
@@ -129,7 +133,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
     case "opacity": {
       if (!("opacity" in el)) return null;
       const o = propAt(el, "opacity", el.opacity, playhead);
-      return <Slider reset={1} label={t("Opacity")} value={o} min={0} max={1} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => (isKeyframed("opacity") ? call("setTransformKeyframe", { property: "opacity", time: ui.get().playhead, value: v }) : call("setOpacity", { opacity: v }))} keyframed={isKeyframed("opacity")} onKeyframe={addKf("opacity", el.opacity)} />;
+      return <Slider reset={1} label={t("Opacity")} value={o} min={0} max={1} format={(v) => `${Math.round(v * 100)}%`} onPreview={(v) => ui.set({ inspectorDraft: { kind: "opacity", elementId, value: v } })} onCancel={clearDraft} onCommit={(v) => (isKeyframed("opacity") ? call("setTransformKeyframe", { property: "opacity", time: ui.get().playhead, value: v }) : call("setOpacity", { opacity: v }))} keyframed={isKeyframed("opacity")} onKeyframe={addKf("opacity", el.opacity)} />;
     }
     case "blend":
       if (!("blendMode" in el)) return null;
@@ -287,6 +291,8 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
                 min={k === "fade" ? 0 : -100}
                 max={100}
                 step={1}
+                onPreview={(v) => ui.set({ inspectorDraft: { kind: "grade", elementId, key: k, value: v } })}
+                onCancel={clearDraft}
                 onCommit={(v) => (isKeyframed(prop) ? call("setTransformKeyframe", { property: prop, time: ui.get().playhead, value: v }) : call("setColorGrade", { [k]: v }))}
                 keyframed={isKeyframed(prop)}
                 onKeyframe={addKf(prop, g[k])}
@@ -324,7 +330,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       const f = el.color.filter;
       return (
         <>
-          {f && <Slider reset={100} label={t("Intensity")} value={f.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyFilter", { filterId: f.id, intensity: v })} />}
+          {f && <Slider reset={100} label={t("Intensity")} value={f.intensity} min={0} max={100} step={1} onPreview={(v) => ui.set({ inspectorDraft: { kind: "filter", elementId, intensity: v } })} onCancel={clearDraft} onCommit={(v) => call("applyFilter", { filterId: f.id, intensity: v })} />}
           <PreviewTiles kind="filter" items={FILTERS_CATALOG} active={f?.id ?? "none"} onPick={(p) => call("applyFilter", { filterId: p })} />
         </>
       );
@@ -334,7 +340,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       const l = el.color.lut;
       return (
         <>
-          {l && <Slider reset={100} label={t("Intensity")} value={l.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyLUT", { lutId: l.id, ...(l.cubePath ? { cubePath: l.cubePath } : {}), intensity: v })} />}
+          {l && <Slider reset={100} label={t("Intensity")} value={l.intensity} min={0} max={100} step={1} onPreview={(v) => ui.set({ inspectorDraft: { kind: "lut", elementId, intensity: v } })} onCancel={clearDraft} onCommit={(v) => call("applyLUT", { lutId: l.id, ...(l.cubePath ? { cubePath: l.cubePath } : {}), intensity: v })} />}
           <PreviewTiles
             kind="lut"
             items={[{ id: "none", name: "None" }, ...LUTS_CATALOG]}
@@ -389,7 +395,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
             items={EFFECTS_CATALOG.filter((e) => e.data.requiresSubjectMask)}
             onPick={(fx) =>
               noVision
-                ? live.toast("info", "Subject effects need Apple's Vision framework (macOS)")
+                ? live.toast("info", "Subject detection is not available on this computer.")
                 : void live.run("applySubjectEffect", { elementId, effectId: fx, waitSeconds: 0 }).then((r) => r && live.toast("info", "Tracking the subject… the effect appears when it finishes"))
             }
           />

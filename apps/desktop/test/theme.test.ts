@@ -3,13 +3,23 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Reads the theme tokens from styles.css and checks WCAG contrast for the pairs the UI uses.
+// Reads the theme tokens from styles.css and checks WCAG contrast for both Crimson and Classic palettes.
 const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/ui/styles.css"), "utf8");
-const root = /:root\s*\{([^}]*)\}/.exec(css)![1];
-const token = (name: string): string => {
-  const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(root);
-  if (!m) throw new Error(`--${name} is not a #RRGGBB color in :root`);
-  return m[1];
+const rootBlock = /:root\s*\{([^}]*)\}/.exec(css)![1];
+const classicBlock = /:root\[data-theme="classic"\]\s*\{([^}]*)\}/.exec(css)![1];
+const parseTokens = (block: string) => {
+  const map: Record<string, string> = {};
+  for (const m of block.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\b/g)) map[m[1]] = m[2];
+  return map;
+};
+const palettes = {
+  crimson: parseTokens(rootBlock),
+  classic: { ...parseTokens(rootBlock), ...parseTokens(classicBlock) },
+};
+const token = (palette: Record<string, string>, name: string): string => {
+  const v = palette[name];
+  if (!v) throw new Error(`--${name} is not a #RRGGBB color`);
+  return v;
 };
 
 const luminance = (hex: string) => {
@@ -23,21 +33,21 @@ const contrast = (a: string, b: string) => {
 
 const SURFACES = ["bg", "bg-2", "panel", "panel-2", "panel-3"];
 
-describe("theme contrast (WCAG AA)", () => {
+describe.each(Object.entries(palettes))("theme contrast (%s, WCAG AA)", (_name, palette) => {
   it.each(SURFACES.flatMap((s) => ["text", "muted", "faint", "select", "danger", "ok", "warn"].map((t) => [t, s])))("--%s text on --%s is at least 4.5:1", (fg, bg) => {
-    expect(contrast(token(fg), token(bg))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(palette, fg), token(palette, bg))).toBeGreaterThanOrEqual(4.5);
   });
 
   it("text on filled accent buttons is at least 4.5:1, also when hovered", () => {
-    expect(contrast(token("on-accent"), token("accent"))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(token("on-accent"), token("accent-hover"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(palette, "on-accent"), token(palette, "accent"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(palette, "on-accent"), token(palette, "accent-hover"))).toBeGreaterThanOrEqual(4.5);
   });
 
   it("the selected-state text stays readable on its tinted background", () => {
-    expect(contrast(token("select"), token("select-bg"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token(palette, "select"), token(palette, "select-bg"))).toBeGreaterThanOrEqual(4.5);
   });
 
   it("filled accent controls stand out from the page (3:1 for UI components)", () => {
-    expect(contrast(token("accent"), token("bg"))).toBeGreaterThanOrEqual(3);
+    expect(contrast(token(palette, "accent"), token(palette, "bg"))).toBeGreaterThanOrEqual(3);
   });
 });

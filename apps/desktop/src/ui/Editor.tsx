@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { refreshUserFonts } from "./userFonts.js";
 import { compositionDuration, exactFps, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
-import { ui, useUi, type UiState } from "./uiStore.js";
+import { setActiveJob, ui, useUi, type UiState } from "./uiStore.js";
 import { Dock, DOCK_LABEL, DOCK_RAIL, importFiles } from "./Dock.js";
 import { Viewport, type ViewportApi } from "./Viewport.js";
 import { Inspector } from "./Inspector.js";
@@ -17,6 +17,30 @@ import { t } from "./i18n.js";
 
 const compactEditor = "(max-width: 1000px)";
 type SidePanel = "library" | "inspector";
+
+type PaneSizes = { library: number | null; inspector: number | null; timeline: number | null };
+const PANES_KEY = "jamcut.panes";
+function loadPaneSizes(): PaneSizes {
+  try {
+    const raw = localStorage.getItem(PANES_KEY);
+    if (!raw) return { library: null, inspector: null, timeline: null };
+    const p = JSON.parse(raw) as Partial<PaneSizes>;
+    return {
+      library: typeof p.library === "number" ? Math.max(220, Math.min(540, p.library)) : null,
+      inspector: typeof p.inspector === "number" ? Math.max(220, Math.min(500, p.inspector)) : null,
+      timeline: typeof p.timeline === "number" ? Math.max(140, Math.min(540, p.timeline)) : null,
+    };
+  } catch {
+    return { library: null, inspector: null, timeline: null };
+  }
+}
+function savePaneSizes(next: PaneSizes) {
+  try {
+    localStorage.setItem(PANES_KEY, JSON.stringify(next));
+  } catch {
+    /* private mode */
+  }
+}
 
 export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: () => void }) {
   const s = useLive();
@@ -36,6 +60,8 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
   const [job, setJob] = useState<ExportJob | null>(null);
   const [exportPending, setExportPending] = useState(false);
   const [cacheOpen, setCacheOpen] = useState(false);
+  const [paneSizes, setPaneSizes] = useState<PaneSizes>(loadPaneSizes);
+  const activeJobs = useUi("activeJobs");
   const libraryToggle = useRef<HTMLButtonElement>(null);
   const inspectorToggle = useRef<HTMLButtonElement>(null);
   const recorderBusy = useSyncExternalStore(recorder.subscribe, () => recorder.state.phase !== "idle");
@@ -92,6 +118,15 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
     }).catch(() => {});
     return () => { mounted = false; };
   }, []);
+
+  useEffect(() => {
+    if (exportActive && job) {
+      setActiveJob("export", { label: t("Export"), progress: job.progress, kind: "export" });
+    } else {
+      setActiveJob("export", null);
+    }
+    return () => { if (!exportActive) setActiveJob("export", null); };
+  }, [exportActive, job?.progress]);
 
   useEffect(() => {
     if (!exportActive || !job) return;
@@ -202,13 +237,13 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           player?.seek(compositionDuration(p));
           break;
         case "play":
-          if (!ui.get().playing) player?.toggle();
+          player?.shuttle(1);
           break;
         case "pause":
-          if (ui.get().playing) player?.toggle();
+          player?.pause();
           break;
         case "jumpBack":
-          player?.seek(Math.max(0, ph - 1));
+          player?.shuttle(-1);
           break;
         case "jumpForward":
           player?.seek(Math.min(compositionDuration(p), ph + 1));
@@ -257,8 +292,72 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
     };
   }, [shortcutMap]);
 
-  const agentActive = s.lastChange && s.lastChange.source !== "ui" && Date.now() - s.lastChange.at < 8000;
+  const [agentActive, setAgentActive] = useState(false);
+  useEffect(() => {
+    const lc = s.lastChange;
+    if (!lc || lc.source === "ui") {
+      setAgentActive(false);
+      return;
+    }
+    const remaining = 8000 - (Date.now() - lc.at);
+    if (remaining <= 0) {
+      setAgentActive(false);
+      return;
+    }
+    setAgentActive(true);
+    const timer = setTimeout(() => setAgentActive(false), remaining);
+    return () => clearTimeout(timer);
+  }, [s.lastChange]);
   const selected = selectedElements(s);
+  const jobEntries = Object.entries(activeJobs);
+  const primaryJob = jobEntries[0];
+
+  const startPaneResize = (pane: keyof PaneSizes) => (e: React.PointerEvent) => {
+    if (e.button !== 0 || compact) return;
+    e.preventDefault();
+    const root = e.currentTarget.parentElement;
+    const measured = pane === "timeline"
+      ? root?.querySelector<HTMLElement>(".timeline")?.getBoundingClientRect().height
+      : root?.querySelector<HTMLElement>(pane === "library" ? "#editor-library" : "#editor-inspector")?.getBoundingClientRect().width;
+    const initial = paneSizes[pane] ?? measured ?? (pane === "library" ? 300 : pane === "inspector" ? 280 : 250);
+    const origin = pane === "timeline" ? e.clientY : e.clientX;
+    const min = pane === "timeline" ? 140 : 220;
+    const max = pane === "timeline" ? 540 : pane === "library" ? 540 : 500;
+    const sign = pane === "library" ? 1 : -1;
+    let latest = Math.round(initial);
+    const move = (ev: PointerEvent) => {
+      const delta = ((pane === "timeline" ? ev.clientY : ev.clientX) - origin) * sign;
+      latest = Math.round(Math.max(min, Math.min(max, initial + delta)));
+      setPaneSizes((cur) => ({ ...cur, [pane]: latest }));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      setPaneSizes((cur) => {
+        const next = { ...cur, [pane]: latest };
+        savePaneSizes(next);
+        return next;
+      });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  const resetPane = (pane: keyof PaneSizes) => {
+    setPaneSizes((cur) => {
+      const next = { ...cur, [pane]: null };
+      savePaneSizes(next);
+      return next;
+    });
+  };
+  const editorStyle: CSSProperties | undefined = compact
+    ? undefined
+    : ({
+        ...(libraryOpen && paneSizes.library !== null ? { "--library-width": `${paneSizes.library}px` } : {}),
+        ...(inspectorOpen && paneSizes.inspector !== null ? { "--inspector-width": `${paneSizes.inspector}px` } : {}),
+        ...(paneSizes.timeline !== null ? { "--timeline-height": `${paneSizes.timeline}px` } : {}),
+      } as CSSProperties);
 
   return (
     <>
@@ -275,9 +374,24 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
             <span className="project-format muted small">{project.canvas.resolution} · {project.canvas.fps} fps</span>
           </div>
           <div className="spacer" />
+          {primaryJob && (
+            <button
+              type="button"
+              className="job-pill"
+              title={jobEntries.map(([, j]) => `${j.label}${j.progress >= 0 ? ` ${Math.round(j.progress * 100)}%` : "…"}`).join(" · ")}
+              onClick={() => {
+                if (primaryJob[1].kind === "export") ui.set({ exportOpen: true });
+                else if (primaryJob[1].kind === "proxies") setCacheOpen(true);
+              }}
+            >
+              <span className="job-dot" aria-hidden="true" />
+              <span>{primaryJob[1].label}{primaryJob[1].progress >= 0 ? ` ${Math.round(primaryJob[1].progress * 100)}%` : "…"}</span>
+              {jobEntries.length > 1 && <span className="job-count">+{jobEntries.length - 1}</span>}
+            </button>
+          )}
           <span className="connection-status" role="status" title={s.lastChange?.label}>
             <i className={`status-dot ${s.connected ? "" : "off"}`} />
-            <span>{!s.connected ? "Reconnecting" : agentActive ? `${s.lastChange!.source.replace(/^mcp:/, "")} is editing` : "Connected"}</span>
+            <span>{!s.connected ? t("Reconnecting") : agentActive ? `${s.lastChange!.source.replace(/^mcp:/, "")} is editing` : t("Connected")}</span>
           </span>
           <div className="editor-header-actions">
             <div className="editor-layout-actions">
@@ -300,20 +414,20 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
                     {ASPECT_RATIOS.map((a) => <option key={a}>{a}</option>)}
                   </select>
                 </label>
-                <button aria-pressed={showGuides} onClick={() => ui.set({ showGuides: !showGuides })}>{t("Grid guides")}</button>
+                <button aria-pressed={showGuides} onClick={() => ui.set({ showGuides: !showGuides })}><EditorIcon name="grid" size={15} /><span>{t("Grid guides")}</span></button>
                 <button aria-pressed={Boolean(s.appState?.teleprompterOpen)} onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setCompactPanel(null);
                   void live.run("openTeleprompter", { open: !s.appState?.teleprompterOpen });
-                }}>{t("Teleprompter")}</button>
+                }}><EditorIcon name="teleprompter" size={15} /><span>{t("Teleprompter")}</span></button>
                 <button onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setCacheOpen(true);
-                }}>{t("Editing cache")}</button>
+                }}><EditorIcon name="storage" size={15} /><span>{t("Editing cache")}</span></button>
                 <button onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setShortcutsOpen(true);
-                }}>{t("Keyboard shortcuts")} <kbd>?</kbd></button>
+                }}><EditorIcon name="keyboard" size={15} /><span>{t("Keyboard shortcuts")}</span> <kbd>?</kbd></button>
               </div>
             </details>
             <button className="primary editor-export" onClick={() => ui.set({ exportOpen: true })}>
@@ -335,11 +449,17 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           </nav>
           <ToolSearch onOpen={openTool} />
         </div>
-        <div className={`editor${libraryOpen ? " with-library" : ""}${inspectorOpen ? " with-inspector" : ""}`}>
+        <div className={`editor${libraryOpen ? " with-library" : ""}${inspectorOpen ? " with-inspector" : ""}`} style={editorStyle}>
           <aside id="editor-library" className="editor-library" aria-label={t("Library")} hidden={!libraryOpen}>
             {libraryOpen && <Dock onClose={() => { showPanel("library", false); libraryToggle.current?.focus(); }} />}
           </aside>
+          {!compact && libraryOpen && (
+            <div className="pane-resizer vertical library-resizer" role="separator" aria-orientation="vertical" aria-label={t("Resize library")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("library")} onDoubleClick={() => resetPane("library")} />
+          )}
           <Viewport ref={viewport} blocked={compact && compactPanel !== null} onOpenEditingCache={() => setCacheOpen(true)} onImportMedia={importMedia} />
+          {!compact && inspectorOpen && (
+            <div className="pane-resizer vertical inspector-resizer" role="separator" aria-orientation="vertical" aria-label={t("Resize inspector")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("inspector")} onDoubleClick={() => resetPane("inspector")} />
+          )}
           <aside id="editor-inspector" className="editor-inspector" aria-label={t("Inspector")} hidden={!inspectorOpen}>
             {compact && inspectorOpen && <button className="icon ghost close-inspector" aria-label={t("Close inspector")} title={t("Close inspector")} onClick={() => {
               showPanel("inspector", false);
@@ -348,6 +468,9 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
             {inspectorOpen && <Inspector key={selected.map((e) => e.id).join(",")} />}
           </aside>
           {compact && compactPanel && <button className="panel-scrim" tabIndex={-1} aria-hidden="true" onClick={() => setCompactPanel(null)} />}
+          {!compact && (
+            <div className="pane-resizer horizontal timeline-resizer" role="separator" aria-orientation="horizontal" aria-label={t("Resize timeline")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("timeline")} onDoubleClick={() => resetPane("timeline")} />
+          )}
           <Timeline onSeek={seek} />
         </div>
       </div>
@@ -387,7 +510,7 @@ function ToolSearch({ onOpen }: { onOpen: (tab: UiState["dockTab"]) => void }) {
         }}
       />
       <div id="editor-tool-results" className="editor-menu" hidden={!open}>
-        {available.map((tool) => <button key={tool} onClick={() => pick(tool)}><EditorIcon name={tool === "luts" ? "filters" : tool} /> {t(DOCK_LABEL[tool])}</button>)}
+        {available.map((tool) => <button key={tool} onClick={() => pick(tool)}><EditorIcon name={tool} /> {t(DOCK_LABEL[tool])}</button>)}
         {!available.length && <div className="muted small">{t("No tools found")}</div>}
       </div>
     </div>
@@ -397,11 +520,11 @@ function ToolSearch({ onOpen }: { onOpen: (tab: UiState["dockTab"]) => void }) {
 type ExportJob = { jobId: string; status: string; progress: number; message?: string; output?: { path: string }; error?: { message: string } };
 
 const EXPORT_FORMATS = [
-  { id: "video", label: "Video", hint: "MP4 or MOV", ready: "Video", note: "MP4 (H.264 or HEVC) or MOV (ProRes) with audio." },
-  { id: "gif", label: "GIF", hint: "Looping animation, no sound", ready: "GIF", note: "Loops, no sound. Capped at 15 fps and 720 px on the long side to keep the file small." },
-  { id: "webm", label: "WebM", hint: "VP9 video with Opus audio", ready: "WebM", note: "VP9 video with Opus audio, for the web." },
-  { id: "audio", label: "Audio", hint: "The sound mix only", ready: "Audio", note: "The full sound mix, without picture." },
-  { id: "still", label: "Still", hint: "The frame under the playhead", ready: "Image", note: "A PNG of the frame under the playhead." },
+  { id: "video", label: "Video", icon: "video", hint: "MP4 or MOV", ready: "Video", note: "MP4 (H.264 or HEVC) or MOV (ProRes) with audio." },
+  { id: "gif", label: "GIF", icon: "spark", hint: "Looping animation, no sound", ready: "GIF", note: "Loops, no sound. Capped at 15 fps and 720 px on the long side to keep the file small." },
+  { id: "webm", label: "WebM", icon: "globe", hint: "VP9 video with Opus audio", ready: "WebM", note: "VP9 video with Opus audio, for the web." },
+  { id: "audio", label: "Audio", icon: "audio", hint: "The sound mix only", ready: "Audio", note: "The full sound mix, without picture." },
+  { id: "still", label: "Still", icon: "media", hint: "The frame under the playhead", ready: "Image", note: "A PNG of the frame under the playhead." },
 ] as const;
 
 function ExportDialog({ job, pending, runJob, onClose }: {
@@ -452,7 +575,20 @@ function ExportDialog({ job, pending, runJob, onClose }: {
           <span>{t("Format")}</span>
           <div className="segmented export-formats" role="radiogroup" aria-label={t("Export format")}>
             {EXPORT_FORMATS.map((f) => (
-              <button key={f.id} type="button" role="radio" aria-checked={format === f.id} title={f.hint} onClick={() => set({ format: f.id })}>{f.label}</button>
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={format === f.id}
+                title={f.hint}
+                onClick={() => {
+                  const needsValidVideoFps = (f.id === "video" || f.id === "webm") && !(FRAME_RATES as readonly number[]).includes(settings.fps);
+                  set(needsValidVideoFps ? { format: f.id, fps: s.project!.canvas.fps } : { format: f.id });
+                }}
+              >
+                <EditorIcon name={f.icon} size={14} />
+                <span>{f.label}</span>
+              </button>
             ))}
           </div>
         </div>
