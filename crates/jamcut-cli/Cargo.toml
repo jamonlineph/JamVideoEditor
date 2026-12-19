@@ -1,0 +1,19 @@
+[package]
+name = "jamcut-cli"
+description = "The jamcut command: serve the engine to the editor and AI agents, and small checks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "jamcut"
+path = "src/main.rs"
+
+[dependencies]
+jamcut-core.workspace = true
+jamcut-tools.workspace = true
+
+[lints]
+workspace = true

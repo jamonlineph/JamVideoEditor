@@ -10,3 +10,4 @@ packages/engine/bin
 release/
 build/vendor/
 apps/android/build/
+/target/

@@ -1,0 +1,6 @@
+# One Rust version for every developer and every CI job. Raise it on purpose, in its own commit.
+# Platform targets (Android, iOS, WebAssembly) are added by the jobs that need them.
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

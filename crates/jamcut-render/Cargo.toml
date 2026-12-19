@@ -1,0 +1,24 @@
+[package]
+name = "jamcut-render"
+description = "The compositor: wgpu, WGSL shaders, text, transitions, effects and HDR tone mapping."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+jamcut-core.workspace = true
+
+# WASI (where the tests also run in WebAssembly) has no GPU; the browser edition (R8) gets wgpu's
+# WebGPU backend through jamcut-wasm.
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+wgpu.workspace = true
+pollster.workspace = true
+
+# The iOS simulator's Metal needs a fix-up before wgpu opens a device (src/simulator.rs).
+[target.'cfg(all(target_os = "ios", target_abi = "sim"))'.dependencies]
+objc2.workspace = true
+
+[lints]
+workspace = true

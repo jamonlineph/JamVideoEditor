@@ -29,6 +29,29 @@ function safeEqual(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
+/**
+ * Origins given to `--allow-origin` (comma-separated), such as tauri://localhost. Each must be a bare
+ * origin: a scheme and a host, no path; "*" and "null" are refused.
+ */
+export function parseShellOrigins(list: string): string[] {
+  return list
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean)
+    .map((o) => {
+      let u: URL;
+      try {
+        u = new URL(o);
+      } catch {
+        throw new Error(`Not an origin: ${o}`);
+      }
+      // URL gives custom schemes (tauri:) the origin "null", so compare the parts instead.
+      const bare = `${u.protocol}//${u.host}`;
+      if (!u.host || o.replace(/\/$/, "") !== bare || u.username || u.password) throw new Error(`Not an origin (scheme://host[:port] only): ${o}`);
+      return bare;
+    });
+}
+
 export function readEngineInfo(file: string): EngineInfo | undefined {
   try {
     return JSON.parse(fs.readFileSync(file, "utf8"));
@@ -41,7 +64,17 @@ export function readEngineInfo(file: string): EngineInfo | undefined {
  * Loopback HTTP server: Streamable HTTP MCP at /mcp, live patch stream + UI command bridge at /live (WebSocket),
  * unauthenticated /health. Requires a bearer token and rejects foreign Host/Origin headers (DNS rebinding).
  */
-export async function startHttpServer(host: EngineHost, opts: { port?: number; token?: string; writeEngineFile?: boolean; web?: { root: string; ffmpeg: string } } = {}): Promise<HttpServerHandle> {
+export async function startHttpServer(
+  host: EngineHost,
+  opts: {
+    port?: number;
+    token?: string;
+    writeEngineFile?: boolean;
+    web?: { root: string; ffmpeg: string };
+    /** Origins of shells that bundle the page instead of loading it from here (`--allow-origin`). */
+    shellOrigins?: string[];
+  } = {},
+): Promise<HttpServerHandle> {
   const token = opts.token ?? randomBytes(24).toString("hex");
   const transports = new Map<string, StreamableHTTPServerTransport>();
   let port = opts.port ?? 0;
@@ -63,18 +96,24 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
     }
     return undefined;
   };
+  // A shell that bundles the page instead of loading it from here (the Tauri app, see R0.2 in
+  // docs/RUST-PLAN.md) calls from its own origin, such as tauri://localhost. Only the origins given
+  // at start-up are allowed, and they must send the token: the sign-in cookie never counts for them.
+  const shellOrigins = new Set(opts.shellOrigins ?? []);
   const authorized = (req: http.IncomingMessage, url: URL, o: { allowFileOrigin?: boolean } = {}): boolean => {
     const hostHeader = req.headers.host ?? "";
     if (!hostOk(hostHeader)) return false;
     const origin = req.headers.origin;
+    const shell = !!origin && shellOrigins.has(origin);
     // In browser mode the page's own origin is allowed: the address it was loaded from, port included.
-    if (origin && !allowedOrigins().includes(origin) && !(o.allowFileOrigin && origin === "file://") && !(webMode && origin === `http://${hostHeader}`)) return false;
+    if (origin && !shell && !allowedOrigins().includes(origin) && !(o.allowFileOrigin && origin === "file://") && !(webMode && origin === `http://${hostHeader}`)) return false;
+    const auth = req.headers.authorization;
+    const explicit = auth?.startsWith("Bearer ") ? auth.slice(7) : ((req.headers["x-jamcut-token"] ?? req.headers["x-openedits-token"]) as string | undefined) ?? url.searchParams.get("token") ?? undefined;
+    if (explicit !== undefined) return safeEqual(explicit, token);
     // Another site on this machine (a different port) must not ride on the browser's cookie.
     const site = req.headers["sec-fetch-site"];
     if (site && site !== "same-origin" && site !== "none") return false;
-    const auth = req.headers.authorization;
-    const supplied = auth?.startsWith("Bearer ") ? auth.slice(7) : ((req.headers["x-jamcut-token"] ?? req.headers["x-openedits-token"]) as string | undefined) ?? url.searchParams.get("token") ?? (webMode ? cookieToken(req) : undefined) ?? "";
-    return safeEqual(supplied, token);
+    return webMode && !shell ? safeEqual(cookieToken(req) ?? "", token) : false;
   };
   const web = opts.web ? createWeb({ ...opts.web, workspace: host.paths.root, token, authorized }) : null;
 
@@ -107,6 +146,22 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+    // Cross-origin reads for an allowed shell (CORS). Requests still need the token.
+    const origin = req.headers.origin;
+    if (origin && shellOrigins.has(origin) && hostOk(req.headers.host ?? "")) {
+      res.setHeader("access-control-allow-origin", origin);
+      res.setHeader("vary", "Origin");
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, {
+          "access-control-allow-methods": "GET, HEAD, POST, PUT",
+          "access-control-allow-headers": "authorization, content-type, range, x-jamcut-token",
+          "access-control-max-age": "600",
+          // Chromium webviews (Windows, Android) ask before a page reaches loopback.
+          ...(req.headers["access-control-request-private-network"] === "true" ? { "access-control-allow-private-network": "true" } : {}),
+        });
+        return res.end();
+      }
+    }
     try {
       if (url.pathname === "/health" && req.method === "GET") {
         if (!hostOk(req.headers.host ?? "")) return sendJson(res, 403, { error: "forbidden host" });

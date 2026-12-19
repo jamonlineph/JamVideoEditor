@@ -1,0 +1,15 @@
+[package]
+name = "jamcut-tools"
+description = "The tools the editor and AI agents call, over MCP, WebSocket and Tauri IPC."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+jamcut-core.workspace = true
+jamcut-engine.workspace = true
+
+[lints]
+workspace = true

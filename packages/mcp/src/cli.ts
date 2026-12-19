@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { AutopilotWatcher, EngineHost, autoEditFiles, ffmpegEncoders, ffmpegPath, loadSettings, resolveWorkspace, speechAvailable, visionBackend, whisperAvailable } from "@jamcut/engine";
 import { createMcpServer } from "./server.js";
-import { findRunningEngine, startHttpServer, type HttpServerHandle } from "./http.js";
+import { findRunningEngine, parseShellOrigins, startHttpServer, type HttpServerHandle } from "./http.js";
 import { runStdioProxy } from "./proxy.js";
 import { connectClient, unwrap } from "./client.js";
 import { allTools, PLANNED_TOOLS, VERSION } from "./registry.js";
@@ -17,8 +17,11 @@ const log = (msg: string) => process.stderr.write(`[jamcut] ${msg}\n`);
 
 const USAGE = `JamCut Studio ${VERSION}
 
-  jamcut serve [--port N] [--autopilot] [--web]   run the engine (HTTP MCP at /mcp, live WebSocket at /live;
-                                   --web also serves the editor to a browser on this machine)
+  jamcut serve [--port N] [--autopilot] [--web] [--allow-origin O,…]
+                                   run the engine (HTTP MCP at /mcp, live WebSocket at /live;
+                                   --web also serves the editor to a browser on this machine;
+                                   --allow-origin lets a shell that bundles the editor, such as
+                                   tauri://localhost, call it with the token)
   jamcut mcp [--no-http]        stdio MCP server for AI clients (joins a running engine, or hosts one)
   jamcut call <tool> [json]     call one tool and print the result
   jamcut repl                   interactive: <tool> <json>
@@ -103,6 +106,18 @@ async function cmdServe(args: string[]) {
   const host = EngineHost.create();
   const port = Number(takeOption(args, "--port") ?? host.settings.httpPort);
   const withAutopilot = takeFlag(args, "--autopilot");
+  const allowOrigin = takeOption(args, "--allow-origin") ?? process.env.JAMCUT_ALLOW_ORIGINS;
+  let shellOrigins: string[] = [];
+  try {
+    shellOrigins = allowOrigin ? parseShellOrigins(allowOrigin) : [];
+  } catch (e) {
+    log((e as Error).message);
+    process.exit(1);
+  }
+  if (shellOrigins.length && !withWeb) {
+    log("--allow-origin needs --web (the bundled page uses the browser-mode endpoints)");
+    process.exit(1);
+  }
   let serverOpts: ServerOptions = {};
   if (withWeb) {
     const root = webRoot();
@@ -110,7 +125,7 @@ async function cmdServe(args: string[]) {
       log("the browser UI is not built (run: npm run build)");
       process.exit(1);
     }
-    serverOpts = { token: webToken(path.join(host.paths.root, ".web-token")), web: { root, ffmpeg: ffmpegPath() } };
+    serverOpts = { token: webToken(path.join(host.paths.root, ".web-token")), web: { root, ffmpeg: ffmpegPath() }, shellOrigins };
   }
   const http = await startHttpWithFallback(host, port, serverOpts);
   log(`engine ready: http://127.0.0.1:${http.port}/mcp  (workspace ${host.paths.root})`);

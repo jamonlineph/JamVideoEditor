@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The editor window. The app's own commands (shell_info, smoke_done) need no entry here.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

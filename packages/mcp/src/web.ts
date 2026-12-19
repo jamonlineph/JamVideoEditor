@@ -155,9 +155,12 @@ export function createWeb(opts: WebOptions) {
       });
       return true;
     }
-    if (p === "/web/config.js" && req.method === "GET") {
+    if ((p === "/web/config.js" || p === "/web/config") && req.method === "GET") {
+      const config = { workspace: opts.workspace, home: os.homedir(), android: process.env.JAMCUT_ANDROID === "1" };
+      // As JSON for a shell that bundles the page and fetches it from another origin.
+      if (p === "/web/config") return json(res, 200, config), true;
       res.writeHead(200, { "content-type": TYPES[".js"], "cache-control": "no-store" });
-      res.end(`window.__jamcut = ${JSON.stringify({ workspace: opts.workspace, home: os.homedir(), android: process.env.JAMCUT_ANDROID === "1" })};\n`);
+      res.end(`window.__jamcut = ${JSON.stringify(config)};\n`);
       return true;
     }
     if (p === "/web/file" && (req.method === "GET" || req.method === "HEAD")) {

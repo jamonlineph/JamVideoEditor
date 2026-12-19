@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* http://localhost:*; font-src 'self' data:" />
+    <title>JamCut Studio · native preview (R0.3)</title>
+    <link rel="stylesheet" href="fonts/fonts.css" />
+    <link rel="stylesheet" href="preview.css" />
+  </head>
+  <body>
+    <!-- Spike R0.3 (docs/RUST-PLAN.md): the editor's layout around a transparent stage. The video under
+         it is drawn by Rust with wgpu; everything here is ordinary HTML, some of it over the video. -->
+    <div class="app">
+      <header>
+        <b>JamCut Studio</b><span>Native preview spike (R0.3)</span>
+        <button id="play" type="button">Pause</button>
+        <span id="state" class="state">Starting…</span>
+      </header>
+      <aside class="media"><h2>Media</h2><p>Opaque panels around the stage.</p></aside>
+      <section class="stage-wrap">
+        <div id="stage">
+          <!-- Over the video: a half-transparent band, a solid box, a selection box with handles, a menu. -->
+          <div class="band">Caption band · rgba(0, 0, 0, 0.5)</div>
+          <div class="solid">HTML over video</div>
+          <div class="selection"><i></i><i></i><i></i><i></i></div>
+          <div class="menu"><div>Fit</div><div class="on">Fill</div><div>100%</div></div>
+        </div>
+      </section>
+      <aside class="inspector"><h2>Inspector</h2><pre id="info"></pre></aside>
+      <footer><pre id="stats"></pre></footer>
+    </div>
+    <script src="preview.js"></script>
+  </body>
+</html>
