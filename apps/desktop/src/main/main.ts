@@ -146,18 +146,57 @@ function buildMenu() {
         ],
       },
       // Undo/redo go to the engine (shared with agents), not to the text fields' native undo.
-      { label: "Edit", submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] },
-      { label: "View", submenu: [{ role: "reload" }, { role: "toggleDevTools" }, { type: "separator" }, { role: "togglefullscreen" }] },
+      {
+        label: "Edit",
+        submenu: [
+          { label: "Undo", accelerator: "CmdOrCtrl+Z", click: send("undo") },
+          { label: "Redo", accelerator: "CmdOrCtrl+Shift+Z", click: send("redo") },
+          { type: "separator" },
+          { role: "cut" },
+          { role: "copy" },
+          { role: "paste" },
+          { role: "selectAll" },
+        ],
+      },
+      { label: "View", submenu: [{ role: "reload" }, { role: "toggleDevTools" }, { type: "separator" }, { label: "Keyboard Shortcuts…", click: send("shortcuts") }, { type: "separator" }, { role: "togglefullscreen" }] },
       { label: "Connections", submenu: [{ label: "MCP Settings…", click: send("mcpSettings") }] },
       { role: "windowMenu" },
     ]),
   );
 }
 
+const windowStateFile = path.join(workspace, ".window-state.json");
+interface WindowState { width: number; height: number; x?: number; y?: number; maximized?: boolean }
+function readWindowState(): WindowState {
+  try {
+    const raw = JSON.parse(fs.readFileSync(windowStateFile, "utf8")) as Partial<WindowState>;
+    return {
+      width: typeof raw.width === "number" && raw.width >= 640 ? raw.width : 1480,
+      height: typeof raw.height === "number" && raw.height >= 460 ? raw.height : 920,
+      ...(typeof raw.x === "number" && typeof raw.y === "number" ? { x: raw.x, y: raw.y } : {}),
+      maximized: raw.maximized === true,
+    };
+  } catch {
+    return { width: 1480, height: 920 };
+  }
+}
+function saveWindowState(target: BrowserWindow) {
+  if (TEST || target.isDestroyed()) return;
+  try {
+    const b = target.isMaximized() ? target.getNormalBounds() : target.getBounds();
+    fs.mkdirSync(workspace, { recursive: true });
+    fs.writeFileSync(windowStateFile, JSON.stringify({ ...b, maximized: target.isMaximized() }));
+  } catch {
+    /* ignore write failures */
+  }
+}
+
 async function createWindow(info: EngineInfo) {
+  const ws = readWindowState();
   win = new BrowserWindow({
-    width: 1480,
-    height: 920,
+    width: ws.width,
+    height: ws.height,
+    ...(ws.x !== undefined && ws.y !== undefined ? { x: ws.x, y: ws.y } : {}),
     minWidth: 640,
     minHeight: 460,
     show: !TEST,
@@ -177,6 +216,16 @@ async function createWindow(info: EngineInfo) {
       backgroundThrottling: false,
     },
   });
+  if (!TEST && ws.maximized) win.maximize();
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleSave = () => {
+    if (TEST || !win) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => win && saveWindowState(win), 300);
+  };
+  win.on("resize", scheduleSave);
+  win.on("move", scheduleSave);
+  win.on("close", () => win && saveWindowState(win));
   // Only the bundled page runs here: no navigation, no new windows.
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

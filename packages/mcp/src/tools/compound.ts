@@ -1,5 +1,21 @@
 import { z } from "zod";
-import { EditError, breakApartCompound, createCompound, requireSequence, sequenceUsers } from "@jamcut/core";
+import {
+  EditError,
+  breakApartCompound,
+  createCompound,
+  deleteElements,
+  duplicateElement,
+  inSequence,
+  moveElement,
+  renameSequence,
+  reorderMain,
+  requireElement,
+  requireSequence,
+  sequenceUsers,
+  splitElement,
+  trimEndTo,
+  trimStartTo,
+} from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
 import { element, expectedVersion, mutate, round } from "./common.js";
 
@@ -61,5 +77,85 @@ export const compoundTools = [
         })),
       };
     },
+  }),
+  defineTool({
+    name: "editCompoundClip",
+    title: "Edit inside compound clip",
+    category: "timeline",
+    description: "Edit clips or tracks directly inside a compound clip's nested sequence without breaking it apart. All compound clips sharing the same sequence update together (one undo step). Supports rename, move, reorder, trimStart, trimEnd, split, duplicate, delete, and setTrackFlags.",
+    input: z.object({
+      sequenceId: z.string(),
+      op: z.enum(["rename", "move", "reorder", "trimStart", "trimEnd", "split", "duplicate", "delete", "setTrackFlags"]),
+      name: z.string().max(80).optional(),
+      elementId: z.string().optional(),
+      elementIds: z.array(z.string()).optional(),
+      trackId: z.string().optional(),
+      start: z.number().min(0).optional(),
+      time: z.number().min(0).optional(),
+      toIndex: z.number().int().min(0).optional(),
+      locked: z.boolean().optional(),
+      muted: z.boolean().optional(),
+      hidden: z.boolean().optional(),
+      expectedVersion,
+    }),
+    handler: (a, ctx) =>
+      mutate(
+        ctx,
+        `Edit compound clip (${a.op})`,
+        (c) => {
+          if (a.op === "rename") {
+            if (!a.name) throw new EditError("INVALID_ARGUMENT", "Pass name to rename a compound clip");
+            renameSequence(c, a.sequenceId, a.name);
+            return { renamed: a.name.trim() };
+          }
+          return inSequence(c, a.sequenceId, (sub) => {
+            switch (a.op) {
+              case "move": {
+                if (!a.elementId || a.start === undefined) throw new EditError("INVALID_ARGUMENT", "move requires elementId and start");
+                return moveElement(sub, requireElement(sub.draft, a.elementId), { start: a.start, trackId: a.trackId, snap: false });
+              }
+              case "reorder": {
+                if (!a.elementId || a.toIndex === undefined) throw new EditError("INVALID_ARGUMENT", "reorder requires elementId and toIndex");
+                reorderMain(sub, requireElement(sub.draft, a.elementId), a.toIndex);
+                return { reordered: a.elementId, toIndex: a.toIndex };
+              }
+              case "trimStart": {
+                if (!a.elementId || a.time === undefined) throw new EditError("INVALID_ARGUMENT", "trimStart requires elementId and time");
+                return { delta: trimStartTo(sub, requireElement(sub.draft, a.elementId), a.time) };
+              }
+              case "trimEnd": {
+                if (!a.elementId || a.time === undefined) throw new EditError("INVALID_ARGUMENT", "trimEnd requires elementId and time");
+                return { delta: trimEndTo(sub, requireElement(sub.draft, a.elementId), a.time) };
+              }
+              case "split": {
+                if (!a.elementId || a.time === undefined) throw new EditError("INVALID_ARGUMENT", "split requires elementId and time");
+                const created = splitElement(sub, requireElement(sub.draft, a.elementId), a.time);
+                return { createdId: created?.id ?? null };
+              }
+              case "duplicate": {
+                if (!a.elementId) throw new EditError("INVALID_ARGUMENT", "duplicate requires elementId");
+                const dup = duplicateElement(sub, requireElement(sub.draft, a.elementId));
+                return { elementId: dup.id };
+              }
+              case "delete": {
+                const ids = a.elementIds ?? (a.elementId ? [a.elementId] : []);
+                if (!ids.length) throw new EditError("INVALID_ARGUMENT", "delete requires elementId or elementIds");
+                deleteElements(sub, ids);
+                return { deleted: ids };
+              }
+              case "setTrackFlags": {
+                const track = sub.draft.tracks.find((t) => t.id === a.trackId);
+                if (!track) throw new EditError("TRACK_NOT_FOUND", `No track "${a.trackId}" in sequence`);
+                if (a.locked !== undefined) track.locked = a.locked;
+                if (a.muted !== undefined) track.muted = a.muted;
+                if (a.hidden !== undefined) track.hidden = a.hidden;
+                return { trackId: track.id };
+              }
+            }
+          });
+        },
+        { expectedVersion: a.expectedVersion, skipFinalize: true },
+        (res) => ({ sequenceId: a.sequenceId, ...res, durationSeconds: ctx.host.project.sequences?.[a.sequenceId]?.durationSeconds ?? 0 }),
+      ),
   }),
 ];

@@ -22,6 +22,11 @@ const ABIS = { "arm64-v8a": "aarch64", x86_64: "x86_64" };
 /** Packages to install, and the programs from them that the engine runs. */
 const ROOTS = ["nodejs-lts", "ffmpeg", "espeak"];
 const PROGRAMS = { node: "node", ffmpeg: "ffmpeg", ffprobe: "ffprobe", "espeak-ng": "espeak-ng" };
+/**
+ * Packages some root needs but does not declare. Termux's ffmpeg 9.1 links libavformat against
+ * libcurl without listing it in Depends.
+ */
+const UNDECLARED = ["libcurl"];
 /** Libraries every Android device has (the NDK's stable system libraries): never bundled. */
 const SYSTEM_LIBS = new Set([
   "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so", "libz.so", "libmediandk.so", "libEGL.so", "libGLESv1_CM.so", "libGLESv2.so",
@@ -124,7 +129,7 @@ for (const abi of abis) {
   const arch = ABIS[abi];
   console.log(`== ${abi} (${arch})`);
   const index = await packageIndex(arch);
-  const pkgs = closure(index, ROOTS);
+  const pkgs = closure(index, [...ROOTS, ...UNDECLARED.filter((p) => index.has(p))]);
   console.log(`  ${pkgs.length} packages: ${pkgs.map((p) => p.name).join(" ")}`);
   for (const r of ROOTS) console.log(`  ${r} ${index.get(r).version}`);
 
@@ -201,6 +206,11 @@ for (const abi of abis) {
   const assets = path.join(stage, "assets", "runtime");
   fs.mkdirSync(assets, { recursive: true });
   fs.writeFileSync(path.join(assets, `${abi}.json`), JSON.stringify(manifest, null, 2) + "\n");
+  // Root certificates for HTTPS (model downloads). Android's own store names its files with
+  // OpenSSL's old hash, which OpenSSL 3 does not look up, so the app points SSL_CERT_FILE here.
+  const certs = path.join(usr, "etc", "tls", "cert.pem");
+  if (!fs.existsSync(certs)) throw new Error(`${abi}: the ca-certificates package has no etc/tls/cert.pem`);
+  fs.copyFileSync(certs, path.join(assets, "cert.pem"));
   const bytes = fs.readdirSync(out).reduce((n, f) => n + fs.statSync(path.join(out, f)).size, 0);
   console.log(`  ${Object.keys(manifest.bin).length} programs and ${packaged.size - Object.keys(manifest.bin).length} libraries, ${(bytes / 1e6).toFixed(1)} MB`);
 

@@ -171,6 +171,10 @@ export class Preview {
  */
 export class Player {
   private audio = new PlaybackAudio();
+
+  audioLevel(): { rms: number; peak: number } {
+    return this.audio.level();
+  }
   private raf = 0;
   private startWall = 0;
   private startTime = 0;
@@ -196,9 +200,10 @@ export class Player {
     }, 350);
   }
 
-  async play() {
+  async play(rate = 1) {
     const { project } = live.state;
-    if (!project || ui.get().playing) return;
+    if (!project) return;
+    if (ui.get().playing && ui.get().shuttleRate === rate) return;
     let currentProject = project;
     let end = compositionDuration(project);
     if (end <= 0) return;
@@ -206,17 +211,21 @@ export class Player {
     clearTimeout(this.audioWarmTimer);
     const generation = ++this.generation;
     let t = ui.get().playhead;
-    if (t >= end - 0.05) t = 0;
+    if (rate > 0 && t >= end - 0.05) t = 0;
+    if (rate < 0 && t <= 0.01) t = Math.max(0, end - frameDuration(project.canvas.fps));
+    this.audio.stop();
     this.preview.startPlayback();
-    ui.set({ playing: true, playhead: t });
+    ui.set({ playing: true, shuttleRate: rate, playhead: t });
     let lastFrame = Math.floor(t * exactFps(project.canvas.fps) + 1e-6);
     void this.preview.draw(lastFrame / exactFps(project.canvas.fps), "playback");
-    this.audio.configure(project, end);
-    await this.audio.prime(t);
-    if (generation !== this.generation) return;
+    if (rate === 1) {
+      this.audio.configure(project, end);
+      await this.audio.prime(t);
+      if (generation !== this.generation) return;
+    }
     this.startTime = t;
     this.startWall = performance.now();
-    this.audio.update(this.audio.time(t));
+    if (rate === 1) this.audio.update(this.audio.time(t));
     const tick = () => {
       if (generation !== this.generation) return;
       const next = live.state.project;
@@ -224,7 +233,7 @@ export class Player {
         this.dispose();
         return;
       }
-      let time = this.now();
+      let time = rate === 1 ? this.now() : this.startTime + ((performance.now() - this.startWall) / 1000) * rate;
       if (next !== currentProject) {
         if (next.canvas.fps !== currentProject.canvas.fps) this.preview.resetPlaybackPosition();
         currentProject = next;
@@ -232,24 +241,32 @@ export class Player {
         lastFrame = -1;
         this.startTime = time;
         this.startWall = performance.now();
-        this.audio.configure(next, end);
-        time = this.audio.time(time);
+        if (rate === 1) {
+          this.audio.configure(next, end);
+          time = this.audio.time(time);
+        }
       }
-      if (time >= end) {
+      if (rate > 0 && time >= end) {
         if (end > 0 && ui.get().loop) {
           time = 0;
           lastFrame = -1;
           this.preview.resetPlaybackPosition();
           this.startTime = 0;
           this.startWall = performance.now();
-          this.audio.rewind();
-          this.audio.time(0);
+          if (rate === 1) {
+            this.audio.rewind();
+            this.audio.time(0);
+          }
         } else {
           this.pause(Math.max(0, end - frameDuration(currentProject.canvas.fps)));
           return;
         }
       }
-      this.audio.update(time);
+      if (rate < 0 && time <= 0) {
+        this.pause(0);
+        return;
+      }
+      if (rate === 1) this.audio.update(time);
       const frame = Math.floor(time * exactFps(currentProject.canvas.fps) + 1e-6);
       if (frame !== lastFrame) {
         lastFrame = frame;
@@ -262,6 +279,18 @@ export class Player {
     this.raf = requestAnimationFrame(tick);
   }
 
+  /** J/L shuttle playback: repeated presses in the same direction step 1x -> 2x -> 4x. */
+  shuttle(direction: -1 | 1) {
+    const { playing, shuttleRate } = ui.get();
+    if (playing && Math.sign(shuttleRate) === direction) {
+      const mag = Math.abs(shuttleRate);
+      const nextMag = mag < 2 ? 2 : mag < 4 ? 4 : 4;
+      void this.play(direction * nextMag);
+    } else {
+      void this.play(direction);
+    }
+  }
+
   pause(at?: number) {
     this.generation++;
     cancelAnimationFrame(this.raf);
@@ -269,7 +298,7 @@ export class Player {
     this.audio.stop();
     this.preview.stopPlayback();
     const t = at ?? ui.get().playhead;
-    ui.set({ playing: false, playhead: t });
+    ui.set({ playing: false, shuttleRate: 1, playhead: t });
     void live.call("setPlayhead", { seconds: t }).catch(() => {});
   }
 

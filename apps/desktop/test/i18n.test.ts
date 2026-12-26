@@ -15,7 +15,7 @@ const literal = /\bt\("((?:[^"\\]|\\.)*)"/g;
 const used = new Set(sources.flatMap((s) => [...s.matchAll(literal)].map((m) => JSON.parse(`"${m[1]}"`) as string)));
 // Labels kept in tables and translated where they are shown: Home's sections and filters, the
 // library tabs (DOCK_LABEL) and the keyboard shortcut names.
-for (const label of ["Projects", "Inbox", "Settings", "All projects", "Pinned", "Favorites"]) used.add(label);
+for (const label of ["Projects", "Inbox", "Settings", "All projects", "Pinned", "Favorites", "Layout", "Color", "Animate"]) used.add(label);
 const dock = /DOCK_LABEL[^=]*=\s*\{([^}]*)\}/.exec(sources.find((s) => s.includes("export const DOCK_LABEL"))!)![1];
 for (const m of dock.matchAll(/:\s*"([^"]+)"/g)) used.add(m[1]);
 for (const group of ACTION_GROUPS) {

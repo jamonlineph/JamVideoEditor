@@ -1,10 +1,32 @@
 import { useSyncExternalStore } from "react";
 import { formatTimecode, type TextStyle } from "@jamcut/core";
 
+export type InspectorDraft =
+  | { kind: "transform"; elementId: string; patch: Partial<{ x: number; y: number; scale: number; rotationDegrees: number }> }
+  | { kind: "opacity"; elementId: string; value: number }
+  | { kind: "grade"; elementId: string; key: string; value: number }
+  | { kind: "filter"; elementId: string; intensity: number }
+  | { kind: "lut"; elementId: string; intensity: number }
+  | { kind: "effect"; elementId: string; instanceId: string; param: string; value: number };
+
+export interface ActiveJob {
+  label: string;
+  /** 0..1 when known, or -1 for indeterminate. */
+  progress: number;
+  kind: "export" | "stabilize" | "proxies" | "speakers" | "edit";
+}
+
+export interface SequenceCrumb {
+  sequenceId: string;
+  elementId: string;
+  name: string;
+}
+
 /** View state that only this window cares about (not shared with agents). */
 export interface UiState {
   playhead: number;
   playing: boolean;
+  shuttleRate: number;
   loop: boolean;
   pxPerSecond: number;
   dockTab: "media" | "audio" | "text" | "captions" | "effects" | "transitions" | "filters" | "luts" | "stickers";
@@ -14,13 +36,38 @@ export interface UiState {
   recorder: boolean;
   exportOpen: boolean;
   textStyleDraft: { elementIds: string[]; patch: Partial<TextStyle>; highlightColor?: string } | null;
+  inspectorDraft: InspectorDraft | null;
+  activeJobs: Record<string, ActiveJob>;
+  /** Nested compound clips currently opened in the timeline (empty = main timeline). */
+  sequenceStack: SequenceCrumb[];
+  /** Selected element IDs inside the active nested sequence. */
+  innerSelection: string[];
   /** Picking a color from the preview for an effect parameter (green screen key). */
   eyedropper: { elementId: string; effectId: string; instanceId: string; param: string } | null;
   /** Element being cropped with the handles on the preview. */
   cropping: string | null;
 }
 
-let state: UiState = { playhead: 0, playing: false, loop: false, pxPerSecond: 60, dockTab: "media", panel: null, showGuides: false, previewQuality: "auto", recorder: false, exportOpen: false, textStyleDraft: null, eyedropper: null, cropping: null };
+let state: UiState = {
+  playhead: 0,
+  playing: false,
+  shuttleRate: 1,
+  loop: false,
+  pxPerSecond: 60,
+  dockTab: "media",
+  panel: null,
+  showGuides: false,
+  previewQuality: "auto",
+  recorder: false,
+  exportOpen: false,
+  textStyleDraft: null,
+  inspectorDraft: null,
+  activeJobs: {},
+  sequenceStack: [],
+  innerSelection: [],
+  eyedropper: null,
+  cropping: null,
+};
 const listeners = new Set<() => void>();
 
 export const ui = {
@@ -34,6 +81,25 @@ export const ui = {
     return () => { listeners.delete(fn); };
   },
 };
+
+export function setActiveJob(id: string, job: ActiveJob | null) {
+  const next = { ...state.activeJobs };
+  if (job) next[id] = job;
+  else delete next[id];
+  ui.set({ activeJobs: next });
+}
+
+export function openCompoundSequence(crumb: SequenceCrumb) {
+  const exists = state.sequenceStack.findIndex((c) => c.sequenceId === crumb.sequenceId);
+  const stack = exists >= 0 ? state.sequenceStack.slice(0, exists + 1) : [...state.sequenceStack, crumb];
+  ui.set({ sequenceStack: stack, innerSelection: [], playhead: 0, cropping: null, eyedropper: null });
+}
+
+/** Return to a breadcrumb index (-1 = main timeline). */
+export function popSequenceTo(index: number) {
+  const stack = index < 0 ? [] : state.sequenceStack.slice(0, index + 1);
+  ui.set({ sequenceStack: stack, innerSelection: [], playhead: 0, cropping: null, eyedropper: null });
+}
 
 /**
  * Move the playhead from anywhere in the UI: the viewport redraws and the engine (and agents) hear

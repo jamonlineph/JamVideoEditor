@@ -17,7 +17,9 @@ import { TextStylePanel } from "../TextStylePanel.js";
 import { t } from "../i18n.js";
 import { live, useFeatures } from "../live.js";
 import { ui } from "../uiStore.js";
-import { HslPanel, CurvesPanel } from "./ColorPanels.js";
+import { useState } from "react";
+import { EditorIcon } from "../EditorIcon.js";
+import { HslPanel, CurvesPanel, ColorWheel } from "./ColorPanels.js";
 import { EffectsPanel } from "./EffectsPanel.js";
 import { KeyframesPanel } from "./KeyframesPanel.js";
 import { StabilizePanel } from "./StabilizePanel.js";
@@ -48,6 +50,9 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
     const time = ui.get().playhead;
     call("setTransformKeyframe", { property: prop, time, value: propAt(el, prop, fallback, time) });
   };
+  const clearDraft = () => {
+    if (ui.get().inspectorDraft) ui.set({ inspectorDraft: null });
+  };
 
   switch (id) {
     case "transform": {
@@ -58,12 +63,13 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       const sc = propAt(el, "scale", tr.scale, playhead);
       const rot = propAt(el, "rotationDegrees", tr.rotationDegrees, playhead);
       const set = (prop: KeyframeProperty, v: number) => call("setTransform", { [prop]: v, ...(isKeyframed(prop) ? { time: ui.get().playhead } : {}) });
+      const previewTr = (patch: Partial<{ x: number; y: number; scale: number; rotationDegrees: number }>) => ui.set({ inspectorDraft: { kind: "transform", elementId, patch } });
       return (
         <>
-          <Slider reset={0.5} label={t("Position X")} value={x} min={-0.5} max={1.5} onCommit={(v) => set("x", v)} keyframed={isKeyframed("x")} onKeyframe={addKf("x", tr.x)} />
-          <Slider reset={0.5} label={t("Position Y")} value={y} min={-0.5} max={1.5} onCommit={(v) => set("y", v)} keyframed={isKeyframed("y")} onKeyframe={addKf("y", tr.y)} />
-          <Slider reset={1} label={t("Scale")} value={sc} min={0.05} max={5} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => set("scale", v)} keyframed={isKeyframed("scale")} onKeyframe={addKf("scale", tr.scale)} />
-          <Slider label={t("Rotation")} value={rot} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(v) => set("rotationDegrees", v)} keyframed={isKeyframed("rotationDegrees")} onKeyframe={addKf("rotationDegrees", tr.rotationDegrees)} />
+          <Slider reset={0.5} label={t("Position X")} value={x} min={-0.5} max={1.5} onPreview={(v) => previewTr({ x: v })} onCancel={clearDraft} onCommit={(v) => set("x", v)} keyframed={isKeyframed("x")} onKeyframe={addKf("x", tr.x)} />
+          <Slider reset={0.5} label={t("Position Y")} value={y} min={-0.5} max={1.5} onPreview={(v) => previewTr({ y: v })} onCancel={clearDraft} onCommit={(v) => set("y", v)} keyframed={isKeyframed("y")} onKeyframe={addKf("y", tr.y)} />
+          <Slider reset={1} label={t("Scale")} value={sc} min={0.05} max={5} format={(v) => `${Math.round(v * 100)}%`} onPreview={(v) => previewTr({ scale: v })} onCancel={clearDraft} onCommit={(v) => set("scale", v)} keyframed={isKeyframed("scale")} onKeyframe={addKf("scale", tr.scale)} />
+          <Slider label={t("Rotation")} value={rot} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onPreview={(v) => previewTr({ rotationDegrees: v })} onCancel={clearDraft} onCommit={(v) => set("rotationDegrees", v)} keyframed={isKeyframed("rotationDegrees")} onKeyframe={addKf("rotationDegrees", tr.rotationDegrees)} />
           {(el.type === "video" || el.type === "image") && <Select label={t("Fit")} value={tr.fit} options={["cover", "contain"]} onChange={(v) => call("setTransform", { fit: v })} />}
           {el.type === "text" && (
             <div className="row" style={{ flexWrap: "wrap", marginTop: 8 }}>
@@ -129,7 +135,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
     case "opacity": {
       if (!("opacity" in el)) return null;
       const o = propAt(el, "opacity", el.opacity, playhead);
-      return <Slider reset={1} label={t("Opacity")} value={o} min={0} max={1} format={(v) => `${Math.round(v * 100)}%`} onCommit={(v) => (isKeyframed("opacity") ? call("setTransformKeyframe", { property: "opacity", time: ui.get().playhead, value: v }) : call("setOpacity", { opacity: v }))} keyframed={isKeyframed("opacity")} onKeyframe={addKf("opacity", el.opacity)} />;
+      return <Slider reset={1} label={t("Opacity")} value={o} min={0} max={1} format={(v) => `${Math.round(v * 100)}%`} onPreview={(v) => ui.set({ inspectorDraft: { kind: "opacity", elementId, value: v } })} onCancel={clearDraft} onCommit={(v) => (isKeyframed("opacity") ? call("setTransformKeyframe", { property: "opacity", time: ui.get().playhead, value: v }) : call("setOpacity", { opacity: v }))} keyframed={isKeyframed("opacity")} onKeyframe={addKf("opacity", el.opacity)} />;
     }
     case "blend":
       if (!("blendMode" in el)) return null;
@@ -193,16 +199,6 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
           {el.type === "video" && el.reverseStatus === "pending" && <div className="muted small">{t("Preparing reversed media…")}</div>}
         </>
       );
-    case "split":
-      return (
-        <button className="primary" onClick={() => call("split", { time: ui.get().playhead })} disabled={playhead <= el.start || playhead >= el.start + el.duration}>
-          {t("Split at playhead")}
-        </button>
-      );
-    case "duplicate":
-      return <button onClick={() => call("duplicate")}>{t("Duplicate")}</button>;
-    case "delete":
-      return <button onClick={() => run("delete", { elementIds: [elementId] })}>{t("Delete")}</button>;
     case "replace":
       return (
         <button
@@ -219,12 +215,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       return <KeyframesPanel el={el} playhead={playhead} />;
     case "volume": {
       if (el.type !== "video" && el.type !== "audio") return null;
-      return (
-        <>
-          <Slider label={t("Volume")} value={db(el.volume)} min={-60} max={20} step={0.5} format={(v) => `${v.toFixed(1)} dB`} onCommit={(v) => call("setSound", { volumeDb: v })} />
-          <Toggle label={t("Mute")} value={el.muted} onChange={(v) => call("setSound", { muted: v })} />
-        </>
-      );
+      return <VolumePanel el={el} call={call} />;
     }
     case "voiceEnhance":
     case "noiseReduction": {
@@ -287,6 +278,8 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
                 min={k === "fade" ? 0 : -100}
                 max={100}
                 step={1}
+                onPreview={(v) => ui.set({ inspectorDraft: { kind: "grade", elementId, key: k, value: v } })}
+                onCancel={clearDraft}
                 onCommit={(v) => (isKeyframed(prop) ? call("setTransformKeyframe", { property: prop, time: ui.get().playhead, value: v }) : call("setColorGrade", { [k]: v }))}
                 keyframed={isKeyframed(prop)}
                 onKeyframe={addKf(prop, g[k])}
@@ -302,15 +295,17 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
     case "colorWheels": {
       if (!("color" in el)) return null;
       return (
-        <>
+        <div className="color-wheels-grid">
           {WHEELS.map((w) => (
-            <div key={w}>
-              <Title>{w}</Title>
-              <Slider label={t("Hue")} value={el.color.wheels[w].hue} min={0} max={360} step={1} format={(v) => `${Math.round(v)}°`} onCommit={(v) => call("setColorWheel", { wheel: w, hue: v })} />
-              <Slider label={t("Intensity")} value={el.color.wheels[w].intensity} min={0} max={100} step={1} onCommit={(v) => call("setColorWheel", { wheel: w, intensity: v })} />
-            </div>
+            <ColorWheel
+              key={w}
+              label={w[0].toUpperCase() + w.slice(1)}
+              hue={el.color.wheels[w].hue}
+              intensity={el.color.wheels[w].intensity}
+              onCommit={(hue, intensity) => call("setColorWheel", { wheel: w, hue, intensity })}
+            />
           ))}
-        </>
+        </div>
       );
     }
     case "hsl":
@@ -324,7 +319,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       const f = el.color.filter;
       return (
         <>
-          {f && <Slider reset={100} label={t("Intensity")} value={f.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyFilter", { filterId: f.id, intensity: v })} />}
+          {f && <Slider reset={100} label={t("Intensity")} value={f.intensity} min={0} max={100} step={1} onPreview={(v) => ui.set({ inspectorDraft: { kind: "filter", elementId, intensity: v } })} onCancel={clearDraft} onCommit={(v) => call("applyFilter", { filterId: f.id, intensity: v })} />}
           <PreviewTiles kind="filter" items={FILTERS_CATALOG} active={f?.id ?? "none"} onPick={(p) => call("applyFilter", { filterId: p })} />
         </>
       );
@@ -334,7 +329,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       const l = el.color.lut;
       return (
         <>
-          {l && <Slider reset={100} label={t("Intensity")} value={l.intensity} min={0} max={100} step={1} onCommit={(v) => call("applyLUT", { lutId: l.id, ...(l.cubePath ? { cubePath: l.cubePath } : {}), intensity: v })} />}
+          {l && <Slider reset={100} label={t("Intensity")} value={l.intensity} min={0} max={100} step={1} onPreview={(v) => ui.set({ inspectorDraft: { kind: "lut", elementId, intensity: v } })} onCancel={clearDraft} onCommit={(v) => call("applyLUT", { lutId: l.id, ...(l.cubePath ? { cubePath: l.cubePath } : {}), intensity: v })} />}
           <PreviewTiles
             kind="lut"
             items={[{ id: "none", name: "None" }, ...LUTS_CATALOG]}
@@ -389,7 +384,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
             items={EFFECTS_CATALOG.filter((e) => e.data.requiresSubjectMask)}
             onPick={(fx) =>
               noVision
-                ? live.toast("info", "Subject effects need Apple's Vision framework (macOS)")
+                ? live.toast("info", "Subject detection is not available on this computer.")
                 : void live.run("applySubjectEffect", { elementId, effectId: fx, waitSeconds: 0 }).then((r) => r && live.toast("info", "Tracking the subject… the effect appears when it finishes"))
             }
           />
@@ -431,4 +426,53 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
     default:
       return <div className="muted small">{t("No controls for this panel.")}</div>;
   }
+}
+
+function VolumePanel({ el, call }: { el: Extract<Element, { type: "video" | "audio" }>; call: (tool: string, args?: Args) => void }) {
+  const [lufs, setLufs] = useState<{ integratedLufs?: number; truePeakDbfs?: number; rangeLu?: number } | null>(null);
+  const [measuring, setMeasuring] = useState(false);
+  const measure = async () => {
+    setMeasuring(true);
+    try {
+      const r = await live.call<{ integratedLufs?: number; truePeakDbfs?: number; rangeLu?: number }>("loudness", { elementId: el.id });
+      setLufs(r);
+    } catch (e) {
+      live.toast("error", (e as Error).message);
+    } finally {
+      setMeasuring(false);
+    }
+  };
+  return (
+    <>
+      <Slider label={t("Volume")} value={db(el.volume)} min={-60} max={20} step={0.5} format={(v) => `${v.toFixed(1)} dB`} onCommit={(v) => call("setSound", { volumeDb: v })} />
+      <Toggle label={t("Mute")} value={el.muted} onChange={(v) => call("setSound", { muted: v })} />
+      <div className="row" style={{ marginTop: 10 }}>
+        <button className="ghost icon-btn" disabled={measuring} onClick={() => void measure()}>
+          <EditorIcon name="gauge" size={14} /><span>{measuring ? t("Measuring…") : t("Measure loudness")}</span>
+        </button>
+        <button
+          className="ghost icon-btn"
+          disabled={measuring}
+          title={t("Normalize audio loudness to -14 LUFS (YouTube/TikTok standard)")}
+          onClick={async () => {
+            setMeasuring(true);
+            live.toast("info", "Normalizing audio to -14 LUFS…");
+            try {
+              const r = await live.run("processAudio", { elementId: el.id, normalizeLufs: -14 });
+              if (r) live.toast("info", "Normalized to -14 LUFS");
+            } finally {
+              setMeasuring(false);
+            }
+          }}
+        >
+          <EditorIcon name="waveform" size={14} /><span>{t("Normalize -14 LUFS")}</span>
+        </button>
+      </div>
+      {lufs && lufs.integratedLufs !== undefined && (
+        <div className="muted small" style={{ marginTop: 6 }}>
+          {lufs.integratedLufs.toFixed(1)} LUFS{lufs.truePeakDbfs !== undefined ? ` · Peak ${lufs.truePeakDbfs.toFixed(1)} dBTP` : ""}{lufs.rangeLu !== undefined ? ` · LRA ${lufs.rangeLu.toFixed(1)}` : ""}
+        </div>
+      )}
+    </>
+  );
 }

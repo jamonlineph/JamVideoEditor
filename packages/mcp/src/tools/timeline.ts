@@ -25,6 +25,10 @@ import {
   findCatalogItem,
   moveElement,
   moveToLayer,
+  purgeUnusedMedia,
+  relinkMedia,
+  removeMedia,
+  renameElement,
   reorderMain,
   replaceElementMedia,
   requireElement,
@@ -544,6 +548,41 @@ export const timelineTools = [
       const id = element(ctx, a.elementId).id;
       const media = await mediaFrom(ctx, a);
       return mutate(ctx, `Replace media with ${media.name}`, (c) => replaceElementMedia(c, requireElement(c.draft, id), c.draft.media[media.id]), { expectedVersion: a.expectedVersion }, () => ({ mediaId: media.id }));
+    },
+  }),
+  defineTool({
+    name: "removeMedia",
+    title: "Remove media",
+    category: "timeline",
+    description: "Remove an unused media asset from the project's media panel (one undo step).",
+    input: z.object({ mediaId: z.string(), expectedVersion }),
+    handler: (a, ctx) => mutate(ctx, "Remove media", (c) => removeMedia(c, a.mediaId), { expectedVersion: a.expectedVersion, skipFinalize: true }, () => ({ removed: a.mediaId })),
+  }),
+  defineTool({
+    name: "purgeUnusedMedia",
+    title: "Purge unused media",
+    category: "timeline",
+    description: "Remove all media assets not currently used on the timeline or inside compound clips (one undo step).",
+    input: z.object({ expectedVersion }),
+    handler: (a, ctx) => mutate(ctx, "Purge unused media", (c) => purgeUnusedMedia(c), { expectedVersion: a.expectedVersion, skipFinalize: true }, (removed) => ({ removed, count: removed.length })),
+  }),
+  defineTool({
+    name: "relinkMedia",
+    title: "Relink media",
+    category: "timeline",
+    description: "Point a missing/moved media asset to a new file path (one undo step).",
+    input: z.object({ mediaId: z.string(), path: z.string().min(1), expectedVersion }),
+    handler: (a, ctx) => mutate(ctx, "Relink media", (c) => relinkMedia(c, a.mediaId, a.path), { expectedVersion: a.expectedVersion, skipFinalize: true }, (asset) => ({ media: asset })),
+  }),
+  defineTool({
+    name: "renameElement",
+    title: "Rename clip",
+    category: "timeline",
+    description: "Set or clear the display name of a timeline clip (one undo step).",
+    input: z.object({ elementId: z.string().optional(), name: z.string().max(120), expectedVersion }),
+    handler: (a, ctx) => {
+      const id = resolveElementId(ctx, a.elementId);
+      return mutate(ctx, "Rename clip", (c) => renameElement(c, id, a.name), { expectedVersion: a.expectedVersion, skipFinalize: true }, (el) => ({ elementId: el.id, name: el.name }));
     },
   }),
 ];

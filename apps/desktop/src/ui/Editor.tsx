@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { refreshUserFonts } from "./userFonts.js";
 import { compositionDuration, exactFps, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
-import { ui, useUi, type UiState } from "./uiStore.js";
+import { setActiveJob, popSequenceTo, ui, useUi, type UiState } from "./uiStore.js";
 import { Dock, DOCK_LABEL, DOCK_RAIL, importFiles } from "./Dock.js";
 import { Viewport, type ViewportApi } from "./Viewport.js";
 import { Inspector } from "./Inspector.js";
@@ -10,6 +10,7 @@ import { Timeline } from "./Timeline.js";
 import { actionFor, type ShortcutMapId } from "./shortcuts.js";
 import { cutToAngle, multicamPieceAt } from "./multicam.js";
 import { ShortcutsDialog } from "./ShortcutsDialog.js";
+import { SnapshotsDialog } from "./SnapshotsDialog.js";
 import { recorder } from "./recorder.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { EditingCacheDialog } from "./EditingCacheDialog.js";
@@ -17,6 +18,30 @@ import { t } from "./i18n.js";
 
 const compactEditor = "(max-width: 1000px)";
 type SidePanel = "library" | "inspector";
+
+type PaneSizes = { library: number | null; inspector: number | null; timeline: number | null };
+const PANES_KEY = "jamcut.panes";
+function loadPaneSizes(): PaneSizes {
+  try {
+    const raw = localStorage.getItem(PANES_KEY);
+    if (!raw) return { library: null, inspector: null, timeline: null };
+    const p = JSON.parse(raw) as Partial<PaneSizes>;
+    return {
+      library: typeof p.library === "number" ? Math.max(220, Math.min(540, p.library)) : null,
+      inspector: typeof p.inspector === "number" ? Math.max(220, Math.min(500, p.inspector)) : null,
+      timeline: typeof p.timeline === "number" ? Math.max(140, Math.min(540, p.timeline)) : null,
+    };
+  } catch {
+    return { library: null, inspector: null, timeline: null };
+  }
+}
+function savePaneSizes(next: PaneSizes) {
+  try {
+    localStorage.setItem(PANES_KEY, JSON.stringify(next));
+  } catch {
+    /* private mode */
+  }
+}
 
 export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: () => void }) {
   const s = useLive();
@@ -36,6 +61,9 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
   const [job, setJob] = useState<ExportJob | null>(null);
   const [exportPending, setExportPending] = useState(false);
   const [cacheOpen, setCacheOpen] = useState(false);
+  const [snapshotsOpen, setSnapshotsOpen] = useState(false);
+  const [paneSizes, setPaneSizes] = useState<PaneSizes>(loadPaneSizes);
+  const activeJobs = useUi("activeJobs");
   const libraryToggle = useRef<HTMLButtonElement>(null);
   const inspectorToggle = useRef<HTMLButtonElement>(null);
   const recorderBusy = useSyncExternalStore(recorder.subscribe, () => recorder.state.phase !== "idle");
@@ -81,8 +109,8 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
 
   useEffect(() => {
     void live.call<{ shortcutMap: ShortcutMapId }>("getSettings").then((r) => setShortcutMap(r.shortcutMap)).catch(() => {});
-    ui.set({ playhead: s.appState?.playheadSeconds ?? 0 });
-    return () => ui.set({ exportOpen: false, recorder: false });
+    ui.set({ playhead: s.appState?.playheadSeconds ?? 0, sequenceStack: [], innerSelection: [] });
+    return () => ui.set({ exportOpen: false, recorder: false, sequenceStack: [], innerSelection: [] });
   }, []);
 
   useEffect(() => {
@@ -92,6 +120,15 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
     }).catch(() => {});
     return () => { mounted = false; };
   }, []);
+
+  useEffect(() => {
+    if (exportActive && job) {
+      setActiveJob("export", { label: t("Export"), progress: job.progress, kind: "export" });
+    } else {
+      setActiveJob("export", null);
+    }
+    return () => { if (!exportActive) setActiveJob("export", null); };
+  }, [exportActive, job?.progress]);
 
   useEffect(() => {
     if (!exportActive || !job) return;
@@ -123,7 +160,14 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
     const onKey = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
-      if (e.key === "Escape") setCompactPanel(null);
+      if (e.key === "Escape") {
+        if (ui.get().sequenceStack.length) {
+          e.preventDefault();
+          popSequenceTo(ui.get().sequenceStack.length - 2);
+          return;
+        }
+        setCompactPanel(null);
+      }
       if (t?.closest("input, textarea, select, [contenteditable=true]")) return;
       if ((e.key === " " || e.key === "Enter") && t?.closest("button, summary")) return;
       // 1-9 cut a multicam clip to that angle at the playhead (live switching while playing).
@@ -150,14 +194,35 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           player?.toggle();
           break;
         case "split": {
+          const stack = ui.get().sequenceStack;
+          const activeCrumb = stack[stack.length - 1];
+          const activeSeq = activeCrumb ? p.sequences?.[activeCrumb.sequenceId] : undefined;
+          if (activeCrumb && activeSeq) {
+            const innerSel = ui.get().innerSelection;
+            const target = innerSel.find((id) => { const el = activeSeq.elements[id]; return el && ph > el.start && ph < el.start + el.duration; })
+              ?? activeSeq.tracks[0]?.elementIds.find((id) => { const el = activeSeq.elements[id]; return el && ph > el.start && ph < el.start + el.duration; });
+            if (target) void live.run("editCompoundClip", { sequenceId: activeCrumb.sequenceId, op: "split", elementId: target, time: ph });
+            break;
+          }
           // Split the selection at the playhead, or everything under it on the main track.
           const targets = sel.length ? sel : mainTrack(p).elementIds;
           void live.run("splitAt", { times: [ph], elementIds: targets });
           break;
         }
-        case "delete":
+        case "delete": {
+          const stack = ui.get().sequenceStack;
+          const activeCrumb = stack[stack.length - 1];
+          if (activeCrumb) {
+            const innerSel = ui.get().innerSelection;
+            if (innerSel.length) {
+              void live.run("editCompoundClip", { sequenceId: activeCrumb.sequenceId, op: "delete", elementIds: innerSel });
+              ui.set({ innerSelection: [] });
+            }
+            break;
+          }
           if (sel.length) void live.run("delete", { elementIds: sel });
           break;
+        }
         case "undo":
           void live.run("undo");
           break;
@@ -202,13 +267,13 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           player?.seek(compositionDuration(p));
           break;
         case "play":
-          if (!ui.get().playing) player?.toggle();
+          player?.shuttle(1);
           break;
         case "pause":
-          if (ui.get().playing) player?.toggle();
+          player?.pause();
           break;
         case "jumpBack":
-          player?.seek(Math.max(0, ph - 1));
+          player?.shuttle(-1);
           break;
         case "jumpForward":
           player?.seek(Math.min(compositionDuration(p), ph + 1));
@@ -246,19 +311,98 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       const a = (e as CustomEvent<string>).detail;
       if (a === "export") ui.set({ exportOpen: true });
       if (a === "import") void importFiles();
+      if (a === "undo") void live.run("undo");
+      if (a === "redo") void live.run("redo");
+      if (a === "shortcuts") setShortcutsOpen(true);
     };
     window.addEventListener("menu", onMenu);
     const onSeek = (e: Event) => viewport.current?.player?.seek((e as CustomEvent<number>).detail);
     window.addEventListener("jamcut-seek", onSeek);
+    const onBack = () => {
+      const openDialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+      if (openDialog) { openDialog.close(); return; }
+      if (ui.get().sequenceStack.length) { popSequenceTo(ui.get().sequenceStack.length - 2); return; }
+      if (compactPanel) { setCompactPanel(null); return; }
+      if (!recorderBusy) {
+        viewport.current?.player?.pause();
+        onHome();
+      }
+    };
+    window.addEventListener("jamcut-back", onBack);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("menu", onMenu);
       window.removeEventListener("jamcut-seek", onSeek);
+      window.removeEventListener("jamcut-back", onBack);
     };
-  }, [shortcutMap]);
+  }, [shortcutMap, compactPanel, recorderBusy, onHome]);
 
-  const agentActive = s.lastChange && s.lastChange.source !== "ui" && Date.now() - s.lastChange.at < 8000;
+  const [agentActive, setAgentActive] = useState(false);
+  useEffect(() => {
+    const lc = s.lastChange;
+    if (!lc || lc.source === "ui") {
+      setAgentActive(false);
+      return;
+    }
+    const remaining = 8000 - (Date.now() - lc.at);
+    if (remaining <= 0) {
+      setAgentActive(false);
+      return;
+    }
+    setAgentActive(true);
+    const timer = setTimeout(() => setAgentActive(false), remaining);
+    return () => clearTimeout(timer);
+  }, [s.lastChange]);
   const selected = selectedElements(s);
+  const jobEntries = Object.entries(activeJobs);
+  const primaryJob = jobEntries[0];
+
+  const startPaneResize = (pane: keyof PaneSizes) => (e: React.PointerEvent) => {
+    if (e.button !== 0 || compact) return;
+    e.preventDefault();
+    const root = e.currentTarget.parentElement;
+    const measured = pane === "timeline"
+      ? root?.querySelector<HTMLElement>(".timeline")?.getBoundingClientRect().height
+      : root?.querySelector<HTMLElement>(pane === "library" ? "#editor-library" : "#editor-inspector")?.getBoundingClientRect().width;
+    const initial = paneSizes[pane] ?? measured ?? (pane === "library" ? 300 : pane === "inspector" ? 280 : 250);
+    const origin = pane === "timeline" ? e.clientY : e.clientX;
+    const min = pane === "timeline" ? 140 : 220;
+    const max = pane === "timeline" ? 540 : pane === "library" ? 540 : 500;
+    const sign = pane === "library" ? 1 : -1;
+    let latest = Math.round(initial);
+    const move = (ev: PointerEvent) => {
+      const delta = ((pane === "timeline" ? ev.clientY : ev.clientX) - origin) * sign;
+      latest = Math.round(Math.max(min, Math.min(max, initial + delta)));
+      setPaneSizes((cur) => ({ ...cur, [pane]: latest }));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      setPaneSizes((cur) => {
+        const next = { ...cur, [pane]: latest };
+        savePaneSizes(next);
+        return next;
+      });
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  const resetPane = (pane: keyof PaneSizes) => {
+    setPaneSizes((cur) => {
+      const next = { ...cur, [pane]: null };
+      savePaneSizes(next);
+      return next;
+    });
+  };
+  const editorStyle: CSSProperties | undefined = compact
+    ? undefined
+    : ({
+        ...(libraryOpen && paneSizes.library !== null ? { "--library-width": `${paneSizes.library}px` } : {}),
+        ...(inspectorOpen && paneSizes.inspector !== null ? { "--inspector-width": `${paneSizes.inspector}px` } : {}),
+        ...(paneSizes.timeline !== null ? { "--timeline-height": `${paneSizes.timeline}px` } : {}),
+      } as CSSProperties);
 
   return (
     <>
@@ -275,9 +419,24 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
             <span className="project-format muted small">{project.canvas.resolution} · {project.canvas.fps} fps</span>
           </div>
           <div className="spacer" />
+          {primaryJob && (
+            <button
+              type="button"
+              className="job-pill"
+              title={jobEntries.map(([, j]) => `${j.label}${j.progress >= 0 ? ` ${Math.round(j.progress * 100)}%` : "…"}`).join(" · ")}
+              onClick={() => {
+                if (primaryJob[1].kind === "export") ui.set({ exportOpen: true });
+                else if (primaryJob[1].kind === "proxies") setCacheOpen(true);
+              }}
+            >
+              <span className="job-dot" aria-hidden="true" />
+              <span>{primaryJob[1].label}{primaryJob[1].progress >= 0 ? ` ${Math.round(primaryJob[1].progress * 100)}%` : "…"}</span>
+              {jobEntries.length > 1 && <span className="job-count">+{jobEntries.length - 1}</span>}
+            </button>
+          )}
           <span className="connection-status" role="status" title={s.lastChange?.label}>
             <i className={`status-dot ${s.connected ? "" : "off"}`} />
-            <span>{!s.connected ? "Reconnecting" : agentActive ? `${s.lastChange!.source.replace(/^mcp:/, "")} is editing` : "Connected"}</span>
+            <span>{!s.connected ? t("Reconnecting") : agentActive ? `${s.lastChange!.source.replace(/^mcp:/, "")} is editing` : t("Connected")}</span>
           </span>
           <div className="editor-header-actions">
             <div className="editor-layout-actions">
@@ -300,20 +459,24 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
                     {ASPECT_RATIOS.map((a) => <option key={a}>{a}</option>)}
                   </select>
                 </label>
-                <button aria-pressed={showGuides} onClick={() => ui.set({ showGuides: !showGuides })}>{t("Grid guides")}</button>
+                <button aria-pressed={showGuides} onClick={() => ui.set({ showGuides: !showGuides })}><EditorIcon name="grid" size={15} /><span>{t("Grid guides")}</span></button>
                 <button aria-pressed={Boolean(s.appState?.teleprompterOpen)} onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setCompactPanel(null);
                   void live.run("openTeleprompter", { open: !s.appState?.teleprompterOpen });
-                }}>{t("Teleprompter")}</button>
+                }}><EditorIcon name="teleprompter" size={15} /><span>{t("Teleprompter")}</span></button>
+                <button onClick={(e) => {
+                  e.currentTarget.closest("details")!.open = false;
+                  setSnapshotsOpen(true);
+                }}><EditorIcon name="history" size={15} /><span>{t("Snapshots")}</span></button>
                 <button onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setCacheOpen(true);
-                }}>{t("Editing cache")}</button>
+                }}><EditorIcon name="storage" size={15} /><span>{t("Editing cache")}</span></button>
                 <button onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setShortcutsOpen(true);
-                }}>{t("Keyboard shortcuts")} <kbd>?</kbd></button>
+                }}><EditorIcon name="keyboard" size={15} /><span>{t("Keyboard shortcuts")}</span> <kbd>?</kbd></button>
               </div>
             </details>
             <button className="primary editor-export" onClick={() => ui.set({ exportOpen: true })}>
@@ -335,11 +498,17 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           </nav>
           <ToolSearch onOpen={openTool} />
         </div>
-        <div className={`editor${libraryOpen ? " with-library" : ""}${inspectorOpen ? " with-inspector" : ""}`}>
+        <div className={`editor${libraryOpen ? " with-library" : ""}${inspectorOpen ? " with-inspector" : ""}`} style={editorStyle}>
           <aside id="editor-library" className="editor-library" aria-label={t("Library")} hidden={!libraryOpen}>
             {libraryOpen && <Dock onClose={() => { showPanel("library", false); libraryToggle.current?.focus(); }} />}
           </aside>
+          {!compact && libraryOpen && (
+            <div className="pane-resizer vertical library-resizer" role="separator" aria-orientation="vertical" aria-label={t("Resize library")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("library")} onDoubleClick={() => resetPane("library")} />
+          )}
           <Viewport ref={viewport} blocked={compact && compactPanel !== null} onOpenEditingCache={() => setCacheOpen(true)} onImportMedia={importMedia} />
+          {!compact && inspectorOpen && (
+            <div className="pane-resizer vertical inspector-resizer" role="separator" aria-orientation="vertical" aria-label={t("Resize inspector")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("inspector")} onDoubleClick={() => resetPane("inspector")} />
+          )}
           <aside id="editor-inspector" className="editor-inspector" aria-label={t("Inspector")} hidden={!inspectorOpen}>
             {compact && inspectorOpen && <button className="icon ghost close-inspector" aria-label={t("Close inspector")} title={t("Close inspector")} onClick={() => {
               showPanel("inspector", false);
@@ -348,11 +517,15 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
             {inspectorOpen && <Inspector key={selected.map((e) => e.id).join(",")} />}
           </aside>
           {compact && compactPanel && <button className="panel-scrim" tabIndex={-1} aria-hidden="true" onClick={() => setCompactPanel(null)} />}
+          {!compact && (
+            <div className="pane-resizer horizontal timeline-resizer" role="separator" aria-orientation="horizontal" aria-label={t("Resize timeline")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("timeline")} onDoubleClick={() => resetPane("timeline")} />
+          )}
           <Timeline onSeek={seek} />
         </div>
       </div>
       {exportOpen && <ExportDialog job={job} pending={exportPending} runJob={runExport} onClose={() => ui.set({ exportOpen: false })} />}
       <EditingCacheDialog open={cacheOpen} onClose={() => setCacheOpen(false)} />
+      <SnapshotsDialog open={snapshotsOpen} onClose={() => setSnapshotsOpen(false)} />
       <ShortcutsDialog open={shortcutsOpen} map={shortcutMap} onClose={() => setShortcutsOpen(false)} />
     </>
   );
@@ -387,7 +560,7 @@ function ToolSearch({ onOpen }: { onOpen: (tab: UiState["dockTab"]) => void }) {
         }}
       />
       <div id="editor-tool-results" className="editor-menu" hidden={!open}>
-        {available.map((tool) => <button key={tool} onClick={() => pick(tool)}><EditorIcon name={tool === "luts" ? "filters" : tool} /> {t(DOCK_LABEL[tool])}</button>)}
+        {available.map((tool) => <button key={tool} onClick={() => pick(tool)}><EditorIcon name={tool} /> {t(DOCK_LABEL[tool])}</button>)}
         {!available.length && <div className="muted small">{t("No tools found")}</div>}
       </div>
     </div>
@@ -397,11 +570,11 @@ function ToolSearch({ onOpen }: { onOpen: (tab: UiState["dockTab"]) => void }) {
 type ExportJob = { jobId: string; status: string; progress: number; message?: string; output?: { path: string }; error?: { message: string } };
 
 const EXPORT_FORMATS = [
-  { id: "video", label: "Video", hint: "MP4 or MOV", ready: "Video", note: "MP4 (H.264 or HEVC) or MOV (ProRes) with audio." },
-  { id: "gif", label: "GIF", hint: "Looping animation, no sound", ready: "GIF", note: "Loops, no sound. Capped at 15 fps and 720 px on the long side to keep the file small." },
-  { id: "webm", label: "WebM", hint: "VP9 video with Opus audio", ready: "WebM", note: "VP9 video with Opus audio, for the web." },
-  { id: "audio", label: "Audio", hint: "The sound mix only", ready: "Audio", note: "The full sound mix, without picture." },
-  { id: "still", label: "Still", hint: "The frame under the playhead", ready: "Image", note: "A PNG of the frame under the playhead." },
+  { id: "video", label: "Video", icon: "video", hint: "MP4 or MOV", ready: "Video", note: "MP4 (H.264 or HEVC) or MOV (ProRes) with audio." },
+  { id: "gif", label: "GIF", icon: "spark", hint: "Looping animation, no sound", ready: "GIF", note: "Loops, no sound. Capped at 15 fps and 720 px on the long side to keep the file small." },
+  { id: "webm", label: "WebM", icon: "globe", hint: "VP9 video with Opus audio", ready: "WebM", note: "VP9 video with Opus audio, for the web." },
+  { id: "audio", label: "Audio", icon: "audio", hint: "The sound mix only", ready: "Audio", note: "The full sound mix, without picture." },
+  { id: "still", label: "Still", icon: "media", hint: "The frame under the playhead", ready: "Image", note: "A PNG of the frame under the playhead." },
 ] as const;
 
 function ExportDialog({ job, pending, runJob, onClose }: {
@@ -448,11 +621,37 @@ function ExportDialog({ job, pending, runJob, onClose }: {
     <dialog className="dialog export-dialog" ref={dialog} onClose={onClose} aria-labelledby="export-title">
       <h3 id="export-title">{t("Export")}</h3>
       <fieldset disabled={working || pending}>
+        <label className="field wide">
+          <span>{t("File name")}</span>
+          <input
+            type="text"
+            placeholder={s.project!.name}
+            defaultValue={settings.fileName ?? ""}
+            maxLength={120}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v !== (settings.fileName ?? "")) set({ fileName: v || undefined });
+            }}
+          />
+        </label>
         <div className="field wide">
           <span>{t("Format")}</span>
           <div className="segmented export-formats" role="radiogroup" aria-label={t("Export format")}>
             {EXPORT_FORMATS.map((f) => (
-              <button key={f.id} type="button" role="radio" aria-checked={format === f.id} title={f.hint} onClick={() => set({ format: f.id })}>{f.label}</button>
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={format === f.id}
+                title={f.hint}
+                onClick={() => {
+                  const needsValidVideoFps = (f.id === "video" || f.id === "webm") && !(FRAME_RATES as readonly number[]).includes(settings.fps);
+                  set(needsValidVideoFps ? { format: f.id, fps: s.project!.canvas.fps } : { format: f.id });
+                }}
+              >
+                <EditorIcon name={f.icon} size={14} />
+                <span>{f.label}</span>
+              </button>
             ))}
           </div>
         </div>

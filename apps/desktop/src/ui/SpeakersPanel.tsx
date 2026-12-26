@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { live } from "./live.js";
+import { setActiveJob } from "./uiStore.js";
 import { t } from "./i18n.js";
 
 type Speaker = { speaker: number; name: string; talkSeconds: number };
@@ -19,6 +20,7 @@ export function SpeakersPanel() {
 
   const find = async () => {
     setBusy(true);
+    setActiveJob("speakers", { label: t("Speakers"), progress: -1, kind: "speakers" });
     try {
       const r = await live.call<JobResult>("diarizeSpeakers", { waitSeconds: 900, ...(count === "auto" ? {} : { numSpeakers: Number(count) }) });
       if (r.status === "failed") live.toast("error", r.error?.message ?? "Finding speakers failed");
@@ -32,6 +34,7 @@ export function SpeakersPanel() {
       live.toast("error", (e as Error).message);
     } finally {
       setBusy(false);
+      setActiveJob("speakers", null);
     }
   };
 

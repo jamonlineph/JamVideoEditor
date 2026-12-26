@@ -1,10 +1,10 @@
-import { sequenceUsers, type Element, type Project } from "@jamcut/core";
+import { mainTrack, sequenceUsers, type Element, type Project } from "@jamcut/core";
 import { useSyncExternalStore } from "react";
 import { EditorIcon } from "../EditorIcon.js";
 import { t } from "../i18n.js";
 import { live } from "../live.js";
 import { cutToAngle } from "../multicam.js";
-import { ui } from "../uiStore.js";
+import { openCompoundSequence, ui } from "../uiStore.js";
 import { openPanel, run } from "./controls.js";
 
 // The strips above a clip's panels: what a compound clip holds, a multicam clip's angles, and the header actions.
@@ -24,7 +24,12 @@ export function CompoundStrip({ el, project }: { el: Extract<Element, { type: "c
         <span className="muted small">
           {count} {count === 1 ? "clip" : "clips"} inside{others > 0 ? ` · shared with ${others} other${others === 1 ? "" : "s"}` : ""}
         </span>
-        <button title={t("Put the clips inside back on the timeline")} onClick={() => void breakApart(el.id)}>{t("Break apart")}</button>
+        <div className="row">
+          <button className="primary icon-btn" title={t("Open this compound clip in the timeline to edit it in place")} onClick={() => openCompoundSequence({ sequenceId: el.sequenceId, elementId: el.id, name: el.name ?? seq.name })}>
+            <EditorIcon name="edit" size={14} /><span>{t("Edit inside")}</span>
+          </button>
+          <button title={t("Put the clips inside back on the timeline")} onClick={() => void breakApart(el.id)}>{t("Break apart")}</button>
+        </div>
       </div>
     </div>
   );
@@ -82,7 +87,7 @@ export function ClipActions({ el }: { el: Element }) {
     <div className="inspector-actions" role="toolbar" aria-label={t("Clip actions")}>
       <button className="icon ghost" title={t("Split at playhead")} aria-label={t("Split at playhead")} disabled={!canSplit} onClick={() => run("split", { elementId, time: ui.get().playhead })}><EditorIcon name="split" /></button>
       <button className="icon ghost" title={t("Duplicate")} aria-label={t("Duplicate")} onClick={() => run("duplicate", { elementId })}><EditorIcon name="copy" /></button>
-      {el.type === "video" && el.trackId === live.state.project?.tracks[0].id && <button className="icon ghost" title={t("Freeze frame: hold the frame at the playhead for 2 s")} aria-label={t("Freeze frame")} disabled={!canFreeze} onClick={() => run("freezeFrame", { elementId, atSeconds: ui.get().playhead })}><EditorIcon name="freeze" /></button>}
+      {el.type === "video" && live.state.project && el.trackId === mainTrack(live.state.project).id && <button className="icon ghost" title={t("Freeze frame: hold the frame at the playhead for 2 s")} aria-label={t("Freeze frame")} disabled={!canFreeze} onClick={() => run("freezeFrame", { elementId, atSeconds: ui.get().playhead })}><EditorIcon name="freeze" /></button>}
       {(el.type === "video" || el.type === "image" || el.type === "audio") && <button className="icon ghost" title={t("Replace media")} aria-label={t("Replace media")} onClick={() => openPanel(el.type, "replace")}><EditorIcon name="replace" /></button>}
       <button className="icon ghost danger" title={t("Delete")} aria-label={t("Delete")} onClick={() => run("delete", { elementIds: [elementId] })}><EditorIcon name="delete" /></button>
     </div>

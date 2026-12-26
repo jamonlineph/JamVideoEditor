@@ -1,4 +1,5 @@
 import { EFFECTS_CATALOG, parseEffectProperty, type Element, type KeyframeProperty } from "@jamcut/core";
+import { EditorIcon } from "../EditorIcon.js";
 import { t } from "../i18n.js";
 import { seek } from "../uiStore.js";
 import { run, Title } from "./controls.js";
@@ -27,8 +28,8 @@ export function KeyframesPanel({ el, playhead }: { el: Element; playhead: number
           <Title>{keyframeLabel(el, prop)}</Title>
           {kfs.map((k) => (
             <div key={k.offsetSeconds} className="list-row">
-              <button className="icon ghost" title={t("Go to keyframe")} onClick={() => seek(el.start + k.offsetSeconds)}>
-                ◆
+              <button className="icon ghost" title={t("Go to keyframe")} aria-label={t("Go to keyframe")} onClick={() => seek(el.start + k.offsetSeconds)}>
+                <EditorIcon name="keyframe" filled size={13} />
               </button>
               <span className="grow small">
                 {(el.start + k.offsetSeconds).toFixed(2)}s = {k.value.toFixed(3)}
@@ -38,8 +39,8 @@ export function KeyframesPanel({ el, playhead }: { el: Element; playhead: number
                   <option key={t}>{t}</option>
                 ))}
               </select>
-              <button className="icon ghost" title={t("Remove")} onClick={() => run("removeTransformKeyframe", { elementId: el.id, property: prop, offsetSeconds: k.offsetSeconds })}>
-                ✕
+              <button className="icon ghost" title={t("Remove")} aria-label={t("Remove")} onClick={() => run("removeTransformKeyframe", { elementId: el.id, property: prop, offsetSeconds: k.offsetSeconds })}>
+                <EditorIcon name="close" size={14} />
               </button>
             </div>
           ))}

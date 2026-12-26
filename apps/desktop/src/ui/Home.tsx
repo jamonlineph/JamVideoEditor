@@ -5,6 +5,7 @@ import { EditorIcon } from "./EditorIcon.js";
 import { additiveClick, fileUrl, live, useLive, WEB, WORKSPACE } from "./live.js";
 import { ACTION_GROUPS, keyLabel, SHORTCUT_MAPS, type ShortcutMapId } from "./shortcuts.js";
 import { LANGUAGES, type LanguageId, languageChoice, setLanguage, t } from "./i18n.js";
+import { THEMES, type ThemeId, themeChoice, setTheme } from "./theme.js";
 
 interface ProjectRow {
   id: string;
@@ -118,6 +119,8 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
   const [opening, setOpening] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [workspace, setWorkspace] = useState<WorkspaceSummary>();
+  const [theme, setThemeState] = useState<ThemeId>(themeChoice);
+  const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; label: string } | null>(null);
 
   useEffect(() => {
     if (!connected) return;
@@ -271,18 +274,15 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
             </div>
             {!!selectedProjects.length && <div className="selection-bar">
               <span>{selectedProjects.length} selected</span>
-              <button disabled={!connected} onClick={async () => {
+              <button className="icon-btn" disabled={!connected} onClick={async () => {
                 await Promise.all(selectedProjects.filter((project) => project.pinned !== pinSelection)
                   .map((project) => live.run("togglePin", { projectId: project.id })));
                 refresh();
-              }}>{pinSelection ? t("Pin selection") : t("Unpin selection")}</button>
-              <button className="danger" disabled={!connected} onClick={async () => {
-                const label = selectedProjects.length === 1 ? "1 project" : `${selectedProjects.length} projects`;
-                if (!confirm(`Move ${label} to the workspace trash?`)) return;
-                await Promise.all(selectedProjects.map((project) => live.run("deleteProject", { projectId: project.id })));
-                setSelected([]);
-                refresh();
-              }}>{t("Move to trash")}</button>
+              }}><EditorIcon name="pin" size={14} /><span>{pinSelection ? t("Pin selection") : t("Unpin selection")}</span></button>
+              <button className="danger icon-btn" disabled={!connected} onClick={() => {
+                const label = selectedProjects.length === 1 ? `"${selectedProjects[0].name}"` : `${selectedProjects.length} projects`;
+                setPendingDelete({ ids: selectedProjects.map((project) => project.id), label });
+              }}><EditorIcon name="delete" size={14} /><span>{t("Move to trash")}</span></button>
               <button className="ghost" onClick={() => setSelected([])}>{t("Clear selection")}</button>
             </div>}
             {projectsError && <div className="home-message" role="status">
@@ -298,7 +298,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
             {!!matching.length && <div className="project-grid">
               {matching.map((project) => <ProjectCard key={project.id} project={project} busy={!connected || opening}
                 selected={selected.includes(project.id)} onOpen={() => void open(project.id)}
-                onSelect={() => toggleSelection(project.id)} onChange={refresh} />)}
+                onSelect={() => toggleSelection(project.id)} onDelete={() => setPendingDelete({ ids: [project.id], label: `"${project.name}"` })} onChange={refresh} />)}
             </div>}
           </>}
           {section === "inbox" && <>
@@ -333,6 +333,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
                 <span className="muted">{job.status === "running" ? job.step : job.status}</span>
               </div>)}
               {!jobs.length && !waiting.length && <p className="muted">{t("No jobs yet.")}</p>}
+              <StyleGuideEditor connected={connected} />
             </section>}
           </>}
           {section === "settings" && <>
@@ -346,6 +347,16 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
               <select aria-label={t("Language")} value={languageChoice()} onChange={(e) => setLanguage(e.target.value as LanguageId | "auto")}>
                 <option value="auto">{t("Same as the system")}</option>
                 {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </section>
+            <section className="home-settings-card settings-mcp">
+              <div><h2>{t("Theme")}</h2><p className="muted">{t("Choose between the Crimson look and Classic mint.")}</p></div>
+              <select aria-label={t("Theme")} value={theme} onChange={(e) => {
+                const next = e.target.value as ThemeId;
+                setThemeState(next);
+                setTheme(next);
+              }}>
+                {THEMES.map((th) => <option key={th.id} value={th.id}>{th.name}</option>)}
               </select>
             </section>
             <section className="home-settings-card">
@@ -369,6 +380,19 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
         </main>
       </div>
       {createMode && <CreateProjectDialog mode={createMode} aspect={aspect} setAspect={setAspect} onClose={() => setCreateMode(null)} />}
+      {pendingDelete && (
+        <ConfirmTrashDialog
+          label={pendingDelete.label}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={async () => {
+            const ids = pendingDelete.ids;
+            setPendingDelete(null);
+            await Promise.all(ids.map((projectId) => live.run("deleteProject", { projectId })));
+            setSelected((cur) => cur.filter((id) => !ids.includes(id)));
+            refresh();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -385,12 +409,13 @@ function ProjectArt({ project }: { project: ProjectRow }) {
   );
 }
 
-function ProjectCard({ project, busy, selected, onOpen, onSelect, onChange }: {
+function ProjectCard({ project, busy, selected, onOpen, onSelect, onDelete, onChange }: {
   project: ProjectRow;
   busy: boolean;
   selected: boolean;
   onOpen: () => void;
   onSelect: () => void;
+  onDelete: () => void;
   onChange: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -442,9 +467,21 @@ function ProjectCard({ project, busy, selected, onOpen, onSelect, onChange }: {
               if (actions.current) actions.current.open = false;
               setName(project.name);
               setEditing(true);
-            }}>{t("Rename")}</button>
-            <button disabled={busy} onClick={() => run("togglePin")}>{project.pinned ? t("Unpin") : t("Pin to projects")}</button>
-            <button disabled={busy} onClick={() => run("toggleFavorite")}>{project.favorite ? t("Remove favorite") : t("Add to favorites")}</button>
+            }}><EditorIcon name="edit" size={15} /><span>{t("Rename")}</span></button>
+            <button disabled={busy} onClick={async () => {
+              if (actions.current) actions.current.open = false;
+              const r = await live.run("duplicateProject", { projectId: project.id });
+              if (r) {
+                live.toast("info", `Duplicated "${project.name}"`);
+                onChange();
+              }
+            }}><EditorIcon name="copy" size={15} /><span>{t("Duplicate")}</span></button>
+            <button disabled={busy} onClick={() => run("togglePin")}><EditorIcon name="pin" size={15} /><span>{project.pinned ? t("Unpin") : t("Pin to projects")}</span></button>
+            <button disabled={busy} onClick={() => run("toggleFavorite")}><EditorIcon name="star" size={15} /><span>{project.favorite ? t("Remove favorite") : t("Add to favorites")}</span></button>
+            <button className="danger" disabled={busy} onClick={() => {
+              if (actions.current) actions.current.open = false;
+              onDelete();
+            }}><EditorIcon name="delete" size={15} /><span>{t("Move to trash")}</span></button>
           </div>
         </details>
       </div>
@@ -512,6 +549,57 @@ function CreateProjectDialog({ mode, aspect, setAspect, onClose }: {
           <button type="submit" className="primary" disabled={busy}>{busy ? "Opening…" : fromFiles ? "Choose files" : "Create project"}</button>
         </div>
       </form>
+    </dialog>
+  );
+}
+
+function StyleGuideEditor({ connected }: { connected: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [markdown, setMarkdown] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!open || !connected) return;
+    void live.call<{ markdown: string }>("get_style_guide").then((r) => setMarkdown(r.markdown)).catch(() => {});
+  }, [open, connected]);
+  const save = async () => {
+    if (!markdown.trim()) return;
+    setSaving(true);
+    try {
+      const r = await live.run("save_style_guide", { markdown });
+      if (r) live.toast("info", "Style guide saved");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <details className="style-guide-editor" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>{t("Edit STYLE.md")}</summary>
+      <textarea rows={6} value={markdown} placeholder={t("Write editing rules for agents and autopilot…")} onChange={(e) => setMarkdown(e.target.value)} disabled={saving} />
+      <div className="dialog-actions">
+        <button type="button" className="primary" disabled={saving || !connected || !markdown.trim()} onClick={() => void save()}>{saving ? t("Saving…") : t("Save")}</button>
+      </div>
+    </details>
+  );
+}
+
+function ConfirmTrashDialog({ label, onCancel, onConfirm }: { label: string; onCancel: () => void; onConfirm: () => Promise<void> }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return (
+    <dialog ref={dialog} className="dialog confirm-dialog" aria-labelledby="trash-title" onClose={onCancel}>
+      <div className="dialog-heading">
+        <div className="confirm-symbol danger"><EditorIcon name="delete" /></div>
+        <h3 id="trash-title">{t("Move to trash")}</h3>
+      </div>
+      <p className="muted">{t("Move {name} to the workspace trash?", { name: label })}</p>
+      <div className="dialog-actions">
+        <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>{t("Cancel")}</button>
+        <button type="button" className="danger icon-btn" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try { await onConfirm(); } finally { setBusy(false); }
+        }}><EditorIcon name="delete" size={14} /><span>{t("Move to trash")}</span></button>
+      </div>
     </dialog>
   );
 }

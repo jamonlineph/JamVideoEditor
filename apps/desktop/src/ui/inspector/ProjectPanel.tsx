@@ -4,7 +4,8 @@ import { EditorIcon } from "../EditorIcon.js";
 import { SpeakersPanel } from "../SpeakersPanel.js";
 import { t } from "../i18n.js";
 import { live, useFeatures, useLive } from "../live.js";
-import { type Args, run, Toggle, Select, ColorField, Title } from "./controls.js";
+import { setActiveJob } from "../uiStore.js";
+import { type Args, run, Select, ColorField, Title } from "./controls.js";
 
 // The inspector with nothing selected: canvas, ripple, brief, speakers and transcript edits.
 
@@ -30,10 +31,6 @@ export function ProjectPanel({ project }: { project: Project }) {
         <Select label={t("Frame rate")} value={String(project.canvas.fps)} options={FRAME_RATES.map(String)} onChange={(v) => run("setCanvas", { fps: Number(v) })} />
         <ColorField label={t("Background")} value={project.canvas.backgroundColor} onChange={(v) => run("setCanvas", { backgroundColor: v })} />
         <Title>{t("Timeline")}</Title>
-        <Toggle label={t("Magnetic main")} value={project.rippleSettings.magnetEnabled} onChange={(v) => run("setRippleTiers", { magnetEnabled: v })} />
-        <Toggle label={t("Snapping")} value={project.rippleSettings.snappingEnabled} onChange={(v) => run("setRippleTiers", { snappingEnabled: v })} />
-        <Toggle label={t("Ripple linked")} value={project.rippleSettings.tier1RippleEnabled} onChange={(v) => run("setRippleTiers", { tier1RippleEnabled: v })} />
-        <Toggle label={t("Ripple all")} value={project.rippleSettings.tier2RippleEnabled} onChange={(v) => run("setRippleTiers", { tier2RippleEnabled: v })} />
         <Select label={t("Beat markers")} value={project.beatDensity} options={["off", "lowest", "low", "medium", "high", "extreme"]} onChange={(v) => run("setBeatDensity", { density: v })} />
         <Title>{t("Brief")}</Title>
         <textarea rows={5} style={{ width: "100%" }} placeholder={t("What this video is for (agents read this)")} value={brief} onChange={(e) => setBrief(e.target.value)} onBlur={() => brief !== project.brief && run("setBrief", { brief })} />
@@ -60,6 +57,7 @@ function TranscriptActions() {
     if (busy) return;
     if (!hasMain) return live.toast("info", "Add a clip to the main track first");
     setBusy(label);
+    setActiveJob("transcript", { label, progress: -1, kind: "edit" });
     try {
       const r = await live.call<EditResult>(tool, args);
       if (r.status === "failed") live.toast("error", r.error?.message ?? `${label} failed`);
@@ -70,6 +68,7 @@ function TranscriptActions() {
       live.toast("error", (e as Error).message);
     } finally {
       setBusy(null);
+      setActiveJob("transcript", null);
     }
   };
   const words = !features || features.transcription;
@@ -93,7 +92,7 @@ function TranscriptActions() {
       {busy && <div className="muted small" style={{ marginTop: 6 }}>{busy}… (transcribing first if needed)</div>}
       {!words && (
         <div className="muted small" style={{ marginTop: 6 }}>
-          {t("Fillers, retakes, captions and auto edit need whisper.cpp (whisper-cli) and a Whisper model, which are not installed. Remove silences still works: it finds the pauses in the audio.")}
+          {t("Fillers, retakes, captions and auto edit need transcription (whisper.cpp or the built-in ONNX Whisper model), which is not available on this device. Remove silences still works: it finds the pauses in the audio.")}
         </div>
       )}
     </>

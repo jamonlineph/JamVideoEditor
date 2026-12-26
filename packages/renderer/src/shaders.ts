@@ -638,7 +638,8 @@ export const SUPPORTED_SUBJECT_EFFECTS = Object.keys(SUBJECT_TYPES);
 /**
  * HDR (PQ or HLG, BT.2020) to SDR (BT.709): decode to light, tone-map with the BT.2390 EETF in
  * PQ space on luminance (hue kept), convert the gamut, pull out-of-gamut colors toward grey,
- * then encode for a BT.1886 display. Reads 16-bit integer texels (see Compositor.uploadHdr).
+ * then encode for a BT.1886 display. Reads 16-bit integer A, Y, Cb, Cr texels (FFmpeg's
+ * ayuv64le, limited range; see Compositor.uploadHdr) and applies the BT.2020 matrix itself.
  */
 export const HDR_FS = `#version 300 es
 precision highp float;
@@ -699,7 +700,13 @@ float eetf(float nits) {
 }
 
 void main() {
-  vec3 e = vec3(texelFetch(uTex, ivec2(gl_FragCoord.xy), 0).rgb) / 65535.0;
+  // 16-bit samples back to 10-bit code values, then limited range to Y' in [0, 1] and Cb, Cr in
+  // [-0.5, 0.5], then BT.2020 non-constant luminance Y'CbCr to R'G'B'.
+  vec3 ycc = vec3(texelFetch(uTex, ivec2(gl_FragCoord.xy), 0).gba) * (1023.0 / 65535.0);
+  float yy = (ycc.x - 64.0) / 876.0;
+  float cb = (ycc.y - 512.0) / 896.0;
+  float cr = (ycc.z - 512.0) / 896.0;
+  vec3 e = clamp(vec3(yy + 1.4746 * cr, yy - 0.164553 * cb - 0.571353 * cr, yy + 1.8814 * cb), 0.0, 1.0);
   vec3 nits = uTransfer == 0 ? pqToNits(e) : hlgToNits(e);
   float y = dot(nits, Y2020);
   vec3 mapped = y > 1e-4 ? nits * (eetf(y) / y) : nits;

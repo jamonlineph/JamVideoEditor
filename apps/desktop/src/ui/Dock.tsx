@@ -52,7 +52,7 @@ export function Dock({ onClose }: { onClose: () => void }) {
   return (
     <div className="dock">
       <div className="dock-heading">
-        <h2><EditorIcon name={tab === "luts" ? "filters" : tab} />{t(DOCK_LABEL[tab])}</h2>
+        <h2><EditorIcon name={tab} />{t(DOCK_LABEL[tab])}</h2>
         <button className="icon ghost" title={t("Close library")} aria-label={t("Close library")} onClick={onClose}><EditorIcon name="close" /></button>
       </div>
       <div className="pane">
@@ -70,12 +70,16 @@ function MediaTab() {
   const project = s.project!;
   const [filter, setFilter] = useState<"all" | "video" | "audio" | "image">("all");
   const [unused, setUnused] = useState(false);
+  const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"date_imported" | "name" | "duration" | "type">("date_imported");
   const used = useMemo(() => new Set(allElements(project).flatMap((e) => ("mediaId" in e ? [e.mediaId] : []))), [s.revision]);
+  const q = query.trim().toLowerCase();
   const items = Object.values(project.media)
-    .filter((m) => !m.name.startsWith("Subject mask") && !m.name.startsWith("Stabilized: ") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)))
+    .filter((m) => !m.name.startsWith("Subject mask") && !m.name.startsWith("Stabilized: ") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)) && (!q || m.name.toLowerCase().includes(q)))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "duration" ? (a.durationSourceSeconds ?? 0) - (b.durationSourceSeconds ?? 0) : sort === "type" ? a.kind.localeCompare(b.kind) : a.importedAt - b.importedAt));
   const add = (m: MediaAsset, overlay = false) => void live.run("addMedia", overlay ? { mediaId: m.id, asOverlay: true, start: ui.get().playhead } : m.kind === "audio" ? { mediaId: m.id, start: ui.get().playhead, role: "music" } : { mediaId: m.id });
+  const unusedCount = Object.keys(project.media).filter((id) => !used.has(id)).length;
+  const isOffline = (m: MediaAsset) => !WEB && m.path && !fs.existsSync(m.path);
   return (
     <div
       onDragOver={(e) => e.preventDefault()}
@@ -86,8 +90,8 @@ function MediaTab() {
       style={{ minHeight: "100%" }}
     >
       <div className="row" style={{ marginBottom: 8 }}>
-        <button className="primary" onClick={() => void importFiles()}>
-          {t("Import")}
+        <button className="primary icon-btn" onClick={() => void importFiles()}>
+          <EditorIcon name="import" size={14} /><span>{t("Import")}</span>
         </button>
         <select aria-label={t("Sort media")} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} style={{ flex: 1 }}>
           <option value="date_imported">{t("Date imported")}</option>
@@ -96,6 +100,10 @@ function MediaTab() {
           <option value="type">{t("Type")}</option>
         </select>
       </div>
+      <label className="dock-search">
+        <EditorIcon name="search" size={14} />
+        <input type="search" aria-label={t("Search media")} placeholder={t("Search media")} value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
       <div className="chips">
         {(["all", "video", "audio", "image"] as const).map((f) => (
           <button key={f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
@@ -105,6 +113,15 @@ function MediaTab() {
         <button className={unused ? "on" : ""} onClick={() => setUnused(!unused)}>
           {t("Unused")}
         </button>
+        {unusedCount > 0 && (
+          <button
+            className="ghost danger icon-btn"
+            title={t("Remove all unused media from this project")}
+            onClick={() => void live.run<{ count: number }>("purgeUnusedMedia").then((r) => r && live.toast("info", `Removed ${r.count} unused item${r.count === 1 ? "" : "s"}`))}
+          >
+            <EditorIcon name="delete" size={13} /><span>{t("Purge")}</span>
+          </button>
+        )}
       </div>
       {items.length === 0 && <div className="library-empty">
         <EditorIcon name={filter === "audio" ? "audio" : "media"} />
@@ -126,16 +143,41 @@ function MediaTab() {
           <div className="info">
             <div>{m.name}</div>
             <div className="muted small">
+              {isOffline(m) && <span className="offline-badge">{t("Offline")} · </span>}
               {m.kind === "image" ? `${m.width}×${m.height}` : `${fmt(m.durationSourceSeconds)}${m.width ? ` · ${m.width}×${m.height}` : ""}`}
               {used.has(m.id) ? "" : " · unused"}
             </div>
           </div>
-          <button className="icon ghost" title={t("Add to the main track")} onClick={() => add(m)}>
-            ＋
+          {isOffline(m) && (
+            <button
+              className="icon ghost"
+              title={t("Relink missing file…")}
+              aria-label={t("Relink missing file…")}
+              onClick={() =>
+                void ipcRenderer.invoke("pick-files", { title: `Locate ${m.name}`, multi: false }).then((files: string[]) => {
+                  if (files[0]) void live.run("relinkMedia", { mediaId: m.id, path: files[0] }).then((r) => r && live.toast("info", "Media relinked"));
+                })
+              }
+            >
+              <EditorIcon name="link" size={15} />
+            </button>
+          )}
+          <button className="icon ghost" title={t("Add to the main track")} aria-label={t("Add to the main track")} onClick={() => add(m)}>
+            <EditorIcon name="plus" size={16} />
           </button>
           {m.kind !== "audio" && (
-            <button className="icon ghost" title={t("Add as overlay at the playhead")} onClick={() => add(m, true)}>
-              ⧉
+            <button className="icon ghost" title={t("Add as overlay at the playhead")} aria-label={t("Add as overlay at the playhead")} onClick={() => add(m, true)}>
+              <EditorIcon name="overlay" size={16} />
+            </button>
+          )}
+          {!used.has(m.id) && (
+            <button
+              className="icon ghost danger"
+              title={t("Remove unused media")}
+              aria-label={t("Remove unused media")}
+              onClick={() => void live.run("removeMedia", { mediaId: m.id })}
+            >
+              <EditorIcon name="delete" size={14} />
             </button>
           )}
         </div>
@@ -164,7 +206,7 @@ function AudioTab() {
       }
     }
     setLibrary(out);
-    return () => audio.current.pause();
+  return () => audio.current.pause();
   }, []);
   const preview = (file: string) => {
     if (playing === file) {
@@ -191,12 +233,12 @@ function AudioTab() {
             .filter((l) => l.group === group && (!query || l.name.toLowerCase().includes(query.toLowerCase())))
             .map((l) => (
               <div key={l.path} className="list-row">
-                <button className="icon ghost" onClick={() => preview(l.path)}>
-                  {playing === l.path ? "❚❚" : "▶"}
+                <button className="icon ghost" aria-label={playing === l.path ? t("Pause") : t("Play")} onClick={() => preview(l.path)}>
+                  <EditorIcon name={playing === l.path ? "pause" : "play"} size={14} filled />
                 </button>
                 <span className="grow">{l.name}</span>
-                <button className="icon ghost" title={t("Add at the playhead")} onClick={() => void live.run("addMedia", { path: l.path, start: ui.get().playhead, role: group === "Music" ? "music" : "sfx" })}>
-                  ＋
+                <button className="icon ghost" title={t("Add at the playhead")} aria-label={t("Add at the playhead")} onClick={() => void live.run("addMedia", { path: l.path, start: ui.get().playhead, role: group === "Music" ? "music" : "sfx" })}>
+                  <EditorIcon name="plus" size={15} />
                 </button>
               </div>
             ))}
@@ -205,12 +247,12 @@ function AudioTab() {
       <div className="section-title">{t("In this project")}</div>
       {imported.map((m) => (
         <div key={m.id} className="list-row">
-          <button className="icon ghost" onClick={() => preview(m.path)}>
-            {playing === m.path ? "❚❚" : "▶"}
+          <button className="icon ghost" aria-label={playing === m.path ? t("Pause") : t("Play")} onClick={() => preview(m.path)}>
+            <EditorIcon name={playing === m.path ? "pause" : "play"} size={14} filled />
           </button>
           <span className="grow">{m.name}</span>
-          <button className="icon ghost" onClick={() => void live.run("addMedia", { mediaId: m.id, start: ui.get().playhead, role: "music" })}>
-            ＋
+          <button className="icon ghost" aria-label={t("Add at the playhead")} onClick={() => void live.run("addMedia", { mediaId: m.id, start: ui.get().playhead, role: "music" })}>
+            <EditorIcon name="plus" size={15} />
           </button>
         </div>
       ))}
@@ -241,12 +283,26 @@ function TextTab({ captions }: { captions: boolean }) {
     <>
       <div className="dock-subhead">
         <strong>{captions ? t("Caption styles") : t("Styles")}</strong>
-        {!captions && <button className="ghost" onClick={() => add("classic")}>＋ Add title</button>}
+        {!captions ? (
+          <button className="ghost icon-btn" onClick={() => add("classic")}><EditorIcon name="plus" size={14} /><span>{t("Add title")}</span></button>
+        ) : (
+          <button
+            className="ghost icon-btn"
+            title={t("Import subtitles from an .srt or .vtt file")}
+            onClick={() =>
+              void ipcRenderer.invoke("pick-files", { title: "Import subtitles", extensions: ["srt", "vtt"], multi: false }).then((files: string[]) => {
+                if (files[0]) void live.run("importSubtitles", { path: files[0] }).then((r) => r && live.toast("info", "Subtitles imported"));
+              })
+            }
+          >
+            <EditorIcon name="import" size={14} /><span>{t("Import .srt/.vtt")}</span>
+          </button>
+        )}
       </div>
       {!captions && <div className="tiles text-style-grid">
         {TEXT_PRESETS.map((p) => {
           const st = p.data.style;
-          return (
+  return (
             <button key={p.id} className="tile text-style" onClick={() => add(p.id)} title={`Add "${p.name}" text at the playhead`}>
               <span
                 style={{
@@ -271,7 +327,7 @@ function TextTab({ captions }: { captions: boolean }) {
       {captions && <>
       <div className="muted small" style={{ marginBottom: 6 }}>
         {features && !features.transcription
-          ? "Captions need whisper.cpp (whisper-cli) and a Whisper model, which are not installed on this computer. See the README for setup."
+          ? "Captions need transcription (whisper.cpp or the built-in ONNX Whisper model), which is not available on this device. Run `jamcut doctor` for setup details."
           : hasMain
             ? "Transcribes the main track (on-device) and adds captions in this style."
             : "Add a talking clip first."}
@@ -282,7 +338,7 @@ function TextTab({ captions }: { captions: boolean }) {
             key={c.id}
             className="tile"
             onClick={() => {
-              if (features && !features.transcription) return live.toast("info", "Captions need whisper.cpp (whisper-cli) and a Whisper model. Run `jamcut doctor` for setup steps.");
+              if (features && !features.transcription) return live.toast("info", "Captions need transcription (whisper.cpp or the built-in ONNX Whisper model). Run `jamcut doctor` for setup details.");
               if (!hasMain) return live.toast("info", "Add a talking clip to the main track first");
               live.toast("info", "Transcribing and adding captions…");
               void live.run("generateCaptions", { style: c.id }).then((r) => r && live.toast("info", "Captions added"));
@@ -337,10 +393,46 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" |
         ))}
       </div>
       {tab !== "stickers" && <div className="muted small" style={{ marginBottom: 8 }}>{sel ? t("Applies to: {name}", { name: sel.name ?? sel.type }) : t("Select a clip to apply.")}</div>}
+      {(tab === "filters" || tab === "effects") && (
+        <div className="row" style={{ marginBottom: 8 }}>
+          <button
+            className="ghost icon-btn"
+            style={{ width: "100%", justifyContent: "center" }}
+            title={t("Add a layer that grades or applies effects to everything underneath it")}
+            onClick={() => void live.run("addAdjustmentLayer", { start: ui.get().playhead, duration: 5 })}
+          >
+            <EditorIcon name="adjust" size={14} /><span>{t("Add adjustment layer")}</span>
+          </button>
+        </div>
+      )}
+      {tab === "stickers" && (
+        <>
+          <div className="section-title" style={{ marginTop: 4 }}>{t("Shapes")}</div>
+          <div className="tiles" style={{ marginBottom: 10 }}>
+            {([
+              ["rectangle", "Rectangle", "shapeRect", { widthNorm: 0.4, heightNorm: 0.22, fillColor: "#BC243C" }],
+              ["ellipse", "Ellipse", "shapeEllipse", { widthNorm: 0.3, heightNorm: 0.3, fillColor: "#BC243C" }],
+              ["line", "Line", "shapeLine", { widthNorm: 0.5, heightNorm: 0.02, fillColor: "#FFFFFF" }],
+              ["scrim", "Gradient scrim", "shapeScrim", { widthNorm: 1, heightNorm: 0.4, fillColor: "#00000000", gradientToColor: "#000000CC" }],
+            ] as const).map(([shape, label, icon, extra]) => (
+              <button
+                key={shape}
+                className="tile"
+                title={label}
+                onClick={() => void live.run("addShape", { shape, start: ui.get().playhead, duration: 3, ...extra })}
+              >
+                <EditorIcon name={icon} size={20} />
+                <span className="label">{label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="section-title">{t("Stickers")}</div>
+        </>
+      )}
       <div className="tiles">
         {(items as { id: string; name: string; category: string; data: { svgPath?: string; requiresSubjectMask?: boolean } }[]).map((i) => {
           if (tab === "stickers" || i.id === "custom") {
-            return (
+  return (
               <button key={i.id} className="tile" onClick={() => apply(i.id)} title={i.name}>
                 {i.data.svgPath ? (
                   <svg viewBox="0 0 24 24" width="22" height="22">
@@ -355,7 +447,7 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" |
           }
           const kind = tab === "filters" ? "filter" : tab === "transitions" ? "transition" : tab === "luts" ? "lut" : i.data.requiresSubjectMask ? "subject" : "effect";
           const active = sel && tab === "filters" && "color" in sel ? (sel.color.filter?.id ?? "none") === i.id : sel && tab === "luts" && "color" in sel ? (sel.color.lut?.id ?? "none") === i.id : false;
-          return (
+  return (
             <PreviewTile
               key={i.id}
               kind={kind}
@@ -363,7 +455,7 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" |
               name={i.name}
               label={i.category}
               active={active}
-              title={kind === "subject" ? `${i.name} (follows the subject; macOS)` : i.name}
+              title={kind === "subject" ? `${i.name} (follows the subject)` : i.name}
               badge={kind === "subject" ? <span className="badge">subject</span> : undefined}
               onPick={() => apply(i.id)}
             />

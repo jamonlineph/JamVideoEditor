@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
@@ -58,6 +59,7 @@ public class MainActivity extends Activity implements Engine.Listener {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         root = new FrameLayout(this);
@@ -102,8 +104,13 @@ public class MainActivity extends Activity implements Engine.Listener {
 
     @Override
     public void onBackPressed() {
-        // The editor is one page: Back must not unload it. Leave with the window's own controls.
-        if (!editorShown) super.onBackPressed();
+        // Route Back into the single-page editor so dialogs, nested compound clips, and panels
+        // dismiss naturally instead of killing or unloading the WebView.
+        if (!editorShown || web == null) {
+            super.onBackPressed();
+            return;
+        }
+        web.evaluateJavascript("window.dispatchEvent(new Event('jamcut-back'));", null);
     }
 
     // ---- The engine ------------------------------------------------------------------------------

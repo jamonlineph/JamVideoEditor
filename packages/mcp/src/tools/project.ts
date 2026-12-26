@@ -86,6 +86,14 @@ export const projectTools = [
     handler: (a, ctx) => ({ ok: true, project: ctx.host.renameProject(a.projectId, a.name) }),
   }),
   defineTool({
+    name: "duplicateProject",
+    title: "Duplicate project",
+    category: "project",
+    description: "Duplicate a project into a new copy with its own ID and timeline.",
+    input: z.object({ projectId: z.string(), name: z.string().min(1).optional() }),
+    handler: (a, ctx) => ({ ok: true, project: ctx.host.duplicateProject(a.projectId, a.name) }),
+  }),
+  defineTool({
     name: "togglePin",
     title: "Toggle pin",
     category: "project",
