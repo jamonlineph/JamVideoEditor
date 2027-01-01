@@ -1,6 +1,6 @@
 # Improvement plan
 
-> The phases here are done; the trademark check in Phase R is still open. The next plan is [EDITS-PARITY-PLAN.md](EDITS-PARITY-PLAN.md).
+> The phases here are done; the trademark check in Phase R is still open. The current plan is [EDITS-PARITY-PLAN.md](EDITS-PARITY-PLAN.md).
 
 Written 2 December 2026. A working plan for the next round of features, a crimson (#BC243C) look and a new product name.
 

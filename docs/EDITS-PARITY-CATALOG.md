@@ -6,7 +6,7 @@ Companion to [EDITS-PARITY-PLAN.md](EDITS-PARITY-PLAN.md). Every named style, pr
 - **Tune**: an existing item is close. A new item is made from it; the old one stays, because saved projects use it.
 - **New**: has to be built.
 
-These are original recreations from the written descriptions. Statuses come from reading the code, not from comparing output with Edits side by side; each item gets that comparison when it is built.
+These are original recreations from the written descriptions. Statuses come from reading the code, not from comparing with Edits side by side. When a task finishes an item, it changes the status to **Done**.
 
 ## Totals
 
@@ -17,16 +17,17 @@ These are original recreations from the written descriptions. Statuses come from
 | Text animations | 77 | 36 | 8 | 6 | 22 | 41 |
 | Video effects | 148 | 61 | 5 | 7 | 49 | 87 |
 | Cutout effects | 13 | 13 | 2 | 0 | 11 | 0 |
-| AI restyle effects | 4 | 4 | 0 | 0 | 4 | 0 |
 | Transitions | 51 | 49 | 9 | 4 | 36 | 2 |
 | Filters | 80 | 41 | 6 | 8 | 27 | 39 |
-| **Total** | **447** | **277** | **33** | **33** | **211** | **170** |
+| **Total** | **443** | **273** | **33** | **33** | **207** | **170** |
 
 ## Caption styles
 
 Built on the caption modes that exist today (`line`, `word`, `box`, `karaoke`, `pop`, `typewriter`) plus four new ones: `hardcut`, `fade`, `marker` and `ghost`.
 
 ### Word Highlight
+
+Task: [T108](tasks/T108-caption-styles-word-highlight-and-pop-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -42,6 +43,8 @@ Built on the caption modes that exist today (`line`, `word`, `box`, `karaoke`, `
 
 ### Pop
 
+Task: [T108](tasks/T108-caption-styles-word-highlight-and-pop-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Short Pop | Tune | `pop` | `pop`; 1 to 2 words, overshoot scale |
@@ -56,6 +59,8 @@ Built on the caption modes that exist today (`line`, `word`, `box`, `karaoke`, `
 
 ### Clean
 
+Task: [T109](tasks/T109-caption-styles-clean-soft-and-typewriter-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Default | Tune | `clean` | `line`; the style used when none is chosen |
@@ -67,6 +72,8 @@ Built on the caption modes that exist today (`line`, `word`, `box`, `karaoke`, `
 | Simple V6 | New |  | `line`; lowercase, left aligned |
 
 ### Soft
+
+Task: [T109](tasks/T109-caption-styles-clean-soft-and-typewriter-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -86,15 +93,19 @@ Built on the caption modes that exist today (`line`, `word`, `box`, `karaoke`, `
 
 ### Typewriter
 
+Task: [T109](tasks/T109-caption-styles-clean-soft-and-typewriter-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Typewriter Box | Tune | `typewriter` | `typewriter`; fixed-size card behind the full line |
 
 ## Text presets
 
-A preset becomes fill + outline + shadow + background + font + animation. Needs the text style v2 work in F4: gradient fill, several shadow layers, textures, per-letter offset and rotation.
+A preset becomes fill + outline + shadow + background + font + animation. Needs the text style v2 work in T013: gradient fill, several shadow layers, textures, per-letter offset and rotation.
 
 ### Bold
+
+Task: [T112](tasks/T112-text-presets-bold-clean-and-playful-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -105,6 +116,8 @@ A preset becomes fill + outline + shadow + background + font + animation. Needs 
 
 ### Clean
 
+Task: [T112](tasks/T112-text-presets-bold-clean-and-playful-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Strictly business | New |  | Neutral sans, thin rule under the line |
@@ -114,6 +127,8 @@ A preset becomes fill + outline + shadow + background + font + animation. Needs 
 | Secret society | New |  | Fine serif, wide tracking, gold |
 
 ### Playful
+
+Task: [T112](tasks/T112-text-presets-bold-clean-and-playful-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -130,6 +145,8 @@ A preset becomes fill + outline + shadow + background + font + animation. Needs 
 
 ### Mood
 
+Task: [T113](tasks/T113-text-presets-mood-seasonal-and-movie-poster.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | GALA | New |  | High-contrast serif, gold sheen sweep |
@@ -143,6 +160,8 @@ A preset becomes fill + outline + shadow + background + font + animation. Needs 
 
 ### Seasonal
 
+Task: [T113](tasks/T113-text-presets-mood-seasonal-and-movie-poster.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Valentine's day | New |  | Pink script, small heart accents |
@@ -154,17 +173,21 @@ A preset becomes fill + outline + shadow + background + font + animation. Needs 
 
 ### Promo
 
+Task: [T113](tasks/T113-text-presets-mood-seasonal-and-movie-poster.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | KING | New |  | **Not copied:** it promotes a specific film. We ship our own "Movie Poster" preset in this slot |
 
-**1 more** exist in Edits with no published names. They are covered by JamCut originals, as described in the plan (Phase 1).
+**1 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
 
 ## Text animations
 
-Needs the per-letter and per-word animator (F4). Every animation has an adjustable duration.
+Needs the per-letter and per-word animator (T012). Every animation has an adjustable duration.
 
 ### In
+
+Task: [T110](tasks/T110-text-animations-in-and-out-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -185,6 +208,8 @@ Needs the per-letter and per-word animator (F4). Every animation has an adjustab
 
 ### Emphasis
 
+Task: [T111](tasks/T111-text-animations-emphasis-and-word-by-word-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Loud | New |  | Strong scale pulse with colour |
@@ -198,6 +223,8 @@ Needs the per-letter and per-word animator (F4). Every animation has an adjustab
 
 ### Word by Word
 
+Task: [T111](tasks/T111-text-animations-emphasis-and-word-by-word-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Karaoke | New |  | Left-to-right fill inside each word |
@@ -208,6 +235,8 @@ Needs the per-letter and per-word animator (F4). Every animation has an adjustab
 | Headline | New |  | Words slam in, line by line |
 
 ### Out
+
+Task: [T110](tasks/T110-text-animations-in-and-out-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -220,13 +249,15 @@ Needs the per-letter and per-word animator (F4). Every animation has an adjustab
 | Wave Out | New |  | Per-letter wave while fading |
 | Shrink | Tune | `zoom_out` | Scale all the way to zero |
 
-**41 more** exist in Edits with no published names. They are covered by JamCut originals, as described in the plan (Phase 1).
+**41 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
 
 ## Video effects
 
-Most are recipes: a timed motion, colour or blur envelope over a few shader passes (F2). Groups marked * need clip-local timing, which the renderer does not pass today.
+Most are recipes: a timed motion, colour or blur envelope over a few shader passes (T009). Groups that act over time need clip-local timing, which the renderer does not pass today.
 
-### Punch-in / Zoom *
+### Punch-in / Zoom
+
+Task: [T114](tasks/T114-video-effects-punch-in-zoom-and-camera-feel-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -237,7 +268,9 @@ Most are recipes: a timed motion, colour or blur envelope over a few shader pass
 | Zoom bounce | New |  | Scale with spring settle |
 | Cinema zoom | New |  | Very slow push with slight vignette |
 
-### Camera Feel *
+### Camera Feel
+
+Task: [T114](tasks/T114-video-effects-punch-in-zoom-and-camera-feel-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -248,7 +281,9 @@ Most are recipes: a timed motion, colour or blur envelope over a few shader pass
 | Drift up | New |  | Slow upward travel |
 | Drift down | New |  | Slow downward travel |
 
-### Entrance *
+### Entrance
+
+Task: [T115](tasks/T115-video-effects-entrance-and-exit-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -262,7 +297,9 @@ Most are recipes: a timed motion, colour or blur envelope over a few shader pass
 | Bounce in | New |  | Spring position |
 | Shutter | New |  | Shutter mask opens |
 
-### Exit *
+### Exit
+
+Task: [T115](tasks/T115-video-effects-entrance-and-exit-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -275,6 +312,8 @@ Most are recipes: a timed motion, colour or blur envelope over a few shader pass
 | B&W fade | New |  | Saturation to zero, then opacity |
 
 ### Light
+
+Task: [T116](tasks/T116-video-effects-light-texture-and-other-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -289,6 +328,8 @@ Most are recipes: a timed motion, colour or blur envelope over a few shader pass
 
 ### Frame
 
+Task: [T117](tasks/T117-video-effects-frame-collage-and-tunnel-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | White frame | New |  | Inset clip, white border |
@@ -299,6 +340,8 @@ Most are recipes: a timed motion, colour or blur envelope over a few shader pass
 | Mirror frames | Tune | `mirror` | Three mirrored panels |
 
 ### Collage
+
+Task: [T117](tasks/T117-video-effects-frame-collage-and-tunnel-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -312,6 +355,8 @@ Most are recipes: a timed motion, colour or blur envelope over a few shader pass
 
 ### Texture
 
+Task: [T116](tasks/T116-video-effects-light-texture-and-other-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Film grain | Have | `film_grain` | As is |
@@ -321,11 +366,15 @@ Most are recipes: a timed motion, colour or blur envelope over a few shader pass
 
 ### Tunnel
 
+Task: [T117](tasks/T117-video-effects-frame-collage-and-tunnel-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Tunnel vision | New |  | Radial blur with vignette |
 
 ### Other documented
+
+Task: [T116](tasks/T116-video-effects-light-texture-and-other-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -337,13 +386,15 @@ Most are recipes: a timed motion, colour or blur envelope over a few shader pass
 | Pixelation | Have | `pixelate` | As is |
 | Strobe | New |  | Hard on/off light (ships with a photosensitivity warning) |
 
-**87 more** exist in Edits with no published names. They are covered by JamCut originals, as described in the plan (Phase 1).
+**87 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
 
 ## Cutout effects
 
 Drawn with the subject mask that already exists (Apple Vision on macOS, ONNX elsewhere). The subject pass must learn to move the subject apart from its background.
 
 ### All
+
+Task: [T119](tasks/T119-cutout-effects.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -361,24 +412,13 @@ Drawn with the subject mask that already exists (Apple Vision on macOS, ONNX els
 | Negative Flash | New |  | Inverted colour inside the mask |
 | Amplify | New |  | Contrast and scale inside the mask |
 
-## AI restyle effects
-
-Need a generative video service (Phase 8). Each is a saved prompt on top of the same job pipeline. "Remove people" also gets a simple local version.
-
-### Documented
-
-| Item | Status | From | How |
-|---|---|---|---|
-| Remove people | New |  | Generative edit; local fallback fills from nearby frames on a still camera |
-| Dolly out | New |  | Generative outpainting with camera move |
-| Multi-angle | New |  | Generative re-render |
-| Drone zoom out | New |  | Generative camera move |
-
 ## Transitions
 
-Same shader system as today, extended with parameters, easing and depth (F3).
+Same shader system as today, extended with parameters, easing and depth (T011).
 
 ### Zoom
+
+Task: [T101](tasks/T101-transitions-zoom-and-slide-pan-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -390,6 +430,8 @@ Same shader system as today, extended with parameters, easing and depth (F3).
 | Zoom ripple | New |  | Zoom with ripple warp |
 
 ### Slide & Pan
+
+Task: [T101](tasks/T101-transitions-zoom-and-slide-pan-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -406,6 +448,8 @@ Same shader system as today, extended with parameters, easing and depth (F3).
 
 ### Flash
 
+Task: [T102](tasks/T102-transitions-flash-soft-and-wipe-shape-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Exposure | Tune | `flash` | Blow out highlights instead of a white mix |
@@ -416,6 +460,8 @@ Same shader system as today, extended with parameters, easing and depth (F3).
 
 ### Soft
 
+Task: [T102](tasks/T102-transitions-flash-soft-and-wipe-shape-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Dissolve | Have | `dissolve` | As is |
@@ -423,6 +469,8 @@ Same shader system as today, extended with parameters, easing and depth (F3).
 | Blur | Have | `blur_dissolve` | As is |
 
 ### Wipe & Shape
+
+Task: [T102](tasks/T102-transitions-flash-soft-and-wipe-shape-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -438,6 +486,8 @@ Same shader system as today, extended with parameters, easing and depth (F3).
 | Reveal | New |  | Soft-edged directional reveal |
 
 ### Trend / Stylized
+
+Task: [T103](tasks/T103-transitions-trend-stylized-group.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -457,13 +507,15 @@ Same shader system as today, extended with parameters, easing and depth (F3).
 | Horizontal stretch | New |  | Elastic stretch on x |
 | Vertical stretch | New |  | Elastic stretch on y |
 
-**2 more** exist in Edits with no published names. They are covered by JamCut originals, as described in the plan (Phase 1).
+**2 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
 
 ## Filters
 
 Each look is an original grade: sliders, curves and split toning, or a generated LUT where sliders are not enough. Intensity defaults to 50% for new ones.
 
 ### Natural
+
+Task: [T105](tasks/T105-filters-natural-warm-and-cool-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -476,6 +528,8 @@ Each look is an original grade: sliders, curves and split toning, or a generated
 | Simple cool | New |  | Simple, cool |
 
 ### Warm
+
+Task: [T105](tasks/T105-filters-natural-warm-and-cool-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -490,6 +544,8 @@ Each look is an original grade: sliders, curves and split toning, or a generated
 
 ### Cool
 
+Task: [T105](tasks/T105-filters-natural-warm-and-cool-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Frosty | New |  | Icy highlights |
@@ -500,6 +556,8 @@ Each look is an original grade: sliders, curves and split toning, or a generated
 | Fade cool | New |  | Matte, cool |
 
 ### Film
+
+Task: [T106](tasks/T106-filters-film-vivid-black-white-and-classic-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -513,6 +571,8 @@ Each look is an original grade: sliders, curves and split toning, or a generated
 
 ### Vivid
 
+Task: [T106](tasks/T106-filters-film-vivid-black-white-and-classic-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Boost | Tune | `punchy` | Less clarity |
@@ -522,6 +582,8 @@ Each look is an original grade: sliders, curves and split toning, or a generated
 | Euphoria | New |  | Purple and teal split tone, glow |
 
 ### Black & White
+
+Task: [T106](tasks/T106-filters-film-vivid-black-white-and-classic-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
@@ -533,10 +595,12 @@ Each look is an original grade: sliders, curves and split toning, or a generated
 
 ### Classic IG Looks
 
+Task: [T106](tasks/T106-filters-film-vivid-black-white-and-classic-groups.md)
+
 | Item | Status | From | How |
 |---|---|---|---|
 | Oslo | New |  | Bright, clean, airy |
 | Paris | New |  | Soft, bright, slight smoothing |
 | Jakarta | New |  | Warm, crisp contrast |
 
-**39 more** exist in Edits with no published names. They are covered by JamCut originals, as described in the plan (Phase 1).
+**39 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
