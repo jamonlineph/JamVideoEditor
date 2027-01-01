@@ -3,6 +3,7 @@ import {
   COLOR_GRADE_KEYS,
   CURVE_CHANNELS,
   EditError,
+  EffectEasingSchema,
   HSL_BANDS,
   WHEELS,
   applyEffect,
@@ -141,6 +142,15 @@ export const colorTools = [
       intensity: z.number().min(0).max(100).optional(),
       params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(),
       instanceId: z.string().optional(),
+      timing: z
+        .object({
+          mode: z.enum(["in", "out", "through", "loop"]).describe("in: strongest at the clip's start, then gone. out: builds up at the clip's end. through: builds up across the clip. loop: comes and goes."),
+          seconds: z.number().min(0.05).max(60).optional().describe("Length of the start, the end or one loop"),
+          easing: EffectEasingSchema.optional(),
+        })
+        .nullable()
+        .optional()
+        .describe("When the effect acts within the clip; null for the whole clip (the default)"),
       remove: z.boolean().optional(),
       expectedVersion,
     }),

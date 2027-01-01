@@ -24,6 +24,8 @@ const MIGRATIONS: Record<number, (doc: Raw) => Raw> = {
   1: (doc) => ({ ...doc, schemaVersion: 2, markers: doc.markers ?? [] }),
   // v3: export formats (GIF, WebM, audio only, still).
   2: (doc) => ({ ...doc, schemaVersion: 3, exportSettings: { format: "video", audioFormat: "mp3", ...((doc.exportSettings as object) ?? {}) } }),
+  // v4: effects may have a timing. It is optional, so older effects keep acting on the whole clip.
+  3: (doc) => ({ ...doc, schemaVersion: 4 }),
 };
 
 /** Upgrade any stored document to the current schema and validate it. */
