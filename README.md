@@ -269,6 +269,8 @@ All presets are original to JamCut; no assets are copied from other apps. The ca
 
 ## Roadmap
 
+- **Next: Instagram Edits parity** (text, captions, fonts, effects, transitions, doodles, carousel, camera, templates, timeline tools). See [docs/PLAN-EDITS.md](docs/PLAN-EDITS.md). No cloud AI and no publishing.
+
 - **Phase 3: rendering and audio analysis.** Done (see above). Left for later: bundled camera LUTs generated from the vendors' log curves and HDR tone mapping.
 - **Phase 4: transcripts and AI.** Done (see above). Not done: speaker diarization, and a learned (rather than speech-band) voice isolation model.
 - **Phase 5: Electron and React desktop UI.** Done (see above). Left for later: a crop handle on the canvas, release signing and a check of real microphone capture (the tests use a generated tone).
