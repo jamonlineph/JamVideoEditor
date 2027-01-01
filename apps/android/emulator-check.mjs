@@ -15,6 +15,8 @@ const base = `http://127.0.0.1:${port}`;
 const headers = { "x-jamcut-token": token };
 fs.mkdirSync(outDir, { recursive: true });
 
+class ConnectionLost extends Error {}
+
 const step = (text) => console.log(`--- ${text}`);
 
 step("upload a clip, as the UI's Import button does");
@@ -23,32 +25,64 @@ const uploaded = await up.json();
 if (!up.ok || !uploaded.path) throw new Error(`upload failed: ${JSON.stringify(uploaded)}`);
 console.log(`uploaded to ${uploaded.path}`);
 
-const ws = new WebSocket(`ws://127.0.0.1:${port}/live?token=${token}`);
-await new Promise((resolve, reject) => {
-  ws.once("open", resolve);
-  ws.once("error", reject);
-});
+// The link runs through `adb forward`. If it drops, `connect` can only succeed again when the same
+// engine is still running: the port and the token are new each time the engine starts.
+let ws;
 let seq = 0;
 const waiting = new Map();
-ws.on("close", (code) => {
-  for (const request of waiting.values()) request.reject(new Error(`${request.tool}: editor connection closed (${code})`));
-  waiting.clear();
-});
-ws.on("message", (data) => {
-  const msg = JSON.parse(String(data));
-  if (msg.type !== "result") return;
-  const w = waiting.get(msg.id);
-  if (!w) return;
-  waiting.delete(msg.id);
-  if (msg.ok) w.resolve(msg.result);
-  else w.reject(new Error(`${w.tool}: ${JSON.stringify(msg.error)}`));
-});
+async function connect() {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/live?token=${token}`, { handshakeTimeout: 10_000 });
+  await new Promise((resolve, reject) => {
+    socket.once("open", resolve);
+    socket.once("error", reject);
+  });
+  socket.on("error", (e) => console.log(`editor connection error: ${e.message}`));
+  socket.on("close", (code) => {
+    console.log(`${new Date().toISOString()} editor connection closed (${code})`);
+    for (const request of waiting.values()) request.reject(new ConnectionLost(`${request.tool}: editor connection closed (${code})`));
+    waiting.clear();
+  });
+  socket.on("message", (data) => {
+    const msg = JSON.parse(String(data));
+    if (msg.type !== "result") return;
+    const w = waiting.get(msg.id);
+    if (!w) return;
+    waiting.delete(msg.id);
+    if (msg.ok) w.resolve(msg.result);
+    else w.reject(new Error(`${w.tool}: ${JSON.stringify(msg.error)}`));
+  });
+  ws = socket;
+}
 const call = (tool, args = {}) =>
   new Promise((resolve, reject) => {
+    // `ws` drops messages sent on a closed socket without an error, so the answer would never come.
+    if (ws.readyState !== WebSocket.OPEN) return reject(new ConnectionLost(`${tool}: the editor connection is closed`));
     const id = ++seq;
     waiting.set(id, { resolve, reject, tool });
     ws.send(JSON.stringify({ type: "call", id, tool, args }));
   });
+/** For calls that only read: if the link to the emulator dropped but the same engine still runs, reconnect and ask again. */
+async function read(tool, args) {
+  try {
+    return await call(tool, args);
+  } catch (e) {
+    if (!(e instanceof ConnectionLost)) throw e;
+    console.log(e.message);
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      try {
+        execFileSync("adb", ["forward", `tcp:${port}`, `tcp:${port}`], { stdio: "ignore" });
+        await connect();
+      } catch {
+        continue;
+      }
+      console.log("reconnected: the app's engine kept running, only the link to the emulator dropped");
+      return call(tool, args);
+    }
+    throw new Error("The app's engine is gone: it stopped or Android killed it during the test. The log below shows why.");
+  }
+}
+await connect();
 
 step("new project with the clip, a title and a voiceover");
 await call("newProject", { name: "Emulator check", canvas: { aspectRatio: "16:9" } });
@@ -90,7 +124,7 @@ async function checkExport(args, fileName) {
   let status;
   for (let i = 0; i < 600; i++) {
     await new Promise((r) => setTimeout(r, 2000));
-    status = await call("exportStatus", { jobId: job.jobId });
+    status = await read("exportStatus", { jobId: job.jobId });
     if (i % 5 === 0) console.log(`  ${status.status} ${Math.round((status.progress ?? 0) * 100)}% ${status.message ?? ""}`);
     if (status.status !== "running" && status.status !== "queued") break;
   }

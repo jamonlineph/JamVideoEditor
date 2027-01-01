@@ -13,6 +13,12 @@ app=app.jamcut.studio
 
 dump() {
   adb logcat -d -s JamCut:V JamCut/engine:V chromium:W AndroidRuntime:E DEBUG:E linker:V libc:E | tail -120 >&2 || true
+  # Why Android ended the app, if it did, and how much memory was left.
+  echo "--- app process: $(adb shell pidof "$app" || echo gone)" >&2
+  adb logcat -d -b system,main,crash,events 2>/dev/null |
+    grep -iE "lowmemorykiller|lmkd|am_kill|am_proc_died|am_anr|am_crash|Killing [0-9]+|has died|phantom|ANR in|Fatal signal" | tail -40 >&2 || true
+  adb shell dumpsys activity exit-info "$app" 2>/dev/null | head -60 >&2 || true
+  adb shell cat /proc/meminfo 2>/dev/null | head -5 >&2 || true
   adb exec-out screencap -p >"$shots/android-failure.png" || true
 }
 trap 'echo "emulator test failed" >&2; dump' ERR
