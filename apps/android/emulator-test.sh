@@ -51,10 +51,16 @@ else
 fi
 
 # The app must work on a device that has never been online.
-adb shell svc wifi disable
-adb shell svc data disable
-sleep 3
-if adb shell ping -c 1 -W 3 8.8.8.8 >/dev/null 2>&1; then echo "The emulator is still online" >&2; false; fi
+# A device that just started can take a while to drop its network, or still be bringing it up.
+offline=
+for _ in $(seq 1 20); do
+  adb shell svc wifi disable || true
+  adb shell svc data disable || true
+  sleep 3
+  # "no" comes from the device, so a lost adb connection does not count as offline.
+  if [ "$(adb shell 'ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1 && echo yes || echo no' | tr -d '\r')" = no ]; then offline=1; break; fi
+done
+if [ -z "$offline" ]; then echo "The emulator is still online" >&2; false; fi
 echo "network off"
 
 adb install -r "$apk"
