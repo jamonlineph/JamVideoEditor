@@ -14,10 +14,11 @@ Without a key, every CI build is signed differently, so installing a new one mea
 
 ## What to do
 
+- Follow the guide in `docs/ANDROID-SIGNING.md`.
 - **Owner:** create a key with `keytool -genkeypair -v -keystore jamcut.keystore -alias jamcut -keyalg RSA -keysize 4096 -validity 10000`. Keep the file and password somewhere safe; if they are lost, updates stop installing.
 - **Owner:** add the three values under Settings → Secrets and variables → Actions. This repository is public: never commit the key or paste it into an issue or an AI chat.
 - **AI:** add a CI step that prints whether the build used the permanent key, and a short guide in `docs/ANDROID-SIGNING.md`.
-- **AI:** confirm `versionCode` increases with each build, so Android accepts the update.
+- `versionCode` follows the version in `package.json`. Leave it the same between test builds: Android accepts an equal number, and raising it every time would stop you from going back to an earlier test build.
 
 ## Main files
 

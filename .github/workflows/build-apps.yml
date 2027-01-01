@@ -157,6 +157,10 @@ jobs:
           # With the three ANDROID_* secrets set, every build is signed with the same key and
           # installs over the previous one; otherwise the build makes a throwaway key.
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is set, but ANDROID_KEYSTORE_PASSWORD or ANDROID_KEY_ALIAS is missing. See docs/ANDROID-SIGNING.md."
+              exit 1
+            fi
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
             export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
           else
@@ -167,6 +171,19 @@ jobs:
           apks=(release/dist/*.apk)
           test "${#apks[@]}" -eq 1
           unzip -l "${apks[0]}" | grep -E "lib/|assets/runtime" | awk '{print $1, $4}' | sort -k2
+      - name: Report which key signed the .apk
+        env:
+          PERMANENT_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          certs="$("$apksigner" verify --print-certs release/dist/*.apk)"
+          fingerprint="$(sed -n 's/.*certificate SHA-256 digest: //p' <<<"$certs" | head -1)"
+          test -n "$fingerprint"
+          if [ "$PERMANENT_KEY" = true ]; then
+            echo "::notice title=Android signing::Permanent key. This build installs over earlier builds with the same key. Fingerprint: $fingerprint"
+          else
+            echo "::warning title=Android signing::Throwaway key. Installing this build means uninstalling the old one, which deletes its projects. See docs/ANDROID-SIGNING.md."
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: JamCut-Studio-Android
