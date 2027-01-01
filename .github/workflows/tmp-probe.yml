@@ -5,15 +5,31 @@ on:
     paths: [".github/workflows/tmp-probe.yml"]
 permissions: { contents: read, actions: read }
 jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/cache/restore@v4
+        with:
+          path: apps/android/build/termux-cache/*.deb
+          key: termux-debs-none
+          restore-keys: termux-debs-${{ hashFiles('apps/android/fetch-runtime.mjs') }}-
+      - run: node apps/android/fetch-runtime.mjs apps/android/build/stage && npm run dist:android
+      - uses: actions/upload-artifact@v4
+        with: { name: probe-apk, path: release/dist/*.apk }
   probe:
+    needs: apk
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix: { v: [kill, gc, gc2, a, b, c, d, e, f, g, h, i] }
+      matrix: { v: [t1, t2, t3, t4, f1, f2, f3, f4, f5, f6, f7, f8] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: JamCut-Studio-Android, path: release/dist, run-id: 53105737481, github-token: "${{ github.token }}" }
+        with: { name: probe-apk, path: release/dist }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
