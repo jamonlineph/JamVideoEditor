@@ -309,8 +309,8 @@ describe("desktop app", () => {
     expect(await app.eval(clickButton("Find speakers", ".inspector"))).toBe(true);
     await app.waitFor(`document.querySelectorAll(".speaker-row").length === 2`, 120_000);
     await app.eval(`(() => { const i = document.querySelector('input[aria-label="Name of speaker 2"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, "Guest"); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); })()`);
-    await app.waitFor(`document.querySelector('input[aria-label="Name of speaker 2"]')?.value === "Guest"`);
-    expect((await agent.call<{ speakers: { name: string }[] }>("getSpeakers")).speakers.map((s) => s.name)).toEqual(["Speaker 1", "Guest"]);
+    // The box shows the typed name at once; the engine has it when the rename call finishes.
+    await expect.poll(async () => (await agent.call<{ speakers: { name: string }[] }>("getSpeakers")).speakers.map((s) => s.name), { timeout: 10_000 }).toEqual(["Speaker 1", "Guest"]);
     await app.eval(`document.querySelector(".speaker-list").scrollIntoView()`);
     await shot("speakers");
   }, 150_000);
