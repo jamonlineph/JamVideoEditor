@@ -80,6 +80,7 @@ line="$(adb logcat -d -s JamCut:I | grep -o 'engine ready on port [0-9]* token [
 port="$(echo "$line" | awk '{print $5}')"
 token="$(echo "$line" | awk '{print $7}')"
 echo "engine on port $port"
+[ "$port" = 19517 ] || { echo "The engine is not on its fixed port" >&2; false; }
 adb logcat -d -s JamCut/engine:I | tail -20
 
 # Play services restarts whenever it updates itself. That must not take the editor down with it: Android
@@ -105,5 +106,16 @@ adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 wait_for_log "engine ready on port" 180
 wait_for_log 'connected\":true' 120
+# An AI tool that was set up before the restart must still get in, and only with the token.
+again="$(adb logcat -d -s JamCut:I | grep -o 'engine ready on port [0-9]* token [0-9a-f]*' | tail -1)"
+[ "$again" = "$line" ] || { echo "The address or the token changed after a restart" >&2; false; }
+mcp_status() { # authorization header
+  curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/mcp" -H "authorization: $1" \
+    -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"restart-check","version":"1"}}}'
+}
+[ "$(mcp_status "Bearer $token")" = 200 ] || { echo "MCP refused the saved token after a restart" >&2; false; }
+[ "$(mcp_status "Bearer wrong")" = 401 ] || { echo "MCP accepted a wrong token" >&2; false; }
+echo "same address and token after a restart"
 adb logcat -d -s JamCut:I | tail -5
 echo "android app OK"

@@ -20,4 +20,4 @@ fi
 # The engine runs on the Node.js inside the app, and uses the app itself as its (never shown) compositor.
 export JAMCUT_ELECTRON="$BIN"
 export ELECTRON_RUN_AS_NODE=1
-exec "$BIN" "$RES/app/engine/cli.mjs" serve --web --port "${JAMCUT_PORT:-4417}" "$@"
+exec "$BIN" "$RES/app/engine/cli.mjs" serve --web ${JAMCUT_PORT:+--port "$JAMCUT_PORT"} "$@"

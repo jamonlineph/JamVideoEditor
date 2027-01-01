@@ -152,6 +152,10 @@ describe("MCP tool surface", () => {
     // Discovery, catalog, style guide, inbox.
     const caps = await call("getCapabilities");
     expect(caps.toolCount).toBe(allTools().length);
+    // Every tool is marked once: home tools work with no project open, editor tools are about the open one.
+    expect([...caps.screens.home, ...caps.screens.editor].sort()).toEqual(allTools().map((t) => t.name).sort());
+    expect(caps.screens.home).toContain("newProject");
+    expect(caps.screens.editor).toContain("split");
     expect(caps.planned.every((p: Json) => p.phase >= 4)).toBe(true);
     expect(caps.rendering.effects).toContain("blur");
     await call("appState");

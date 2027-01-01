@@ -86,16 +86,37 @@ describe("browser mode", () => {
     const res = await fetch(endpoint, { method: "POST", headers: { cookie } });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const { config: { mcpServers: { jamcut } } } = await res.json();
+    const { port, preferredPort, token } = await res.json();
+    expect(preferredPort).toBe(port);
     const client = new Client({ name: "connection-test", version: "1.0.0" });
     try {
-      await client.connect(new StreamableHTTPClientTransport(new URL(jamcut.serverUrl), {
-        requestInit: { headers: jamcut.headers },
+      await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
       }));
       expect((await client.listTools()).tools.some((tool) => tool.name === "newProject")).toBe(true);
     } finally {
       await client.close();
     }
+  });
+
+  it("gives the browser a new token and turns the old one away", async () => {
+    const old = http.token;
+    const replace = (headers: Record<string, string>) => fetch(`${base}/connection/token`, { method: "POST", headers });
+    expect((await replace({})).status).toBe(401);
+    expect((await replace({ cookie, origin: "https://example.com" })).status).toBe(401);
+    expect((await fetch(`${base}/connection/token`, { headers: { cookie } })).status).toBe(405);
+    expect(http.token).toBe(old);
+    const live = new WebSocket(`ws://localhost:${http.port}/live`, { headers: { cookie } });
+    await new Promise((resolve) => live.once("message", resolve));
+    const closed = new Promise<number>((resolve) => live.once("close", resolve));
+    const res = await replace({ cookie });
+    expect(res.status).toBe(200);
+    expect(await closed).toBe(4001);
+    expect(http.token).not.toBe(old);
+    expect(res.headers.get("set-cookie")).toContain(`jamcut_token=${http.token}; Path=/; HttpOnly`);
+    expect((await fetch(`${base}/`, { headers: { cookie } })).status).toBe(401);
+    cookie = `jamcut_token=${http.token}`;
+    expect((await fetch(`${base}/`, { headers: { cookie } })).status).toBe(200);
   });
 
   it("takes uploads, serves files with ranges and keeps writes inside the workspace", async () => {

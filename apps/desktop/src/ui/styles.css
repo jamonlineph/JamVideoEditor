@@ -2218,8 +2218,12 @@ button.inspector-selection-name {
 }
 .mcp-copy-row button, .mcp-config-actions button { display: inline-flex; align-items: center; gap: 5px; }
 .mcp-dialog button .editor-icon { width: 15px; height: 15px; }
-.mcp-instructions h4 { margin: 16px 0 2px; }
-.mcp-instructions p { margin: 0 0 9px; color: var(--muted); }
+.mcp-clients { display: flex; flex-wrap: wrap; margin-top: 16px; }
+.mcp-clients button { flex: 1 1 auto; justify-content: center; }
+.mcp-instructions { margin: 9px 0; color: var(--muted); }
+.mcp-moved { margin: 12px 0; padding: 9px; border: 1px solid var(--warn, var(--select)); border-radius: 8px; }
+.mcp-replace { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.mcp-replace span { flex: 1 1 220px; }
 .mcp-config {
   display: block;
   margin: 0;
@@ -2230,7 +2234,7 @@ button.inspector-selection-name {
   background: var(--bg-2);
   font: 12px/1.45 ui-monospace, monospace;
 }
-.mcp-config-actions { margin-top: 8px; }
+.mcp-config-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .mcp-forward { padding: 8px 0; border-top: 1px solid var(--line); }
 .mcp-forward summary { cursor: pointer; color: var(--select); font-size: 12px; }
 .mcp-forward p { margin: 5px 0; }
@@ -2664,6 +2668,8 @@ button.inspector-selection-name {
   }
   .track-head button { min-height: 28px; }
   .tool-rail button, .editor-tools .import-media, .editor-mcp, .back-projects { min-height: 38px; }
+  .mcp-dialog button { min-height: 44px; }
+  .mcp-dialog .mcp-forward summary { padding-block: 13px; }
   .gizmo .h {
     width: 18px;
     height: 18px;

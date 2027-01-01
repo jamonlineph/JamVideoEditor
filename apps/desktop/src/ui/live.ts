@@ -119,7 +119,7 @@ export class Live {
           else p.reject(new ToolError(msg.error?.code ?? "INTERNAL", msg.error?.message ?? `${p.tool} failed`));
         } else if (msg.type === "uiRequest") void this.onUiRequest(msg);
       };
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         if (this.ws !== ws) return;
         const wasConnected = this.state.connected;
         this.set({ connected: false });
@@ -129,12 +129,15 @@ export class Live {
           settled = true;
           reject(new Error("Could not connect to the engine"));
         }
-        if (wasConnected) this.toast("error", "Lost the connection to the engine. Reconnecting…");
+        // 4001: the token was replaced from MCP settings, which says so itself.
+        this.quietReconnect = ev.code === 4001;
+        if (wasConnected && !this.quietReconnect) this.toast("error", "Lost the connection to the engine. Reconnecting…");
         this.scheduleReconnect();
       };
     });
   }
 
+  private quietReconnect = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Keep trying until the engine answers; the main process restarts it if it has died. */
@@ -148,7 +151,8 @@ export class Live {
         /* keep the last known address */
       }
       // A failed attempt closes its socket, which schedules the next one.
-      this.connect().then(() => this.toast("info", "Reconnected to the engine"), () => {});
+      const quiet = this.quietReconnect;
+      this.connect().then(() => quiet || this.toast("info", "Reconnected to the engine"), () => {});
     }, 1000);
   }
 

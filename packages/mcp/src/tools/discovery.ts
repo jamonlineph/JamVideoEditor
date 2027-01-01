@@ -22,7 +22,7 @@ import {
   gainToDb,
 } from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
-import { allTools, PLANNED_TOOLS, VERSION } from "../registry.js";
+import { allTools, PLANNED_TOOLS, toolScreen, VERSION } from "../registry.js";
 import { element, expectedVersion, hexColor, inRange, mutate, pageInput, paginate, projectSummary, rangeInput, round, summarize } from "./common.js";
 
 export const CONVENTIONS = {
@@ -42,13 +42,17 @@ export const discoveryTools = [
     name: "getCapabilities",
     title: "Get capabilities",
     category: "discovery",
-    description: "Describe the app: coordinate conventions, implemented tools by category, tools planned for later phases, and catalog kinds. Call this first.",
+    description: "Describe the app: coordinate conventions, implemented tools by category and by screen (home: work with no project open; editor: about the open project), tools planned for later phases, and catalog kinds. Call this first.",
     input: z.object({}),
     readOnly: true,
     handler: (_args, ctx) => {
       const tools = allTools();
       const byCategory: Record<string, string[]> = {};
-      for (const t of tools) (byCategory[t.category] ??= []).push(t.name);
+      const screens: Record<"home" | "editor", string[]> = { home: [], editor: [] };
+      for (const t of tools) {
+        (byCategory[t.category] ??= []).push(t.name);
+        screens[toolScreen(t.name)].push(t.name);
+      }
       return {
         app: "JamCut Studio",
         version: VERSION,
@@ -56,6 +60,7 @@ export const discoveryTools = [
         conventions: CONVENTIONS,
         toolCount: tools.length,
         tools: byCategory,
+        screens,
         planned: PLANNED_TOOLS,
         rendering: RENDER_SUPPORT,
         catalogKinds: listCatalogKinds().map((k) => ({ kind: k.kind, count: k.count })),

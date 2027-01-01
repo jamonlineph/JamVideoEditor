@@ -33,6 +33,15 @@ export function allTools(): ToolDef[] {
   ] as unknown as ToolDef[];
 }
 
+/** Tools that work with no project open (the Home screen). Every other tool is about the open project. */
+const HOME_TOOLS = new Set([
+  "getCapabilities", "appState", "listCatalogKinds", "listCatalog", "getCatalogItem",
+  "projects", "newProject", "openProject", "create_project", "renameProject", "duplicateProject", "togglePin", "toggleFavorite", "deleteProject",
+  "list_inbox", "workspaceSummary", "get_style_guide", "save_style_guide", "list_autopilot_jobs", "jobStatus",
+  "getSettings", "updateSettings", "listUserFonts", "importFont", "removeFont", "ttsVoices",
+]);
+export const toolScreen = (name: string): "home" | "editor" => (HOME_TOOLS.has(name) ? "home" : "editor");
+
 const p = (name: string, phase: 3 | 4 | 5, category: string, summary: string): PlannedTool => ({ name, phase, category, summary });
 
 /** Tools from the spec that land in later phases (not registered yet). */

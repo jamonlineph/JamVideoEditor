@@ -60,18 +60,18 @@ The `.apk` lands in `release/dist`. Set `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PA
 
 </details>
 
-**Antigravity MCP on Googlebook.** Choose **MCP settings** in the Home or editor header. Copy the configuration and add its `jamcut` entry under `mcpServers` in Antigravity's raw MCP configuration. **Show token** reveals the private authorization header for manual setup. Keep the editor open while connected. The engine only listens on loopback. If Antigravity runs in a separate Linux environment, expand the ADB instructions in the Android app's dialog and run the command with ADB connected to Android. If your device does not support forwarding, run the editor engine and Antigravity in the same Linux environment using the setup below. That engine uses its own workspace.
+**Connect an AI tool on Googlebook or Android.** Choose **MCP settings** in the Home or editor header, pick Claude Code, Codex, Cursor or Antigravity, and choose **Copy setup**. You do this once: the address (`http://127.0.0.1:19517/mcp`) and the private token stay the same when JamCut restarts. If another program has that port, the window says so and shows the address in use. **New token** locks out every tool you set up before. Keep JamCut open while an AI tool uses it; only programs on the same device can reach it. If the tool runs outside Android (a Linux environment or a computer), expand the ADB instructions in the same window and run that command first. If your device does not support forwarding, run the editor engine and the AI tool in the same Linux environment using the setup below. That engine uses its own workspace.
 
 **Googlebook, the Linux way (optional).** The editor also runs in a Googlebook's Linux Terminal and opens in Chrome, if you prefer that:
 
 1. Open the **Terminal** app (turn on the Linux Terminal in the Googlebook's settings first if you have not used it yet).
 2. Find out which file you need: `dpkg --print-architecture` prints `amd64` or `arm64`. Download the matching `JamCut-Studio-<version>-linux-<amd64|arm64>.deb` and put it where the Terminal can see it.
 3. Install it from the folder the file is in: `sudo apt update && sudo apt install ./JamCut-Studio-*.deb`
-4. Start the editor: `jamcut-web`. It prints a link like `http://localhost:4417/?token=…`. Open that link in Chrome on the Googlebook. If the Googlebook asks whether to allow the port, allow it. For an icon in the launcher, choose **Cast, save and share → Install page as app** in Chrome's menu.
+4. Start the editor: `jamcut-web`. It prints a link like `http://localhost:19517/?token=…`. Open that link in Chrome on the Googlebook. If the Googlebook asks whether to allow the port, allow it. For an icon in the launcher, choose **Cast, save and share → Install page as app** in Chrome's menu.
 
 In Chrome, **Import** uploads files from the Googlebook into the editor's workspace (`~/Videos/JamCut/uploads` inside Linux), and a finished export has a **Download** button that saves it to the Googlebook's Downloads. Give the Terminal as much memory as you can in its settings. `JAMCUT_PORT=5000 jamcut-web` uses another port.
 
-The same command works on any Linux machine without a desktop, for example a server reached with `ssh -L 4417:localhost:4417 …`.
+The same command works on any Linux machine without a desktop, for example a server reached with `ssh -L 19517:localhost:19517 …`.
 
 **Build an installer yourself:** `npm run dist -- --mac --arm64` (on a Mac; the .dmg needs macOS), `npm run dist -- --linux --x64`, or `npm run dist -- --win --x64`. Output goes to `release/dist`. Run `node scripts/fetch-tools.mjs --platform <darwin|linux|win32> --arch <arm64|x64>` first to bundle FFmpeg; without it the app uses the FFmpeg on the computer's PATH.
 
@@ -198,6 +198,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 ### Live sharing
 
 - One engine owns the workspace and writes `.engine.json` with its port and bearer token (mode 0600).
+- The port is 19517 (`httpPort` in `settings.json`), or a nearby free one when another program has it. The token is kept in `<workspace>/.web-token` (mode 0600) until **New token** replaces it, which ends every MCP session using the old one.
 - `jamcut mcp` proxies to that engine, so every agent and the UI see one composition.
 - The HTTP server binds to loopback only. It requires the token and rejects foreign Host and Origin headers. The one exception is `/live`, which also accepts `file://`, the origin of the desktop app's page; it still needs the token.
 

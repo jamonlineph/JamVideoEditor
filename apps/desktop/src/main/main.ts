@@ -32,6 +32,7 @@ const debug = (...a: unknown[]) => process.env.JAMCUT_DEBUG && console.error("[d
 interface EngineInfo {
   pid: number;
   port: number;
+  preferredPort: number;
   token: string;
 }
 
@@ -97,7 +98,7 @@ async function startEngine(): Promise<EngineInfo> {
   if (!fs.existsSync(CLI)) throw new Error(`The engine is not built (${CLI} is missing). Run \`npm run build\` first.`);
   // The engine runs on the Node built into Electron, so nothing else has to be installed.
   const node = process.execPath;
-  const child = spawn(node, [CLI, "serve", "--port", "0", ...(process.env.JAMCUT_AUTOPILOT ? ["--autopilot"] : [])], {
+  const child = spawn(node, [CLI, "serve", ...(process.env.JAMCUT_AUTOPILOT ? ["--autopilot"] : [])], {
     env: {
       ...process.env,
       JAMCUT_WORKSPACE: workspace,
@@ -260,7 +261,12 @@ ipcMain.handle("mic-access", async () => {
 // The window asks for the engine again whenever its connection drops (the engine is restarted if it died).
 ipcMain.handle("ensure-engine", async () => {
   const info = await ensureEngine();
-  return { port: info.port, token: info.token };
+  return { port: info.port, preferredPort: info.preferredPort, token: info.token };
+});
+ipcMain.handle("replace-token", async () => {
+  const info = await ensureEngine();
+  const res = await fetch(`http://127.0.0.1:${info.port}/connection/token`, { method: "POST", headers: { authorization: `Bearer ${info.token}` } });
+  if (!res.ok) throw new Error(`The engine answered ${res.status}`);
 });
 ipcMain.handle("copy-text", (_e, value: string) => clipboard.writeText(value));
 ipcMain.handle("reveal", (_e, file: string) => shell.showItemInFolder(file));

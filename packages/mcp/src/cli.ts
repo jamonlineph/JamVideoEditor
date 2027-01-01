@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -50,13 +49,17 @@ function takeOption(args: string[], flag: string): string | undefined {
 type ServerOptions = Parameters<typeof startHttpServer>[1];
 
 async function startHttpWithFallback(host: EngineHost, preferred: number, opts: ServerOptions = {}): Promise<HttpServerHandle> {
-  try {
-    return await startHttpServer(host, { ...opts, port: preferred });
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "EADDRINUSE") throw e;
-    log(`port ${preferred} is busy; using a random port`);
-    return startHttpServer(host, { ...opts, port: 0 });
+  // When the port is taken, try the next few before any free one: the address is then likely the same next time.
+  for (const port of [...Array.from({ length: 10 }, (_, i) => preferred + i), 0]) {
+    try {
+      const http = await startHttpServer(host, { ...opts, port, preferredPort: preferred || undefined });
+      if (preferred && http.port !== preferred) log(`port ${preferred} is used by another program; using ${http.port} this time. MCP clients need that address.`);
+      return http;
+    } catch (e) {
+      if (port === 0 || (e as NodeJS.ErrnoException).code !== "EADDRINUSE") throw e;
+    }
   }
+  throw new Error("unreachable");
 }
 
 /** The built browser UI: next to the packaged engine, or in the workspace checkout. */
@@ -73,19 +76,6 @@ async function servesWeb(port: number): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Browser mode keeps one token per workspace, so a browser that signed in once stays signed in. */
-function webToken(file: string): string {
-  try {
-    const saved = fs.readFileSync(file, "utf8").trim();
-    if (/^[0-9a-f]{32,}$/.test(saved)) return saved;
-  } catch {
-    /* first run */
-  }
-  const token = randomBytes(24).toString("hex");
-  fs.writeFileSync(file, token + "\n", { mode: 0o600 });
-  return token;
 }
 
 async function cmdServe(args: string[]) {
@@ -110,7 +100,7 @@ async function cmdServe(args: string[]) {
       log("the browser UI is not built (run: npm run build)");
       process.exit(1);
     }
-    serverOpts = { token: webToken(path.join(host.paths.root, ".web-token")), web: { root, ffmpeg: ffmpegPath() } };
+    serverOpts = { web: { root, ffmpeg: ffmpegPath() } };
   }
   const http = await startHttpWithFallback(host, port, serverOpts);
   log(`engine ready: http://127.0.0.1:${http.port}/mcp  (workspace ${host.paths.root})`);
@@ -307,8 +297,9 @@ function cmdMcpConfig() {
   console.log(`  claude mcp add jamcut -- ${node} ${cli} mcp\n`);
   console.log("JSON (Claude Desktop / other clients):");
   console.log(JSON.stringify({ mcpServers: { jamcut: { command: node, args: [cli, "mcp"] } } }, null, 2));
-  console.log(`\nWith a running engine (jamcut serve), clients can also connect over HTTP at http://127.0.0.1:<port>/mcp`);
-  console.log(`using the bearer token in ${resolveWorkspace().engineFile}.`);
+  const paths = resolveWorkspace();
+  console.log(`\nOr over HTTP while the app or "jamcut serve" runs: http://127.0.0.1:${loadSettings(paths).httpPort}/mcp`);
+  console.log(`with the bearer token in ${paths.engineFile}. MCP settings in the app has this ready to copy.`);
 }
 
 export async function main(argv = process.argv.slice(2)) {

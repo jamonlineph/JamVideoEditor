@@ -1,5 +1,6 @@
 import http from "node:http";
 import fs from "node:fs";
+import path from "node:path";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
@@ -7,11 +8,13 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { attachRenderPage, type AppState, type ChangeEvent, type EngineHost } from "@jamcut/engine";
 import { createMcpServer, runTool } from "./server.js";
 import { allTools, VERSION } from "./registry.js";
-import { createWeb, LEGACY_WEB_COOKIE, WEB_COOKIE } from "./web.js";
+import { createWeb, LEGACY_WEB_COOKIE, WEB_COOKIE, webCookie } from "./web.js";
 
 export interface EngineInfo {
   pid: number;
   port: number;
+  /** The port it was meant to use; differs from `port` when another program had it. */
+  preferredPort: number;
   token: string;
   startedAt: number;
   version: string;
@@ -19,7 +22,8 @@ export interface EngineInfo {
 
 export interface HttpServerHandle {
   port: number;
-  token: string;
+  /** The current token (see POST /connection/token). */
+  readonly token: string;
   close(): Promise<void>;
 }
 
@@ -28,6 +32,39 @@ function safeEqual(a: string, b: string) {
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
+
+/** Write a file only its owner can read, also when it was there before with other permissions. */
+function writePrivate(file: string, text: string) {
+  fs.writeFileSync(file, text, { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
+}
+
+// Named for browser mode, which had a lasting token first; keeping the name keeps those browsers signed in.
+const tokenFile = (workspace: string) => path.join(workspace, ".web-token");
+
+function newToken(workspace: string): string {
+  const token = randomBytes(24).toString("hex");
+  writePrivate(tokenFile(workspace), token + "\n");
+  return token;
+}
+
+/** The workspace's token, made on first use. It lasts across restarts, so clients are set up once. */
+export function workspaceToken(workspace: string): string {
+  const file = tokenFile(workspace);
+  try {
+    const saved = fs.readFileSync(file, "utf8").trim();
+    if (/^[0-9a-f]{32,}$/.test(saved)) {
+      fs.chmodSync(file, 0o600);
+      return saved;
+    }
+  } catch {
+    /* first run */
+  }
+  return newToken(workspace);
+}
+
+/** /live closes with this code when the token is replaced; the app's own page then signs in again. */
+export const TOKEN_REPLACED = 4001;
 
 export function readEngineInfo(file: string): EngineInfo | undefined {
   try {
@@ -41,8 +78,8 @@ export function readEngineInfo(file: string): EngineInfo | undefined {
  * Loopback HTTP server: Streamable HTTP MCP at /mcp, live patch stream + UI command bridge at /live (WebSocket),
  * unauthenticated /health. Requires a bearer token and rejects foreign Host/Origin headers (DNS rebinding).
  */
-export async function startHttpServer(host: EngineHost, opts: { port?: number; token?: string; writeEngineFile?: boolean; web?: { root: string; ffmpeg: string } } = {}): Promise<HttpServerHandle> {
-  const token = opts.token ?? randomBytes(24).toString("hex");
+export async function startHttpServer(host: EngineHost, opts: { port?: number; preferredPort?: number; token?: string; writeEngineFile?: boolean; web?: { root: string; ffmpeg: string } } = {}): Promise<HttpServerHandle> {
+  let token = opts.token ?? workspaceToken(host.paths.root);
   const transports = new Map<string, StreamableHTTPServerTransport>();
   let port = opts.port ?? 0;
 
@@ -76,7 +113,7 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
     const supplied = auth?.startsWith("Bearer ") ? auth.slice(7) : ((req.headers["x-jamcut-token"] ?? req.headers["x-openedits-token"]) as string | undefined) ?? url.searchParams.get("token") ?? (webMode ? cookieToken(req) : undefined) ?? "";
     return safeEqual(supplied, token);
   };
-  const web = opts.web ? createWeb({ ...opts.web, workspace: host.paths.root, token, authorized }) : null;
+  const web = opts.web ? createWeb({ ...opts.web, workspace: host.paths.root, token: () => token, preferredPort: () => opts.preferredPort ?? port, authorized }) : null;
 
   const readBody = (req: http.IncomingMessage) =>
     new Promise<unknown>((resolve, reject) => {
@@ -105,12 +142,42 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
     res.end(JSON.stringify(body));
   };
 
+  const startedAt = Date.now();
+  const writeInfo = () => {
+    if (!(opts.writeEngineFile ?? true)) return;
+    const info: EngineInfo = { pid: process.pid, port, preferredPort: opts.preferredPort ?? port, token, startedAt, version: VERSION };
+    writePrivate(host.paths.engineFile, JSON.stringify(info, null, 2) + "\n");
+  };
+  /** Lock out everyone who has the old token. The compositor page stays, so a running export is not lost. */
+  const replaceToken = () => {
+    token = newToken(host.paths.root);
+    writeInfo();
+    for (const t of transports.values()) void t.close().catch(() => {});
+    transports.clear();
+    return () => {
+      for (const c of wss.clients) {
+        c.removeAllListeners("message");
+        c.close(TOKEN_REPLACED, "token replaced");
+      }
+    };
+  };
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
     try {
       if (url.pathname === "/health" && req.method === "GET") {
         if (!hostOk(req.headers.host ?? "")) return sendJson(res, 403, { error: "forbidden host" });
         return sendJson(res, 200, { ok: true, name: "jamcut", version: VERSION, pid: process.pid });
+      }
+      if (url.pathname === "/connection/token") {
+        if (!authorized(req, url)) return sendJson(res, 401, { error: "unauthorized" });
+        if (req.method !== "POST") return sendJson(res, 405, { error: "method not allowed" });
+        const disconnect = replaceToken();
+        // After the answer, so a browser has the new cookie before it reconnects.
+        res.on("close", disconnect);
+        if (webMode) res.setHeader("set-cookie", webCookie(token));
+        res.setHeader("cache-control", "no-store");
+        return sendJson(res, 200, { ok: true });
       }
       if (web && url.pathname !== "/mcp" && hostOk(req.headers.host ?? "") && (await web.handle(req, res, url))) return;
       if (url.pathname !== "/mcp") return sendJson(res, 404, { error: "not found" });
@@ -121,7 +188,9 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
         const body = await readBody(req);
         let transport = sessionId ? transports.get(sessionId) : undefined;
         if (!transport) {
-          if (sessionId || !isInitializeRequest(body)) return sendJson(res, 400, { jsonrpc: "2.0", error: { code: -32000, message: "Bad Request: unknown or missing session" }, id: null });
+          // 404 makes a client start a new session by itself, which is what it needs after the app restarts.
+          if (sessionId) return sendJson(res, 404, { jsonrpc: "2.0", error: { code: -32001, message: "Session not found" }, id: null });
+          if (!isInitializeRequest(body)) return sendJson(res, 400, { jsonrpc: "2.0", error: { code: -32000, message: "Bad Request: missing session" }, id: null });
           const t = new StreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (id) => {
@@ -142,7 +211,7 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
       }
       if (req.method === "GET" || req.method === "DELETE") {
         const transport = sessionId ? transports.get(sessionId) : undefined;
-        if (!transport) return sendJson(res, 400, { error: "unknown session" });
+        if (!transport) return sendJson(res, sessionId ? 404 : 400, { error: "unknown session" });
         await transport.handleRequest(req, res);
         return;
       }
@@ -264,14 +333,13 @@ export async function startHttpServer(host: EngineHost, opts: { port?: number; t
   });
   port = (server.address() as { port: number }).port;
 
-  if (opts.writeEngineFile ?? true) {
-    const info: EngineInfo = { pid: process.pid, port, token, startedAt: Date.now(), version: VERSION };
-    fs.writeFileSync(host.paths.engineFile, JSON.stringify(info, null, 2) + "\n", { mode: 0o600 });
-  }
+  writeInfo();
 
   return {
     port,
-    token,
+    get token() {
+      return token;
+    },
     close: async () => {
       for (const t of transports.values()) await t.close().catch(() => {});
       transports.clear();

@@ -53,7 +53,28 @@ describe("desktop app", () => {
     await app.waitFor(`document.querySelector("#mcp-url")?.value.endsWith("/mcp")`);
     expect(await app.eval(`document.querySelector(".mcp-config").value.includes("Bearer ••••••••")`)).toBe(true);
     expect(await app.eval(clickButton("Show token", ".mcp-dialog"))).toBe(true);
-    await app.waitFor(`JSON.parse(document.querySelector(".mcp-config").value).mcpServers.jamcut.headers.Authorization.startsWith("Bearer ") && !document.querySelector(".mcp-config").value.includes("••••••••")`);
+    const config = `document.querySelector(".mcp-config").value`;
+    const info = () => JSON.parse(fs.readFileSync(path.join(ws, ".engine.json"), "utf8")) as { port: number; token: string };
+    const { port, token } = info();
+    const url = `http://127.0.0.1:${port}/mcp`;
+    await app.waitFor(`${config} === ${JSON.stringify(`claude mcp add --transport http --scope user jamcut ${url} --header "Authorization: Bearer ${token}"`)}`);
+    expect(await app.eval(clickButton("Codex", ".mcp-clients"))).toBe(true);
+    await app.waitFor(`${config}.includes("[mcp_servers.jamcut]") && ${config}.includes('http_headers = { Authorization = "Bearer ${token}" }')`);
+    expect(await app.eval(clickButton("Cursor", ".mcp-clients"))).toBe(true);
+    await app.waitFor(`${config}.startsWith("{") && JSON.parse(${config}).mcpServers.jamcut.url === "${url}"`);
+    expect(await app.eval(clickButton("Antigravity", ".mcp-clients"))).toBe(true);
+    await app.waitFor(`JSON.parse(${config}).mcpServers.jamcut.serverUrl === "${url}"`);
+
+    // A new token asks first, then locks out the old one while the window stays connected.
+    expect(await app.eval(clickButton("New token", ".mcp-dialog"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".mcp-replace")`);
+    expect(info().token).toBe(token);
+    expect(await app.eval(clickButton("Replace token", ".mcp-dialog"))).toBe(true);
+    await app.waitFor(`document.querySelector(".mcp-copy-status").textContent.includes("token was replaced") && window.jamcut.live.state.connected && !!document.querySelector(".mcp-config")`);
+    expect(info().token).not.toBe(token);
+    expect((await fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
+    await agent.close();
+    agent = await connectAgent(ws);
     await app.eval(`document.querySelector('button[aria-label="Close MCP settings"]').click()`);
     expect(await app.eval(clickButton("Resume editing", ".resume-project"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".editor .timeline")`);
