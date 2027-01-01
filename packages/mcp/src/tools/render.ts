@@ -108,7 +108,7 @@ export const renderTools = [
     name: "captureSourceFrames",
     title: "Capture source frames",
     category: "export",
-    description: "Contact sheet of raw frames from a media file (no timeline edits or effects), at explicit source times or `count` evenly spaced. With elementId, covers that element's source window.",
+    description: "Contact sheet of raw frames from a media file (no timeline edits or effects), at explicit source times or `count` evenly spaced. With elementId, covers that element's source window. To describe or choose footage, look at this sheet and read get_transcript: that tells you what happens, who is in it and how well it is shot.",
     input: z.object({
       mediaId: z.string().optional(),
       path: z.string().optional(),

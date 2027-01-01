@@ -30,7 +30,6 @@ import { AudioService } from "./audio/service.js";
 import { RenderService } from "./render/service.js";
 import { TranscriptService } from "./transcript/service.js";
 import { VisionService } from "./vision/service.js";
-import { ClaudeClient, type AiClient } from "./ai/claude.js";
 import { ensureWorkspace, loadSettings, resolveWorkspace, saveSettings, type Settings, type WorkspacePaths } from "./workspace.js";
 
 export type Screen = "home" | "editor" | "loading";
@@ -58,8 +57,6 @@ export interface EngineOptions {
   validate?: boolean;
   /** Re-open the project that was open when the engine last stopped (default true). */
   restoreLastProject?: boolean;
-  /** Model client (defaults to Claude, used only when enabled in settings). */
-  ai?: AiClient;
   /** Remember the open project for the next start (default true; background engines turn it off). */
   persistSession?: boolean;
 }
@@ -99,7 +96,6 @@ export class EngineHost extends EventEmitter {
   readonly transcripts: TranscriptService;
   readonly speakers: SpeakerService;
   readonly vision: VisionService;
-  readonly ai: AiClient;
   private readonly validate: boolean;
   private readonly persistSession: boolean;
   private current: OpenProject | null = null;
@@ -131,7 +127,6 @@ export class EngineHost extends EventEmitter {
     this.transcripts = new TranscriptService(this);
     this.speakers = new SpeakerService(this);
     this.vision = new VisionService(this);
-    this.ai = opts.ai ?? new ClaudeClient(() => this.settings);
     this.persistSession = opts.persistSession ?? true;
   }
 

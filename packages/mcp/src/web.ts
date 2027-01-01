@@ -19,7 +19,9 @@ export interface WebOptions {
   root: string;
   workspace: string;
   ffmpeg: string;
-  token: string;
+  /** The token can be replaced while the engine runs. */
+  token: () => string;
+  preferredPort: () => number;
   /** Checks Host, Origin and the token (header, query or cookie). */
   authorized: (req: http.IncomingMessage, url: URL) => boolean;
 }
@@ -27,6 +29,8 @@ export interface WebOptions {
 export const WEB_COOKIE = "jamcut_token";
 /** The cookie's name before the app was renamed from OpenEdits Studio; still accepted. */
 export const LEGACY_WEB_COOKIE = "openedits_token";
+
+export const webCookie = (token: string) => `${WEB_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`;
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -121,7 +125,7 @@ export function createWeb(opts: WebOptions) {
           return true;
         }
         // Keep the token out of the address bar and history: remember it in a cookie instead.
-        res.writeHead(302, { location: "/", "set-cookie": `${WEB_COOKIE}=${opts.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000` });
+        res.writeHead(302, { location: "/", "set-cookie": webCookie(opts.token()) });
         res.end();
         return true;
       }
@@ -148,10 +152,8 @@ export function createWeb(opts: WebOptions) {
       const port = req.socket.localPort;
       json(res, 200, {
         port,
-        config: { mcpServers: { jamcut: {
-          serverUrl: `http://127.0.0.1:${port}/mcp`,
-          headers: { Authorization: `Bearer ${opts.token}` },
-        } } },
+        preferredPort: opts.preferredPort(),
+        token: opts.token(),
       });
       return true;
     }

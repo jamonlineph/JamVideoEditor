@@ -28,7 +28,7 @@ import {
   type MediaAsset,
   type VideoElement,
 } from "@jamcut/core";
-import { describeClip, detectBoundaries, frameSignatures, listVoices, locateObject, runFfmpeg, shotsFrom, stabilizeVideo, synthesize, transcriptText, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@jamcut/engine";
+import { detectBoundaries, frameSignatures, listVoices, shotsFrom, stabilizeVideo, synthesize, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { expectedVersion, hexColor, mutate, round, transformInput } from "./common.js";
 
@@ -237,12 +237,11 @@ export const visionTools = [
     name: "trackObject",
     title: "Track object",
     category: "timeline",
-    description: "Follow something through footage (Apple Vision tracking on macOS; patch matching elsewhere, which follows position but not size changes). Start from `box` (normalized source frame, top-left origin), `target` face / person (largest at the start) / subject (most salient region), or a free-text `prompt` (\"the red mug\"), which Claude locates in the first frame when Claude features are enabled. With attachElementId (e.g. a sticker or text), that element gets x/y keyframes so it follows the object.",
+    description: "Follow something through footage (Apple Vision tracking on macOS; patch matching elsewhere, which follows position but not size changes). Start from `box` (normalized source frame, top-left origin), or `target` face / person (largest at the start) / subject (most salient region). For anything else (\"the red mug\"), look at the first frame with captureSourceFrames and pass its box. With attachElementId (e.g. a sticker or text), that element gets x/y keyframes so it follows the object.",
     input: z.object({
       ...target,
       target: z.enum(["face", "person", "subject", "box"]).optional(),
       box: box.optional(),
-      prompt: z.string().min(2).max(200).optional(),
       from: z.number().min(0).optional(),
       to: z.number().min(0).optional(),
       perSecond: z.number().min(2).max(30).optional(),
@@ -252,20 +251,6 @@ export const visionTools = [
     }),
     handler: async (a, ctx) => {
       let start: Box | undefined = a.box;
-      let label: string | undefined;
-      if (!start && a.prompt) {
-        const reason = ctx.host.ai.unavailableReason();
-        if (reason) throw new EditError("NOT_IMPLEMENTED", `Text prompts need Claude: ${reason}. Use target face/person/subject or pass a box.`);
-        const t = ctx.host.vision.target(a);
-        const [first] = ctx.host.vision.sampleTimes(t, 1, a);
-        const frameDir = path.join(ctx.host.projectDirPath, "cache", "frames");
-        fs.mkdirSync(frameDir, { recursive: true });
-        const frame = path.join(frameDir, `locate-${Date.now().toString(36)}.jpg`);
-        await runFfmpeg(["-v", "error", "-y", ...(first > 0 ? ["-ss", first.toFixed(4)] : []), "-i", t.media.path, "-frames:v", "1", "-vf", "scale=-2:720", "-q:v", "3", frame]);
-        const found = await locateObject(ctx.host.ai, frame, a.prompt, { width: t.media.width ?? 1280, height: t.media.height ?? 720 });
-        start = found.box;
-        label = found.label;
-      }
       if (!start) {
         const kind = a.target ?? "subject";
         if (kind === "box") throw new EditError("INVALID_ARGUMENT", "target box needs `box`");
@@ -282,7 +267,6 @@ export const visionTools = [
         lost: r.lost,
         samples: r.frames.length,
         startBox: roundBox(start),
-        ...(label ? { located: label } : {}),
         path: r.frames.filter((_, i) => i % step === 0).map((f) => ({ time: round(f.time, 3), box: roundBox(f.box), confidence: round(f.confidence, 2) })),
       };
       if (!a.attachElementId) return summary;
@@ -420,28 +404,5 @@ export const visionTools = [
     input: z.object({ jobId: z.string(), waitSeconds: z.number().min(0).max(600).optional() }),
     readOnly: true,
     handler: async (a, ctx) => jobView(a.waitSeconds ? await ctx.host.jobs.wait(a.jobId, a.waitSeconds * 1000) : ctx.host.jobs.get(a.jobId)),
-  }),
-  defineTool({
-    name: "describeClip",
-    title: "Describe clip",
-    category: "timeline",
-    description: "Ask Claude what is in footage (a contact sheet of frames plus the transcript when there is one): summary, setting, people, shot type, topics, vibes, a suggested caption, hook ideas and an aesthetic score 1-10. Needs Claude features enabled (sends the frames and words to the Claude API).",
-    input: z.object({ ...target, count: z.number().int().min(3).max(16).optional() }),
-    readOnly: true,
-    handler: async (a, ctx) => {
-      const reason = ctx.host.ai.unavailableReason();
-      if (reason) throw new EditError("NOT_IMPLEMENTED", reason);
-      const t = ctx.host.vision.target(a);
-      const range = t.video ? { start: t.video.sourceInSourceSeconds, end: t.video.sourceInSourceSeconds + t.video.sourceDurationSourceSeconds } : undefined;
-      const sheet = await ctx.host.render.sourceFrames({ mediaId: t.media.id, count: a.count ?? 9, startSourceSeconds: range?.start, endSourceSeconds: range?.end, tileShortSide: 216 });
-      const transcript = ctx.host.transcripts.get(t.media.id);
-      const r = await describeClip(ctx.host.ai, sheet.path, {
-        name: t.media.name,
-        durationSeconds: range ? range.end - range.start : t.media.durationSourceSeconds,
-        times: sheet.times,
-        ...(transcript ? { transcript: transcriptText(transcript.words, range?.start, range?.end) } : {}),
-      });
-      return { ...(t.el ? { elementId: t.el.id } : {}), mediaId: t.media.id, ...r.value, model: r.model, usage: { inputTokens: r.inputTokens, outputTokens: r.outputTokens } };
-    },
   }),
 ];

@@ -60,7 +60,7 @@ Use one AI on one task at a time until milestone M0 is finished. After that you 
 | Camera | None | Everything | M5 |
 | Templates and planning | Teleprompter | Everything else | M6 |
 | Export | 720p, 1080p, 4K, no watermark | 2K, HDR | M2, M7 |
-| Agent control (MCP) | 196 tools | A fixed address, and tools for each new feature | Every milestone |
+| Agent control (MCP) | 195 tools at a fixed address, with setup for four AI tools | Tools for each new feature | Every milestone |
 
 JamCut already does things that are not in the Edits list: multicam, compound clips, green screen on recorded clips, stabilization, and GIF, WebM and audio export.
 

@@ -44,7 +44,6 @@ import java.util.regex.Pattern;
 final class Engine {
     static final String TAG = "JamCut";
     private static final Pattern LINK = Pattern.compile("http://localhost:(\\d+)/\\?token=([0-9a-f]+)");
-    private static final int PORT = 4417;
     private static final int LOG_LINES = 300;
 
     interface Listener {
@@ -87,8 +86,10 @@ final class Engine {
         return port;
     }
 
+    /** The token in use now: "New token" in MCP settings replaces it while the engine runs. */
     synchronized String token() {
-        return token;
+        String saved = readText(new File(workspace(), ".web-token")).trim();
+        return token == null || saved.isEmpty() ? token : saved;
     }
 
     /** The engine's recent output, for the error screen. */
@@ -103,7 +104,7 @@ final class Engine {
         listener = l;
         if (isReady()) {
             final int p = port;
-            final String t = token;
+            final String t = token();
             main.post(() -> deliverReady(p, t));
             return;
         }
@@ -215,8 +216,6 @@ final class Engine {
         cmd.add(new File(rt.app, "engine/cli.mjs").getPath());
         cmd.add("serve");
         cmd.add("--web");
-        cmd.add("--port");
-        cmd.add(String.valueOf(PORT));
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(files);
         pb.redirectErrorStream(true);

@@ -28,7 +28,7 @@ if (!up.ok || !uploaded.path) throw new Error(`upload failed: ${JSON.stringify(u
 console.log(`uploaded to ${uploaded.path}`);
 
 // The link runs through `adb forward`. If it drops, `connect` can only succeed again when the same
-// engine is still running: the port and the token are new each time the engine starts.
+// app is still running: the engine runs inside it, and nothing here starts it again.
 let ws;
 let seq = 0;
 const waiting = new Map();

@@ -11,8 +11,10 @@ import { run, Slider } from "./controls.js";
 export function MultiPanel({ project, ids }: { project: Project; ids: string[] }) {
   const media = ids.filter((id) => ["video", "image"].includes(project.elements[id]?.type));
   const videos = ids.filter((id) => project.elements[id]?.type === "video");
-  const audioCapable = ids.filter((id) => ["video", "audio"].includes(project.elements[id]?.type));
-  const visual = ids.filter((id) => project.elements[id] && "opacity" in project.elements[id]);
+  // Clips on locked tracks stay as they are; including one would refuse the change for all of them.
+  const locked = new Set(project.tracks.filter((track) => track.locked).flatMap((track) => track.elementIds));
+  const audioCapable = ids.filter((id) => ["video", "audio"].includes(project.elements[id]?.type) && !locked.has(id));
+  const visual = ids.filter((id) => project.elements[id] && "opacity" in project.elements[id] && !locked.has(id));
   const grouping = ids.filter((id) => project.elements[id]);
   const selectedCaption = project.elements[ids[0]];
   const allSelectedAreCaptions = selectedCaption?.type === "caption" && ids.every((id) => project.elements[id]?.type === "caption");
@@ -36,14 +38,12 @@ export function MultiPanel({ project, ids }: { project: Project; ids: string[] }
             max={1}
             reset={1}
             format={(v) => `${Math.round(v * 100)}%`}
-            onCommit={(v) => {
-              for (const id of visual) run("setOpacity", { elementId: id, opacity: v });
-            }}
+            onCommit={(v) => run("setOpacity", { elementIds: visual, opacity: v })}
           />
         )}
         {audioCapable.length > 0 && (
           <div className="row" style={{ marginBottom: 10 }}>
-            <button onClick={() => { for (const id of audioCapable) run("setSound", { elementId: id, muted: anyUnmuted }); }}>
+            <button onClick={() => run("setSound", { elementIds: audioCapable, muted: anyUnmuted })}>
               {anyUnmuted ? t("Mute all") : t("Unmute all")}
             </button>
           </div>

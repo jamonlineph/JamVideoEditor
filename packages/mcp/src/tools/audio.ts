@@ -14,21 +14,24 @@ import {
   setVoiceEnhance,
 } from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
-import { expectedVersion, mutate, resolveElementId, round } from "./common.js";
+import { elementIdsOpt, expectedVersion, mutate, resolveElementId, resolveElementIds, round } from "./common.js";
 
 export const audioTools = [
   defineTool({
     name: "setSound",
     title: "Set sound",
     category: "audio",
-    description: "Set volume as linear gain 0..10 (1 = 0 dB, 10 = +20 dB) or volumeDb, and/or mute a video/audio element.",
-    input: z.object({ elementId: z.string().optional(), volume: z.number().min(0).max(10).optional(), volumeDb: z.number().min(-120).max(20).optional(), muted: z.boolean().optional(), expectedVersion }),
-    handler: ({ elementId, expectedVersion: ev, ...opts }, ctx) => {
-      const id = resolveElementId(ctx, elementId);
-      return mutate(ctx, "Volume", (c) => setSound(c, requireElement(c.draft, id), opts), { expectedVersion: ev }, () => {
+    description: "Set volume as linear gain 0..10 (1 = 0 dB, 10 = +20 dB) or volumeDb, and/or mute a video/audio element, or several with elementIds as one undo step.",
+    input: z.object({ elementId: z.string().optional(), elementIds: elementIdsOpt, volume: z.number().min(0).max(10).optional(), volumeDb: z.number().min(-120).max(20).optional(), muted: z.boolean().optional(), expectedVersion }),
+    handler: ({ elementId, elementIds, expectedVersion: ev, ...opts }, ctx) => {
+      const ids = resolveElementIds(ctx, { elementId, elementIds });
+      const sound = (id: string) => {
         const el = ctx.host.project.elements[id] as { volume: number; muted: boolean };
         return { volume: el.volume, volumeDb: round(gainToDb(el.volume), 3), muted: el.muted };
-      });
+      };
+      return mutate(ctx, "Volume", (c) => {
+        for (const id of ids) setSound(c, requireElement(c.draft, id), opts);
+      }, { expectedVersion: ev }, () => (elementIds ? { elements: ids.map((id) => ({ elementId: id, ...sound(id) })) } : sound(ids[0])));
     },
   }),
   defineTool({

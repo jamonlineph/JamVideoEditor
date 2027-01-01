@@ -121,7 +121,7 @@ export const voiceoverTools = [
     name: "getSettings",
     title: "Get settings",
     category: "project",
-    description: "App settings: shortcut map, default caption style, silence and padding defaults, Whisper language, Claude opt-in, and which optional features this computer supports (features: transcription, speech, vision).",
+    description: "App settings: shortcut map, default caption style, silence and padding defaults, Whisper language, and which optional features this computer supports (features: transcription, speech, vision).",
     input: z.object({}),
     readOnly: true,
     handler: async (_a, ctx) => {
@@ -132,7 +132,7 @@ export const voiceoverTools = [
         speech: await speechAvailable(),
         vision: visionAvailable(),
       };
-      return { shortcutMap: s.shortcutMap, defaultCaptionStyle: s.defaultCaptionStyle, minSilenceSeconds: s.minSilenceSeconds, cutPaddingSeconds: s.cutPaddingSeconds, language: s.language, claudeEnabled: ctx.host.ai.unavailableReason() === null, workspace: ctx.host.paths.root, features };
+      return { shortcutMap: s.shortcutMap, defaultCaptionStyle: s.defaultCaptionStyle, minSilenceSeconds: s.minSilenceSeconds, cutPaddingSeconds: s.cutPaddingSeconds, language: s.language, workspace: ctx.host.paths.root, features };
     },
   }),
   defineTool({

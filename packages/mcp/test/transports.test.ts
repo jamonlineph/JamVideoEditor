@@ -1,4 +1,7 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
 import nodeHttp from "node:http";
+import net from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -169,4 +172,75 @@ describe("stdio proxy to a running engine", () => {
       host.dispose();
     }
   });
+});
+
+describe("the same address after a restart", () => {
+  const freePort = async () => {
+    const s = net.createServer();
+    await new Promise<void>((resolve) => s.listen(0, "127.0.0.1", resolve));
+    const { port } = s.address() as net.AddressInfo;
+    await new Promise((resolve) => s.close(resolve));
+    return port;
+  };
+  const start = async (ws: string) => {
+    const child = spawn(process.execPath, [CLI, "serve"], { env: { ...process.env, JAMCUT_WORKSPACE: ws }, stdio: "ignore" });
+    const file = path.join(ws, ".engine.json");
+    for (let i = 0; i < 150; i++) {
+      const info = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8") || "{}") as Json) : {};
+      if (info.pid === child.pid && (await fetch(`http://127.0.0.1:${info.port}/health`).catch(() => null))?.ok) return { child, info };
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    child.kill("SIGKILL");
+    throw new Error("the engine did not start");
+  };
+  const stop = (child: ChildProcess) =>
+    new Promise<void>((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) return resolve();
+      child.once("exit", () => resolve());
+      child.kill("SIGKILL");
+    });
+
+  it("keeps a client's settings working, and says so when the port is taken", async () => {
+    const ws = tempWorkspace("fixed");
+    const port = await freePort();
+    fs.mkdirSync(ws, { recursive: true });
+    fs.writeFileSync(path.join(ws, "settings.json"), JSON.stringify({ httpPort: port }));
+    let { child, info } = await start(ws);
+    try {
+      expect(info).toMatchObject({ port, preferredPort: port });
+      const token = info.token as string;
+      if (process.platform !== "win32") for (const f of [".web-token", ".engine.json"]) expect(fs.statSync(path.join(ws, f)).mode & 0o777).toBe(0o600);
+      const first = httpClient(port, token, "set-up-once");
+      await first.connect();
+      const session = (first.client.transport as StreamableHTTPClientTransport).sessionId!;
+      await stop(child);
+
+      ({ child, info } = await start(ws));
+      expect(info).toMatchObject({ port, token });
+      const again = httpClient(port, token, "set-up-once");
+      await again.connect();
+      expect((await callOk(again.client, "appState")).screen).toBeTruthy();
+      await again.client.close();
+      // A client still holding its session from before the restart is told to start a new one.
+      const stale = await fetch(`http://127.0.0.1:${port}/mcp`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "mcp-session-id": session, "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      expect(stale.status).toBe(404);
+      await stop(child);
+
+      const other = net.createServer();
+      await new Promise<void>((resolve) => other.listen(port, "127.0.0.1", resolve));
+      try {
+        ({ child, info } = await start(ws));
+        expect(info).toMatchObject({ preferredPort: port, token });
+        expect(info.port).not.toBe(port);
+      } finally {
+        await new Promise((resolve) => other.close(resolve));
+      }
+    } finally {
+      await stop(child);
+    }
+  }, 60_000);
 });

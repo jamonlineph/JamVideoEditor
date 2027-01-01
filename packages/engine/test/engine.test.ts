@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { addMediaToTimeline, mainTrack, splitAt, sequentialIds } from "@jamcut/core";
-import { EngineHost, createFfprobe, resolveWorkspace, type ProbeResult } from "../src/index.js";
+import { EngineHost, createFfprobe, loadSettings, resolveWorkspace, type ProbeResult } from "../src/index.js";
 import { tempWorkspace, testMedia } from "./media.js";
 
 const hosts: EngineHost[] = [];
@@ -27,7 +27,12 @@ describe("workspace", () => {
     const h = host(root);
     const p = resolveWorkspace(root);
     for (const dir of [p.inbox, p.autoEdit, p.projects, p.outbox, p.fonts, p.music]) expect(fs.existsSync(dir)).toBe(true);
-    expect(h.settings.httpPort).toBe(4417);
+    expect(h.settings.httpPort).toBe(19517);
+    // A workspace from before the fixed address moves to it; a port someone chose stays.
+    for (const [saved, now] of [[4417, 19517], [5000, 5000]]) {
+      fs.writeFileSync(p.settingsFile, JSON.stringify({ httpPort: saved }));
+      expect(loadSettings(p).httpPort).toBe(now);
+    }
     expect(h.getStyleGuide()).toMatch(/Style Guide/);
     h.saveStyleGuide("# Mine\n");
     expect(h.getStyleGuide()).toBe("# Mine\n");

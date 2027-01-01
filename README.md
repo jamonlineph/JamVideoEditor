@@ -4,7 +4,7 @@
 
 A local-first video editor with a built-in MCP server. Creators edit in the desktop UI, and AI agents inspect and edit the same live composition through MCP tools.
 
-**Status: Phases 1–5.** The composition engine, persistence, a GPU compositor with frame capture, previews and export, audio analysis, word-ID transcript editing, on-device vision, a hands-free autopilot, an MCP server with 196 tools, and the Electron desktop app. Everything is covered by tests, including end-to-end tests that drive the real app window.
+**Status: Phases 1–5.** The composition engine, persistence, a GPU compositor with frame capture, previews and export, audio analysis, word-ID transcript editing, on-device vision, a hands-free autopilot, an MCP server with 195 tools, and the Electron desktop app. Everything is covered by tests, including end-to-end tests that drive the real app window.
 
 ## Install the app
 
@@ -60,18 +60,18 @@ The `.apk` lands in `release/dist`. Set `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PA
 
 </details>
 
-**Antigravity MCP on Googlebook.** Choose **MCP settings** in the Home or editor header. Copy the configuration and add its `jamcut` entry under `mcpServers` in Antigravity's raw MCP configuration. **Show token** reveals the private authorization header for manual setup. Keep the editor open while connected. The engine only listens on loopback. If Antigravity runs in a separate Linux environment, expand the ADB instructions in the Android app's dialog and run the command with ADB connected to Android. If your device does not support forwarding, run the editor engine and Antigravity in the same Linux environment using the setup below. That engine uses its own workspace.
+**Connect an AI tool on Googlebook or Android.** Choose **MCP settings** in the Home or editor header, pick Claude Code, Codex, Cursor or Antigravity, and choose **Copy setup**. You do this once: the address (`http://127.0.0.1:19517/mcp`) and the private token stay the same when JamCut restarts. If another program has that port, the window says so and shows the address in use. **New token** locks out every tool you set up before. Keep JamCut open while an AI tool uses it; only programs on the same device can reach it. If the tool runs outside Android (a Linux environment or a computer), expand the ADB instructions in the same window and run that command first. If your device does not support forwarding, run the editor engine and the AI tool in the same Linux environment using the setup below. That engine uses its own workspace.
 
 **Googlebook, the Linux way (optional).** The editor also runs in a Googlebook's Linux Terminal and opens in Chrome, if you prefer that:
 
 1. Open the **Terminal** app (turn on the Linux Terminal in the Googlebook's settings first if you have not used it yet).
 2. Find out which file you need: `dpkg --print-architecture` prints `amd64` or `arm64`. Download the matching `JamCut-Studio-<version>-linux-<amd64|arm64>.deb` and put it where the Terminal can see it.
 3. Install it from the folder the file is in: `sudo apt update && sudo apt install ./JamCut-Studio-*.deb`
-4. Start the editor: `jamcut-web`. It prints a link like `http://localhost:4417/?token=…`. Open that link in Chrome on the Googlebook. If the Googlebook asks whether to allow the port, allow it. For an icon in the launcher, choose **Cast, save and share → Install page as app** in Chrome's menu.
+4. Start the editor: `jamcut-web`. It prints a link like `http://localhost:19517/?token=…`. Open that link in Chrome on the Googlebook. If the Googlebook asks whether to allow the port, allow it. For an icon in the launcher, choose **Cast, save and share → Install page as app** in Chrome's menu.
 
 In Chrome, **Import** uploads files from the Googlebook into the editor's workspace (`~/Videos/JamCut/uploads` inside Linux), and a finished export has a **Download** button that saves it to the Googlebook's Downloads. Give the Terminal as much memory as you can in its settings. `JAMCUT_PORT=5000 jamcut-web` uses another port.
 
-The same command works on any Linux machine without a desktop, for example a server reached with `ssh -L 4417:localhost:4417 …`.
+The same command works on any Linux machine without a desktop, for example a server reached with `ssh -L 19517:localhost:19517 …`.
 
 **Build an installer yourself:** `npm run dist -- --mac --arm64` (on a Mac; the .dmg needs macOS), `npm run dist -- --linux --x64`, or `npm run dist -- --win --x64`. Output goes to `release/dist`. Run `node scripts/fetch-tools.mjs --platform <darwin|linux|win32> --arch <arm64|x64>` first to bundle FFmpeg; without it the app uses the FFmpeg on the computer's PATH.
 
@@ -198,6 +198,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 ### Live sharing
 
 - One engine owns the workspace and writes `.engine.json` with its port and bearer token (mode 0600).
+- The port is 19517 (`httpPort` in `settings.json`), or a nearby free one when another program has it. The token is kept in `<workspace>/.web-token` (mode 0600) until **New token** replaces it, which ends every MCP session using the old one.
 - `jamcut mcp` proxies to that engine, so every agent and the UI see one composition.
 - The HTTP server binds to loopback only. It requires the token and rejects foreign Host and Origin headers. The one exception is `/live`, which also accepts `file://`, the origin of the desktop app's page; it still needs the token.
 
@@ -250,10 +251,6 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 - Off macOS, on macOS before 14 (or with `JAMCUT_VISION_BACKEND=onnx`) the same tools run on ONNX models through onnxruntime's WebAssembly build, which come with the app and are checked against their SHA-256: faces with [UltraFace](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) RFB-320 (MIT), people with SSD MobileNet v1 from the ONNX model zoo (Apache 2.0; COCO person class), subject masks with [U²-Net](https://github.com/xuebinqin/U-2-Net) small (Apache 2.0, the rembg export) and person masks with [MODNet](https://github.com/ZHKKKe/MODNet) (Apache 2.0, the Xenova quantized export). Tracking follows the subject's patch frame to frame (normalized cross-correlation), so it keeps position but not size changes. Subject masks for effects are computed on keyframes (about 8 a second for subjects, 15 for people) and blended between, so very fast motion can trail slightly.
 - `applyTextToSpeech` uses the system's voices (`ttsVoices`): macOS voices, Windows voices, or eSpeak NG on Linux.
 - Autopilot: videos dropped in `<workspace>/auto-edit` become projects with the STYLE.md first pass and a final render in the outbox (`jamcut autopilot`, `jamcut serve --autopilot`, or once with `jamcut auto-edit FILE`). Each job runs in its own engine, so it never touches the project you have open. `list_autopilot_jobs` reports them.
-
-### Optional Claude features
-
-`describeClip`, Claude-chosen retakes (`remove_retakes` falls back to a local heuristic otherwise) and free-text `trackObject` prompts call the Claude API, but only when you opt in: set `ANTHROPIC_API_KEY`, or `claude.enabled: true` in `settings.json` after `ant auth login`. Requests use `claude-opus-5-5` with structured outputs and server-side refusal fallback (`fallbacks: "default"`). They send frames or transcript text to Anthropic. Tests use a fake client.
 
 ## Catalog
 

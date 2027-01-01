@@ -29,7 +29,7 @@ import {
 } from "@jamcut/core";
 import { expandHome, importUserFont, listUserFonts, removeUserFont, uniquePath } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
-import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, round } from "./common.js";
+import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, resolveElementIds, round } from "./common.js";
 
 const animRef = z.object({ id: z.string(), durationSeconds: z.number().positive().max(10).optional() });
 
@@ -107,9 +107,8 @@ export const textTools = [
     description: "Change style fields of text elements or caption overrides. Pass elementIds for one edit across a selection, or reset to restore each element's current preset or default style.",
     input: TextStyleSchema.partial().extend({ elementId: z.string().optional(), elementIds: z.array(z.string()).min(1).optional(), reset: z.boolean().optional(), expectedVersion }),
     handler: ({ elementId, elementIds, reset, expectedVersion: ev, ...patch }, ctx) => {
-      if (elementId && elementIds) throw new EditError("INVALID_ARGUMENT", "Pass elementId or elementIds");
       if (reset && Object.keys(patch).length) throw new EditError("INVALID_ARGUMENT", "Reset takes no style fields");
-      const ids = elementIds ? [...new Set(elementIds)] : [resolveElementId(ctx, elementId)];
+      const ids = resolveElementIds(ctx, { elementId, elementIds });
       return mutate(ctx, reset ? "Reset text style" : "Text style", (c) => {
         for (const id of ids) {
           if (reset) resetTextStyle(c, id);

@@ -9,22 +9,6 @@ import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
 import { MEDIA_DIR, canSpeak, haveWhisper, transcriptionReady, rgbAt, speakerFixtures, speechClip, tempWorkspace, testMedia, visionFixtures } from "../../engine/test/media.js";
 import { execFileSync } from "node:child_process";
-import { FakeAi } from "../../engine/test/fakeAi.js";
-
-/** Canned model answers so describeClip, AI retakes and prompt tracking run without the real API. */
-const fakeAi = new FakeAi((req) => {
-  if (req.system.includes("assistant editor"))
-    return { summary: "An orange square slides across a blue screen.", setting: "graphic", peopleCount: 0, shotType: "other", topics: ["motion"], vibes: ["simple"], suggestedCaption: "Slide", hookIdeas: ["Watch it move"], aestheticScore: 5, aestheticNotes: "flat" };
-  if (req.system.includes("spoken-word")) {
-    const transcript = (req.content[0] as { text: string }).text;
-    const ids = [...transcript.matchAll(/#(\d+) (\S+)/g)];
-    const second = ids.filter((x) => /^second/i.test(x[2])).map((x) => Number(x[1]));
-    const silences = ids.find((x) => /^silences/i.test(x[2]));
-    return { retakes: second.length > 1 && silences ? [{ fromId: second[0], toId: Number(silences[1]), reason: "repeated take" }] : [] };
-  }
-  // At the first frame the square is at x 80..200, y 120..240 of 640x360.
-  return { found: true, label: "orange square", box: { x: 0.125, y: 0.333, w: 0.1875, h: 0.333 } };
-});
 
 /** Transcription needs whisper.cpp and its model; subject detection needs the Apple Vision helper (macOS). */
 // Apple Vision on a Mac with the helper built, else the ONNX models (cached in .test-media; null offline).
@@ -35,7 +19,7 @@ const haveVision = visionBackend() === "apple" || !!visionModels;
 const canTranscribe = await transcriptionReady();
 const fullStack = canTranscribe && canSpeak && haveVision;
 const NEEDS_FULL_STACK = ["transcribeClip", "get_transcript", "edit", "auto_edit", "generateCaptions"];
-const NEEDS_VISION = ["detectSubjects", "trackObject", "addStickerFromCutout", "applySubjectEffect", "autoReframe", "describeClip"];
+const NEEDS_VISION = ["detectSubjects", "trackObject", "addStickerFromCutout", "applySubjectEffect", "autoReframe"];
 
 let host: EngineHost;
 let client: Client;
@@ -61,7 +45,7 @@ async function callError(name: string, args: Json = {}): Promise<Json> {
 }
 
 beforeAll(async () => {
-  host = EngineHost.create({ workspaceRoot: tempWorkspace("mcp"), validate: true, ai: fakeAi });
+  host = EngineHost.create({ workspaceRoot: tempWorkspace("mcp"), validate: true });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await createMcpServer(host).connect(b);
   client = new Client({ name: "vitest", version: "1" });
@@ -128,6 +112,39 @@ describe("MCP tool surface", () => {
     await call("deleteProject", { projectId });
   });
 
+  it("changes opacity and sound of several clips in one undo step", async () => {
+    const { projectId } = await call("newProject", { name: "Batch" });
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push((await call("addMedia", { path: testMedia().clipA })).elementId);
+    await call("setOpacity", { elementId: ids[1], opacity: 0.9 });
+    const field = (key: string) => ids.map((id) => (host.project.elements[id] as unknown as Json)[key]);
+    const before = host.project;
+    const version = host.session.version;
+
+    // A repeated id counts once.
+    await call("setOpacity", { elementIds: [...ids, ids[0]], opacity: 0.4 });
+    expect(field("opacity")).toEqual([0.4, 0.4, 0.4]);
+    expect(host.session.version).toBe(version + 1);
+    await call("undo");
+    expect(field("opacity")).toEqual([1, 0.9, 1]);
+    expect(host.project).toEqual(before);
+
+    const sound = await call("setSound", { elementIds: ids, muted: true, volume: 0.5 });
+    expect(sound.elements).toEqual(ids.map((elementId) => ({ elementId, volume: 0.5, volumeDb: -6.021, muted: true })));
+    await call("undo");
+    expect(host.project).toEqual(before);
+
+    // All or nothing: one unknown clip leaves the others alone.
+    for (const [tool, args] of [["setOpacity", { opacity: 0.2 }], ["setSound", { muted: true }]] as const) {
+      expect((await callError(tool, { ...args, elementIds: [ids[0], "nope"] })).error.code).toBe("ELEMENT_NOT_FOUND");
+      expect((await callError(tool, { ...args, elementId: ids[0], elementIds: ids })).error.code).toBe("INVALID_ARGUMENT");
+    }
+    expect(host.project).toEqual(before);
+    // The full session below counts the projects it made itself.
+    await call("closeProject");
+    await call("deleteProject", { projectId });
+  });
+
   it("drives every tool through a full editing session", { timeout: 300_000 }, async () => {
     const m = testMedia();
     fs.copyFileSync(m.clipA, path.join(host.paths.inbox, "talk.mp4"));
@@ -135,6 +152,10 @@ describe("MCP tool surface", () => {
     // Discovery, catalog, style guide, inbox.
     const caps = await call("getCapabilities");
     expect(caps.toolCount).toBe(allTools().length);
+    // Every tool is marked once: home tools work with no project open, editor tools are about the open one.
+    expect([...caps.screens.home, ...caps.screens.editor].sort()).toEqual(allTools().map((t) => t.name).sort());
+    expect(caps.screens.home).toContain("newProject");
+    expect(caps.screens.editor).toContain("split");
     expect(caps.planned.every((p: Json) => p.phase >= 4)).toBe(true);
     expect(caps.rendering.effects).toContain("blur");
     await call("appState");
@@ -493,8 +514,7 @@ describe("MCP tool surface", () => {
     expect((await call("detectCuts", { mediaId: medObject })).cuts).toEqual([]);
     const subjects = await call("detectSubjects", { elementId: obj, perSecond: 1 });
     expect(subjects.frames.every((f: Json) => f.primary?.kind === "salient")).toBe(true);
-    const tracked = await call("trackObject", { elementId: obj, prompt: "the orange square", perSecond: 10 });
-    expect(tracked.located).toBe("orange square");
+    const tracked = await call("trackObject", { elementId: obj, box: { x: 0.125, y: 0.333, w: 0.1875, h: 0.333 }, perSecond: 10 });
     expect(tracked.lost).toBe(false);
     const sticker = await call("addStickerFromCutout", { elementId: obj, kind: "subject" });
     expect(host.project.elements[sticker.elementId].type).toBe("sticker");
@@ -503,9 +523,6 @@ describe("MCP tool surface", () => {
     const reframed = await call("autoReframe", { elementIds: [obj], mode: "static", aspectRatio: "9:16" });
     expect(reframed.clips[0].result).toBe("static");
     expect(reframed.canvas.aspectRatio).toBe("9:16");
-    const described = await call("describeClip", { elementId: obj });
-    expect(described.summary).toBe("An orange square slides across a blue screen.");
-
   });
 
   it.runIf(fullStack)("drives the transcript, speech and autopilot tools", { timeout: 300_000 }, async () => {
@@ -523,7 +540,10 @@ describe("MCP tool surface", () => {
     expect(text.transcript).toMatch(/#1 Here/);
     expect(text.fillers.length).toBe(haveWhisper ? 2 : 1); // the ONNX base model drops the "uh"
     const edited = await call("edit", { ops: [{ op: "remove_retakes" }, { op: "remove_fillers" }, { op: "remove_silences" }] });
-    expect(edited.notes.join(" ")).toMatch(/chosen by fake-model/);
+    // One repeated take is found on the device, and the later one is kept.
+    expect(edited.results[0]).toMatchObject({ op: "remove_retakes", method: "heuristic" });
+    expect(edited.results[0].retakes).toHaveLength(1);
+    expect(edited.results[0].retakes[0].removed).toMatch(/^second/i);
     expect(edited.revisionBefore).toBeGreaterThan(0);
     const caps = await call("generateCaptions", { style: "bold", maxWords: 3 });
     expect(caps.captions).toBeGreaterThan(5);

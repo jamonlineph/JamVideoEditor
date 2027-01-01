@@ -21,6 +21,9 @@ export interface WorkspacePaths {
   sessionFile: string;
 }
 
+/** Where MCP clients find the engine, so they are set up once. (19501 is taken by Instagram Edits.) */
+export const DEFAULT_HTTP_PORT = 19517;
+
 export interface Settings {
   whisperModelPath: string;
   language: string;
@@ -29,8 +32,6 @@ export interface Settings {
   defaultCaptionStyle: string;
   httpPort: number;
   shortcutMap: "edits" | "capcut" | "premiere" | "finalcut" | "resolve";
-  /** Optional Claude features (describeClip, AI retake detection, text-prompted tracking). */
-  claude: { model: string; apiKeyEnv: string; enabled?: boolean };
 }
 
 /**
@@ -93,9 +94,8 @@ export function defaultSettings(paths: WorkspacePaths): Settings {
     minSilenceSeconds: 0.35,
     cutPaddingSeconds: 0.08,
     defaultCaptionStyle: "bold",
-    httpPort: 4417,
+    httpPort: DEFAULT_HTTP_PORT,
     shortcutMap: "edits",
-    claude: { model: "claude-opus-5-5", apiKeyEnv: "ANTHROPIC_API_KEY" },
   };
 }
 
@@ -146,7 +146,11 @@ export function loadSettings(paths: WorkspacePaths): Settings {
   const defaults = defaultSettings(paths);
   try {
     const raw = JSON.parse(fs.readFileSync(paths.settingsFile, "utf8"));
-    return { ...defaults, ...raw, claude: { ...defaults.claude, ...(raw.claude ?? {}) } };
+    // Settings files from before the Claude API support was removed still have its section.
+    delete raw.claude;
+    // Every settings file was written with the old default port; move it along with the default.
+    if (raw.httpPort === 4417) raw.httpPort = DEFAULT_HTTP_PORT;
+    return { ...defaults, ...raw };
   } catch {
     return defaults;
   }

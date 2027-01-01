@@ -4,7 +4,6 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { EditError, applyTranscriptOps, cleanTime, frameDuration, isFillerWord, labelWordSpeakers, mainTrack, removeMainRanges, type MediaTranscript, type OpResult, type TranscriptIndex, type TranscriptOp, type TranscriptWord } from "@jamcut/core";
 import { parseStyleGuide, type AutoEditPlan } from "./style.js";
-import { findRetakesWithAi } from "../ai/features.js";
 import { timelineWords } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobContext, JobInfo } from "../jobs.js";
@@ -332,33 +331,6 @@ export class TranscriptService {
   }
 
   /**
-   * Resolve model-assisted ops before the edit: remove_retakes uses Claude when it is enabled
-   * (method auto/ai), otherwise the local heuristic. Returns the ops plus notes for the caller.
-   */
-  async prepareOps(ops: TranscriptOp[]): Promise<{ ops: TranscriptOp[]; notes: string[] }> {
-    const notes: string[] = [];
-    const out: TranscriptOp[] = [];
-    for (const op of ops) {
-      if (op.op !== "remove_retakes" || op.wordRanges || op.method === "heuristic") {
-        out.push(op);
-        continue;
-      }
-      const reason = this.host.ai.unavailableReason();
-      if (reason) {
-        if (op.method === "ai") throw new EditError("NOT_IMPLEMENTED", reason);
-        notes.push(`remove_retakes used the local heuristic (${reason})`);
-        out.push({ ...op, method: "heuristic" });
-        continue;
-      }
-      const words = timelineWords(this.host.project, this.all()).words;
-      const r = await findRetakesWithAi(this.host.ai, words);
-      notes.push(`remove_retakes: ${r.ranges.length} retake${r.ranges.length === 1 ? "" : "s"} chosen by ${r.model}${r.reasons.length ? ` (${r.reasons.join("; ")})` : ""}`);
-      out.push({ ...op, wordRanges: r.ranges });
-    }
-    return { ops: out, notes };
-  }
-
-  /**
    * Silence removal from the audio itself, for when there is no transcript and whisper.cpp is not
    * installed: pauses in each main-track clip's sound are cut (keeping padding next to speech).
    */
@@ -409,16 +381,15 @@ export class TranscriptService {
   }
 
   /** Run word-id ops as one undo step, saving a numbered revision first (so a whole pass can be reverted). */
-  async edit(rawOps: TranscriptOp[], source: string, opts: { expectedVersion?: number; label?: string } = {}) {
+  async edit(ops: TranscriptOp[], source: string, opts: { expectedVersion?: number; label?: string } = {}) {
     const host = this.host;
     const missing = this.missingForTimeline();
     if (missing.length) {
       // Silence removal works from the audio alone; everything else needs words, so transcribe first.
-      const onlySilences = rawOps.every((o) => o.op === "remove_silences");
-      if (onlySilences && rawOps.length && (await transcriptionBackend(host.settings.whisperModelPath)) === "onnx") return this.removeSilencesFromAudio(rawOps[0] as Extract<TranscriptOp, { op: "remove_silences" }>, source, opts);
+      const onlySilences = ops.every((o) => o.op === "remove_silences");
+      if (onlySilences && ops.length && (await transcriptionBackend(host.settings.whisperModelPath)) === "onnx") return this.removeSilencesFromAudio(ops[0] as Extract<TranscriptOp, { op: "remove_silences" }>, source, opts);
       await this.ensure(missing, 30 * 60_000);
     }
-    const { ops, notes } = await this.prepareOps(rawOps);
     const transcripts = this.all();
     if (!Object.keys(transcripts).length) throw new EditError("INVALID_ARGUMENT", "No transcripts yet: run transcribeClip (or auto_edit) first");
     if (opts.expectedVersion !== undefined && opts.expectedVersion !== host.session.version) {
@@ -432,7 +403,7 @@ export class TranscriptService {
       (ctx) => applyTranscriptOps(ctx, ops, transcripts, { cutPaddingSeconds: settings.cutPaddingSeconds, minSilenceSeconds: settings.minSilenceSeconds, defaultCaptionStyle: settings.defaultCaptionStyle }),
       { skipFinalize: true },
     );
-    return { ...res, revisionBefore: revision.number, notes };
+    return { ...res, revisionBefore: revision.number, notes: [] as string[] };
   }
 
   /** The automatic first pass described by STYLE.md (plus explicit overrides). */
