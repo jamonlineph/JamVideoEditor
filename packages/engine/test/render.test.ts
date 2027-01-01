@@ -69,6 +69,62 @@ describe("frame server", () => {
     host.undo("t");
   });
 
+  it("draws a trail of earlier frames the same after a jump and after playing", async () => {
+    const pixels = async (t: number) => fs.readFileSync((await capture(t)).path);
+    const T = 40 / 30 + 1 / 60;
+    const plain = await pixels(T);
+    const same = async (what: string) => {
+      await capture(0);
+      const jumped = await pixels(T);
+      for (let f = 30; f < 40; f++) await capture(f / 30 + 1 / 60);
+      const played = await pixels(T);
+      await capture(1.95);
+      expect(played.equals(jumped), `${what}: playing`).toBe(true);
+      expect((await pixels(T)).equals(jumped), `${what}: jumping back`).toBe(true);
+      expect(jumped.equals(plain), `${what}: shows`).toBe(false);
+      return jumped;
+    };
+    host.mutate("trail", "t", (c) => applyEffect(c, c.draft.elements[clip], { effectId: "pass.trail" }));
+    const trail = await same("trail");
+    // The bright patch of frame 40 is mixed with the darker and brighter ones before it, by weight.
+    const of = (frame: number) => counterLeftLevel(frame);
+    const weights = Array.from({ length: 8 }, (_, i) => 1 - 0.8 * ((i + 1) / 8));
+    const mixed = (of(40) + weights.reduce((sum, w, i) => sum + w * of(40 - 2 * (i + 1)), 0)) / (1 + weights.reduce((a, b) => a + b));
+    expect(Math.abs((await left(T)) - mixed)).toBeLessThan(4);
+
+    // At the start of the clip there is nothing earlier than its first frame.
+    expect(Math.abs((await left(1 / 60)) - of(0))).toBeLessThan(2);
+
+    host.mutate("backwards", "t", (c) => setReversed(c, c.draft.elements[clip], true));
+    expect((await same("reversed")).equals(trail)).toBe(false);
+    host.mutate("fast", "t", (c) => {
+      setReversed(c, c.draft.elements[clip], false);
+      setSpeed(c, c.draft.elements[clip], 0.5);
+    });
+    await same("slow motion");
+  }, 60_000);
+
+  it("smears both clips of a transition, the same after a jump and after playing", async () => {
+    const other = Object.values(host.project.media).find((x) => x.kind === "video")!.id;
+    host.mutate("two", "t", (c) => {
+      addMediaToTimeline(c, c.draft.media[other], {});
+      trimElement(c, c.draft.elements[clip], "right", 0.5);
+      addTransition(c, { fromElementId: clip, type: "pass.smear", durationSeconds: 0.5 });
+    });
+    const t = 1.5 + 1 / 60;
+    const pixels = async () => {
+      const f = await capture(t);
+      expect(f.warnings).toEqual([]);
+      return fs.readFileSync(f.path);
+    };
+    await capture(0);
+    const jumped = await pixels();
+    for (let f = 36; f < 45; f++) await capture(f / 30 + 1 / 60);
+    expect((await pixels()).equals(jumped)).toBe(true);
+    host.mutate("plain", "t", (c) => addTransition(c, { fromElementId: clip, type: "dissolve", durationSeconds: 0.5 }));
+    expect((await pixels()).equals(jumped)).toBe(false);
+  }, 60_000);
+
   it("applies opacity, color and transforms", async () => {
     const T = 30 / 30 + 1 / 60; // frame 30: left patch is step 6
     const base = await left(T);

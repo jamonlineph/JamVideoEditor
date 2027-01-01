@@ -141,13 +141,47 @@ KINDS.transitionSettings = {
     core.addTransition(c, { fromElementId: s.clip, type, durationSeconds: 1, params, easing });
   },
 };
+/** Animations of letters, words and lines (core/render/textMotion.ts). */
+KINDS.textMotion = {
+  times: KINDS.textAnimations.times,
+  items: [
+    ...Object.entries(core.TEXT_RECIPES).map(([id, recipe]) => ({ id: id.replace("pass.", ""), data: { id, slot: recipe.lag ? "loop" : id.includes("fall") ? "out" : "in" } })),
+    // Joined scripts and emoji are covered by text.test.ts: their fonts differ from machine to machine.
+    { id: "accents_by_letter", data: { id: "pass.letters_rise", slot: "in", text: "office Żółć é" } },
+    { id: "outline_by_letter", data: { id: "pass.letters_spin", slot: "in", style: { strokeColor: "#000000", strokeWidth: 0.12, shadowColor: "#FF3B5C", shadowBlur: 0.2, backgroundColor: "#2EB8FF" } } },
+  ].map((i) => ({ name: i.id.replaceAll("_", " "), category: "pieces", ...i })),
+  apply: (c, item) => {
+    const el = text(c, { fontFamily: "Inter", fontWeight: 800, ...item.data.style });
+    if (item.data.text) core.editText(c, el.id, item.data.text);
+    core.setTextAnimation(c, el.id, { [item.data.slot]: { id: item.data.id, durationSeconds: 1.2 } });
+  },
+};
+/** Options of the text style that no preset uses yet. */
+KINDS.textLooks = {
+  times: [1],
+  items: Object.entries({
+    gradient: { gradient: { colors: ["#FFE14D", "#FF3B5C", "#7C4DFF"], angle: 90 } },
+    gradient_angled: { gradient: { colors: ["#4BFF7A", "#2EB8FF"], angle: 30 } },
+    glows: { color: "#FFFFFF", extraShadows: [{ color: "#FF2EC4", blur: 0.15, offsetX: 0, offsetY: 0 }, { color: "#7C4DFF", blur: 0.45, offsetX: 0, offsetY: 0 }] },
+    stacked_shadows: { extraShadows: [{ color: "#FF3B5C", blur: 0, offsetX: 0.05, offsetY: 0.05 }, { color: "#FFE14D", blur: 0, offsetX: 0.1, offsetY: 0.1 }, { color: "#2EB8FF", blur: 0, offsetX: 0.15, offsetY: 0.15 }] },
+    two_outlines: { strokeColor: "#FF3B5C", strokeWidth: 0.06, outerStroke: { color: "#FFFFFF", width: 0.08 } },
+    grain: { color: "#FFE14D", texture: { type: "grain", amount: 80 } },
+    fuzzy: { color: "#FF6FB5", texture: { type: "fuzzy", amount: 80 } },
+    drip: { color: "#4BFF7A", texture: { type: "drip", amount: 80 } },
+    metal: { color: "#C0C8D8", texture: { type: "metal", amount: 90 } },
+    scanlines: { color: "#7CFFB2", texture: { type: "scanlines", amount: 80 } },
+    letter_tilt: { letterTilt: 12 },
+    letter_offset: { letterOffset: 0.15 },
+  }).map(([id, style]) => ({ id, name: id.replaceAll("_", " "), category: "options", data: { style } })),
+  apply: (c, item) => text(c, { fontFamily: "Inter", fontWeight: 900, fontSizeNorm: 0.24, ...item.data.style }),
+};
 KINDS.passes = { times: [1], items: PASSES, apply: (c, item, s) => core.applyEffect(c, c.draft.elements[s.clip], item.data) };
 
 const groupOf = (kind, item) => `${kind}-${(item.group ?? item.category).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
 /** Every look to draw: `{ key, kind, item, group, times }`. Throws for a catalog this file does not know. */
 export function allLooks() {
-  return [...core.CATALOG_KINDS.filter((kind) => !NOT_LOOKS.includes(kind)), "passes", "transitionSettings"].flatMap((kind) => {
+  return [...core.CATALOG_KINDS.filter((kind) => !NOT_LOOKS.includes(kind)), "passes", "transitionSettings", "textMotion", "textLooks"].flatMap((kind) => {
     const def = KINDS[kind];
     if (!def) throw new Error(`scripts/gallery/looks.mjs does not know how to draw the "${kind}" catalog`);
     return (def.items ?? core.CATALOG[kind].items).map((item) => ({ key: `${kind}/${item.id}`, kind, item, group: groupOf(kind, item), times: TIMES[`${kind}/${item.id}`] ?? def.times, source: SOURCES[`${kind}/${item.id}`] ?? "a" })).filter((l) => !SKIP.has(l.key));

@@ -52,7 +52,14 @@ export interface RecipePass {
 
 export interface EffectRecipe {
   passes: RecipePass[];
+  /**
+   * Other moments of the clip its `pass.echo` passes need, in seconds from this one (negative is
+   * earlier), nearest first. At most MAX_SOURCE_FRAMES; a slow preview may use fewer.
+   */
+  frames?: number[];
 }
+
+export const MAX_SOURCE_FRAMES = 8;
 
 /** Where in the clip a frame is, in timeline seconds (so speed changes and trims are already counted). */
 export interface ClipClock {
@@ -65,7 +72,10 @@ export interface ClipClock {
 }
 
 /** An effect as the renderer draws it: every value is final for this frame. */
-export type ResolvedEffect = Omit<EffectInstance, "timing">;
+export type ResolvedEffect = Omit<EffectInstance, "timing"> & {
+  /** Other moments of the clip it is drawn with (EffectRecipe.frames). */
+  frames?: number[];
+};
 
 /** What recipes do to the clip itself. */
 export interface EffectMotion {
@@ -218,7 +228,7 @@ export function resolveEffects(
         // A moved picture is not a faded one: the intensity shortens the move itself.
         for (const [name, neutral] of Object.entries(NEUTRAL)) params[name] = neutral + ((typeof params[name] === "number" ? (params[name] as number) : neutral) - neutral) * strength;
         if (Object.entries(NEUTRAL).some(([name, neutral]) => Math.abs((params[name] as number) - neutral) > 1e-6)) out.push({ ...fx, effectId: pass.effect, intensity: 100, params });
-      } else if (pass.effect && shown > 1e-4) out.push({ ...fx, effectId: pass.effect, intensity: intensity * shown, params });
+      } else if (pass.effect && shown > 1e-4) out.push({ ...fx, effectId: pass.effect, intensity: intensity * shown, params, ...(pass.effect === "pass.echo" && { frames: (recipe.frames ?? []).slice(0, MAX_SOURCE_FRAMES) }) });
       if (blur > 0) out.push({ instanceId: fx.instanceId, effectId: "blur", intensity, params: { radius: Math.min(100, blur) } });
     }
   }

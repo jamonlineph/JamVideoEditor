@@ -1,5 +1,6 @@
-import { effectEase, findCatalogItem } from "@jamcut/core";
-import type { AdjustmentLayer, DrawLayer, GroupLayer, Mask, MediaLayer, ResolvedColor, ResolvedEffect, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
+import { effectEase, findCatalogItem, motionReach, pieceState } from "@jamcut/core";
+import type { TextAtlas } from "./textPaint.js";
+import type { AdjustmentLayer, CaptionLayer, TextLayer, DrawLayer, GroupLayer, Mask, MediaLayer, ResolvedColor, ResolvedEffect, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
 import {
   BLEND_FS,
   BLEND_MODES,
@@ -12,13 +13,16 @@ import {
   HDR_FS,
   LAYER_FS,
   LAYER_VS,
+  PIECES_FS,
+  PIECES_PER_DRAW,
+  PIECES_VS,
   SUBJECT_FS,
   SUBJECT_TYPES,
   TRANSITION_TYPES,
   effectShader,
   transitionShader,
 } from "./shaders.js";
-import { rasterCaption, rasterKey, rasterShape, rasterSticker, rasterText, type Raster } from "./raster.js";
+import { piecesKey, rasterCaption, rasterKey, rasterPieces, shownCharacters, rasterShape, rasterSticker, rasterText, type Raster } from "./raster.js";
 
 export interface TextureInfo {
   tex: WebGLTexture;
@@ -35,6 +39,8 @@ export interface LutTexture {
 export interface SceneResources {
   media(layer: MediaLayer): TextureInfo | null;
   lut(ref: { id: string; cubePath?: string }): LutTexture | null;
+  /** The clip at another moment (one of MediaLayer.sourceFrames); null when a slow preview left it out. */
+  frame?(layer: MediaLayer, offset: number): TextureInfo | null;
   /** The subject mask frame for one subject effect of a layer (red channel = subject). */
   mask?(layer: MediaLayer, instanceId: string): TextureInfo | null;
 }
@@ -175,7 +181,7 @@ export class Compositor {
   readonly gl: WebGL2RenderingContext;
   width = 0;
   height = 0;
-  private programs: Record<"copy" | "layer" | "color" | "blur" | "blend" | "subject", Program>;
+  private programs: Record<"copy" | "layer" | "pieces" | "color" | "blur" | "blend" | "subject", Program>;
   private hdrProgram: Program | null = null;
   /** 16-bit integer staging textures for HDR frames, by size. */
   private hdrStaging = new Map<string, WebGLTexture>();
@@ -188,6 +194,7 @@ export class Compositor {
   private acc!: Target;
   private accAlt!: Target;
   private rasters = new Map<string, { info: TextureInfo; frame: number }>();
+  private atlases = new Map<string, { cut: TextAtlas | null; info: TextureInfo | null; frame: number }>();
   private curves = new Map<string, WebGLTexture>();
   private identityLut: WebGLTexture;
   private frame = 0;
@@ -200,6 +207,7 @@ export class Compositor {
     this.programs = {
       copy: new Program(gl, FULLSCREEN_VS, COPY_FS, "copy"),
       layer: new Program(gl, LAYER_VS, LAYER_FS, "layer"),
+      pieces: new Program(gl, PIECES_VS, PIECES_FS, "text pieces"),
       color: new Program(gl, FULLSCREEN_VS, COLOR_FS, "color"),
       blur: new Program(gl, FULLSCREEN_VS, BLUR_FS, "blur"),
       blend: new Program(gl, FULLSCREEN_VS, BLEND_FS, "blend"),
@@ -621,7 +629,7 @@ export class Compositor {
   }
 
   /** Runs color and effect passes over a source texture. Returns the result and the targets to release afterwards. */
-  private process(src: TextureInfo, color: ResolvedColor | null, effects: ResolvedEffect[], res: SceneResources, time: number): { tex: TextureInfo; owned: Target | null } {
+  private process(src: TextureInfo, color: ResolvedColor | null, effects: ResolvedEffect[], res: SceneResources, time: number, layer?: MediaLayer): { tex: TextureInfo; owned: Target | null } {
     let cur: TextureInfo = src;
     let owned: Target | null = null;
     const advance = (next: Target | null) => {
@@ -631,8 +639,34 @@ export class Compositor {
       cur = next;
     };
     if (color) advance(this.colorPass(cur, color, res));
-    for (const fx of effects) advance(this.effectPass(cur, fx, time));
+    effects.forEach((fx, i) => {
+      if (fx.effectId === "pass.echo") advance(layer ? this.echoPass(cur, color, effects.slice(0, i), fx, res, time, layer) : null);
+      else advance(this.effectPass(cur, fx, time));
+    });
     return { tex: cur, owned };
+  }
+
+  /** Lays other moments of the clip over it, each with the color and effects the picture has so far. */
+  private echoPass(src: TextureInfo, color: ResolvedColor | null, before: ResolvedEffect[], fx: ResolvedEffect, res: SceneResources, time: number, layer: MediaLayer): Target | null {
+    const offsets = fx.frames ?? [];
+    const furthest = Math.max(...offsets.map(Math.abs));
+    const fade = typeof fx.params.fade === "number" ? fx.params.fade : 0.8;
+    const lighten = fx.params.blend === "lighten";
+    let out: Target | null = null;
+    let total = 1;
+    for (const offset of offsets) {
+      const frame = res.frame?.(layer, offset);
+      if (!frame) continue;
+      const weight = (1 - fade * (Math.abs(offset) / furthest)) * (fx.intensity / 100);
+      total += weight;
+      const moment = this.process(frame, color, before, res, time, layer);
+      // Mixing in one after the other like this ends in their weighted average.
+      const next = this.runEffect(out ?? src, EFFECT_TYPES["pass.echo"], [lighten ? 1 : 0, 0, 0, 0], lighten ? weight : weight / total, time, moment.tex);
+      if (moment.owned) this.release(moment.owned);
+      if (out) this.release(out);
+      out = next;
+    }
+    return out;
   }
 
   private drawQuad(target: Target, tex: TextureInfo, g: { cx: number; cy: number; width: number; height: number; rotationDegrees: number; opacity: number; mask: Mask; uv: [number, number, number, number] }) {
@@ -687,6 +721,70 @@ export class Compositor {
     return info;
   }
 
+  /** A text whose letters, words or lines are on the move. Null when it has to be drawn in one piece. */
+  private renderPieces(layer: TextLayer | CaptionLayer): Target | null {
+    const key = piecesKey(layer);
+    let atlas = this.atlases.get(key);
+    if (!atlas) {
+      const cut = rasterPieces(layer);
+      atlas = { cut, info: cut && this.uploadCanvas(cut), frame: this.frame };
+      this.atlases.set(key, atlas);
+      for (const [k, old] of this.atlases) {
+        if (this.frame - old.frame <= 30 || this.atlases.size <= 8) continue;
+        if (old.info) this.gl.deleteTexture(old.info.tex);
+        this.atlases.delete(k);
+      }
+    }
+    atlas.frame = this.frame;
+    const { cut, info } = atlas;
+    if (!cut || !info) return null;
+    const pad = Math.min(Math.ceil(motionReach(layer.motions!) * layer.fontPx), Math.floor((4096 - Math.max(cut.textWidth, cut.textHeight)) / 2));
+    if (pad < 0) return null;
+    const shown = layer.kind === "text" ? shownCharacters(layer) : Infinity;
+    const states = cut.pieces.map((piece, i) => {
+      if (piece.start >= shown) return null;
+      if (layer.kind === "text") return pieceState(layer.motions!, i, cut.pieces.length);
+      // Captions: every word starts when it is spoken, its letters one after the other.
+      const first = cut.pieces.findIndex((p) => p.source === piece.source);
+      const count = cut.pieces.filter((p) => p.source === piece.source).length;
+      return pieceState(layer.motions!, i - first, count, layer.words[piece.source].startOffsetSeconds);
+    });
+    const at: number[] = [];
+    const place: number[] = [];
+    const turn: number[] = [];
+    for (const c of cut.cells) {
+      let s = c.piece === null ? null : states[c.piece];
+      if (c.piece === null) {
+        // A shared background stays where it is and is as visible as the clearest piece on it.
+        const opacity = Math.max(...states.slice(c.from, c.to + 1).map((p) => p?.opacity ?? 0));
+        s = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, opacity };
+      }
+      if (!s || s.opacity <= 0) continue;
+      at.push(c.u, c.v, c.width, c.height);
+      place.push(c.pivotX + pad + s.x * layer.fontPx, c.pivotY + pad + s.y * layer.fontPx, c.x - c.pivotX, c.y - c.pivotY);
+      turn.push(s.scaleX, s.scaleY, (s.rotation * Math.PI) / 180, s.opacity);
+    }
+    const out = this.acquire(cut.textWidth + pad * 2, cut.textHeight + pad * 2);
+    this.clear(out, [0, 0, 0, 0]);
+    const gl = this.gl;
+    const p = this.programs.pieces;
+    gl.viewport(0, 0, out.width, out.height);
+    gl.useProgram(p.program);
+    gl.enable(gl.BLEND);
+    this.bind(0, info.tex);
+    gl.uniform1i(p.loc("uTex"), 0);
+    gl.uniform2f(p.loc("uCanvas"), out.width, out.height);
+    gl.uniform2f(p.loc("uAtlas"), cut.width, cut.height);
+    for (let i = 0; i < at.length; i += PIECES_PER_DRAW * 4) {
+      const end = i + PIECES_PER_DRAW * 4;
+      gl.uniform4fv(p.loc("uCell"), at.slice(i, end));
+      gl.uniform4fv(p.loc("uPlace"), place.slice(i, end));
+      gl.uniform4fv(p.loc("uTurn"), turn.slice(i, end));
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(PIECES_PER_DRAW, (at.length - i) / 4));
+    }
+    return out;
+  }
+
   private drawLayer(target: Target, layer: DrawLayer, res: SceneResources, time: number) {
     if (layer.opacity <= 0) return;
     let src: TextureInfo | null;
@@ -712,11 +810,12 @@ export class Compositor {
       if (layer.flip.horizontal) [uv[0], uv[2]] = [uv[2], uv[0]];
       if (layer.flip.vertical) [uv[1], uv[3]] = [uv[3], uv[1]];
     } else {
-      src = this.raster(layer);
+      if ((layer.kind === "text" || layer.kind === "caption") && layer.motions) group = this.renderPieces(layer);
+      src = group ?? this.raster(layer);
       width = src.width;
       height = src.height;
     }
-    let { tex, owned } = this.process(src, layer.color, layer.effects, res, time);
+    let { tex, owned } = this.process(src, layer.color, layer.effects, res, time, layer.kind === "media" ? layer : undefined);
     if (layer.kind === "text" && layer.blurPx >= 0.5) {
       const blurred = this.blurTexture(tex, layer.blurPx);
       if (blurred) {

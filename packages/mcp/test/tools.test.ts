@@ -101,6 +101,9 @@ describe("MCP tool surface", () => {
     expect(host.project.elements[second]).toMatchObject({ styleId: "clean" });
     await call("setTextStyle", { elementIds: [first], color: "#ABCDEF" });
     await call("setCaptionHighlightColor", { elementIds: [first], color: "#123456" });
+    const rich = { gradient: { colors: ["#FF0000", "#0000FF"], angle: 90 }, texture: { type: "metal", amount: 60 } };
+    await call("setTextStyle", { elementIds: [first], ...rich });
+    expect(host.project.elements[first]).toMatchObject({ styleOverrides: rich });
     await call("setTextStyle", { elementIds: [first], reset: true });
     expect(host.project.elements[first]).toMatchObject({ styleId: "bold", styleOverrides: {}, highlightColor: "#FFE14D" });
 

@@ -70,7 +70,8 @@ export function setTextStyle(ctx: EditContext, id: string, patch: Partial<TextSt
   const el = requireElement(ctx.draft, id);
   assertUnlocked(ctx.draft, el);
   if (el.type === "text") {
-    el.style = TextStyleSchema.parse({ ...el.style, ...patch });
+    // null takes a look off; a title has no preset underneath it to hide.
+    el.style = TextStyleSchema.parse(Object.fromEntries(Object.entries({ ...el.style, ...patch }).filter(([, value]) => value !== null)));
   } else if (el.type === "caption") {
     el.styleOverrides = { ...el.styleOverrides, ...patch };
   } else throw new EditError("INVALID_ELEMENT_TYPE", `Element ${id} (${el.type}) has no text style`);

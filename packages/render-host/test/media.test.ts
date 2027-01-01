@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RenderContext } from "@jamcut/core";
 import type { Compositor } from "@jamcut/renderer";
-import { VideoReader } from "../src/media.js";
+import { pickFrames, VideoReader } from "../src/media.js";
 
 const W = 64;
 const H = 48;
@@ -51,6 +51,14 @@ function sampleReader(file: string, proxy = false) {
   };
   return { reader, frame };
 }
+
+it("thins out the moments of a trail evenly and keeps the furthest", () => {
+  const all = [1, 2, 3, 4, 5, 6, 7, 8];
+  expect(pickFrames(all, 8)).toEqual(all);
+  expect(pickFrames(all, 4)).toEqual([2, 4, 6, 8]);
+  expect(pickFrames(all, 3)).toEqual([3, 6, 8]);
+  expect(pickFrames(all, 2)).toEqual([4, 8]);
+});
 
 describe("presentation-timestamp frame selection", () => {
   it("holds a frame through a VFR gap when seeking and playing in either direction", async () => {

@@ -104,7 +104,7 @@ export const textTools = [
     name: "setTextStyle",
     title: "Set text style",
     category: "text",
-    description: "Change style fields of text elements or caption overrides. Pass elementIds for one edit across a selection, or reset to restore each element's current preset or default style.",
+    description: "Change style fields of text elements or caption overrides. Pass elementIds for one edit across a selection, or reset to restore each element's current preset or default style. gradient, extraShadows, outerStroke, texture, letterTilt and letterOffset add richer looks; null takes one off.",
     input: TextStyleSchema.partial().extend({ elementId: z.string().optional(), elementIds: z.array(z.string()).min(1).optional(), reset: z.boolean().optional(), expectedVersion }),
     handler: ({ elementId, elementIds, reset, expectedVersion: ev, ...patch }, ctx) => {
       if (reset && Object.keys(patch).length) throw new EditError("INVALID_ARGUMENT", "Reset takes no style fields");

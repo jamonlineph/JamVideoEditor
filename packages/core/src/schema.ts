@@ -332,6 +332,13 @@ const audioProps = {
 // ---------------------------------------------------------------- text
 
 export const TextAlignSchema = z.enum(["left", "center", "right"]);
+/** Colors of a gradient over the letters, along an angle in degrees: 0 left to right, 90 top to bottom. */
+export const TextGradientSchema = z.object({ colors: z.array(HexColor).min(2).max(4), angle: z.number().min(-360).max(360) });
+/** One more shadow or, without an offset, glow. Sizes are fractions of the font size. */
+export const TextShadowSchema = z.object({ color: HexColor, blur: z.number().min(0).max(1), offsetX: z.number().min(-1).max(1), offsetY: z.number().min(-1).max(1) });
+export const TEXT_TEXTURES = ["grain", "fuzzy", "drip", "metal", "scanlines"] as const;
+export const TextTextureSchema = z.object({ type: z.enum(TEXT_TEXTURES), amount: z.number().min(0).max(100) });
+
 export const TextStyleSchema = z.object({
   fontFamily: z.string(),
   fontWeight: z.number().int().min(100).max(1000),
@@ -357,6 +364,18 @@ export const TextStyleSchema = z.object({
   underline: z.boolean(),
   /** Wrap width as a fraction of canvas width. */
   maxWidthNorm: z.number().positive().max(1),
+  // Looks added later: null or left out means none.
+  /** Replaces `color` on the letters that have no color of their own. */
+  gradient: TextGradientSchema.nullable().optional(),
+  /** Up to three more shadows or glows under `shadowColor`'s. */
+  extraShadows: z.array(TextShadowSchema).max(3).nullable().optional(),
+  /** A second outline around the first. Width is a fraction of the font size. */
+  outerStroke: z.object({ color: HexColor, width: z.number().min(0).max(1) }).nullable().optional(),
+  texture: TextTextureSchema.nullable().optional(),
+  /** Degrees each letter leans, one to the left, the next to the right. */
+  letterTilt: z.number().min(-45).max(45).nullable().optional(),
+  /** How far letters sit above and below the line in turn, as a fraction of the font size. */
+  letterOffset: z.number().min(-0.5).max(0.5).nullable().optional(),
 });
 export type TextStyle = z.infer<typeof TextStyleSchema>;
 

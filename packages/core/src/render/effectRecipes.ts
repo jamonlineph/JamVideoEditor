@@ -11,8 +11,13 @@ import type { EffectRecipe } from "./recipes.js";
  * - `pass.tile`: columns, rows, gap (fraction of a tile), mirror (0 or 1)
  * - `pass.overlay`: color, blend ("mix", "screen", "multiply", "add")
  * - `pass.rays`: color, x, y (where the light is), count, length (0..1), phase (turns the rays)
+ * - `pass.echo`: lays the recipe's `frames` of the clip over the picture. blend ("mix" a trail of the
+ *   picture, "lighten" only what is brighter), fade (0..1, how much weaker the furthest one is)
  * - `pass.particles`: color, density (cells across), size (0..1 of a cell), phase (drift), seed
  */
+/** Eight moments, `step` seconds apart. */
+const before = (step: number) => Array.from({ length: 8 }, (_, i) => -step * (i + 1));
+
 export const EFFECT_RECIPES: Record<string, EffectRecipe> = {
   // These three shipped before recipes did, so they follow the timeline's clock and must keep doing so.
   zoom_pulse: {
@@ -32,5 +37,19 @@ export const EFFECT_RECIPES: Record<string, EffectRecipe> = {
         ],
       },
     ],
+  },
+  // Building blocks for catalog effects. A still picture shows nothing of them, so render.test.ts checks them.
+  "pass.trail": { frames: before(1 / 15), passes: [{ effect: "pass.echo", params: { blend: "mix", fade: 0.8 } }] },
+  "pass.light_trail": { frames: before(1 / 15), passes: [{ effect: "pass.echo", params: { blend: "lighten", fade: 0.8 } }] },
+};
+
+/**
+ * What transitions do to both clips before mixing them, by transition type. The clock is the
+ * transition's progress: 0 to 1, one "second" long.
+ */
+export const TRANSITION_RECIPES: Record<string, EffectRecipe> = {
+  "pass.smear": {
+    frames: before(1 / 15),
+    passes: [{ effect: "pass.echo", params: { blend: "mix", fade: 0.3 }, envelopes: [{ target: "strength", mode: "loop", seconds: 1, from: 0, to: 1 }] }],
   },
 };

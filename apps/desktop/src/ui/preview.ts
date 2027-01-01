@@ -112,7 +112,7 @@ export class Preview {
       }
       const scene = evaluateScene(project, time, size);
       await Promise.all([
-        this.media.prepare(sceneMediaLayers(scene), Math.max(size.width, size.height)),
+        this.media.prepare(sceneMediaLayers(scene), Math.max(size.width, size.height), this.quality.sourceFrames),
         loadSceneFonts(scene),
       ]);
       if (this.disposed || generation !== this.generation || project !== this.project || proxies !== this.proxies) return;

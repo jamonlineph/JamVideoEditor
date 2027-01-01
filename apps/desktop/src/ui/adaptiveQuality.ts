@@ -1,3 +1,5 @@
+import { MAX_SOURCE_FRAMES } from "@jamcut/core";
+
 const LOWEST_AUTO = 360;
 const STEP = 90;
 
@@ -13,6 +15,11 @@ export class AdaptivePreviewQuality {
 
   get shortSide() {
     return this.current;
+  }
+
+  /** How many other moments of a clip effects such as trails may use: fewer once the preview had to get smaller. */
+  get sourceFrames() {
+    return this.current >= this.ceiling ? MAX_SOURCE_FRAMES : Math.max(2, Math.floor(MAX_SOURCE_FRAMES * (this.current / this.ceiling) ** 2));
   }
 
   configure(ceiling: number, automatic: boolean) {

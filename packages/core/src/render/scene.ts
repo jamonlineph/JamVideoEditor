@@ -26,6 +26,8 @@ import { isAudioKind, mainTrack, mainTrackDuration, compositionDuration } from "
 import { findCatalogItem } from "../catalog/index.js";
 import { defaultTextStyle } from "../defaults.js";
 import type { CaptionStyleData } from "../catalog/captionStyles.js";
+import { TEXT_RECIPES, type TextMotion } from "./textMotion.js";
+import { TRANSITION_RECIPES } from "./effectRecipes.js";
 import { motionPasses, resolveEffects, type ClipClock, type ResolvedEffect } from "./recipes.js";
 import { sourceTimeAt } from "./timeMap.js";
 import { pictureMediaId } from "../ops/stabilize.js";
@@ -75,6 +77,8 @@ export interface MediaLayer extends LayerCommon {
   sourceDurationSourceSeconds: number;
   /** Per-frame subject masks for subject effects (mask video media and the matching mask time). */
   subjectMasks: { instanceId: string; maskMediaId: string; maskSeconds: number }[];
+  /** Other moments of the clip its effects are drawn with. */
+  sourceFrames?: { offset: number; sourceSeconds: number }[];
 }
 
 export interface TextLayer extends LayerCommon {
@@ -91,6 +95,8 @@ export interface TextLayer extends LayerCommon {
   blurPx: number;
   /** Extra transparent margin around the text raster so the blur is not clipped. Constant for the element. */
   blurPadPx: number;
+  /** Pieces of the text that move on their own right now. */
+  motions?: TextMotion[];
 }
 
 export interface CaptionLayer extends LayerCommon {
@@ -104,6 +110,7 @@ export interface CaptionLayer extends LayerCommon {
   maxWords: number;
   highlightColor: string;
   activeWordScale: number;
+  motions?: TextMotion[];
 }
 
 export interface ShapeLayer extends LayerCommon {
@@ -272,7 +279,25 @@ function mediaLayer(project: Project, el: VideoElement | ImageElement, t: number
     sourceInSourceSeconds: el.type === "video" ? el.sourceInSourceSeconds : 0,
     sourceDurationSourceSeconds: el.type === "video" ? el.sourceDurationSourceSeconds : 0,
     subjectMasks: subjectMasks(project, el, sourceSeconds),
+    ...sourceFrames(project, el, t, base.effects, extrapolate),
   };
+}
+
+/** Where in the source the other moments are that effects ask for. Before the clip starts there is only its first frame. */
+function sourceFrames(project: Project, el: VideoElement | ImageElement, t: number, effects: ResolvedEffect[], extrapolate: boolean): Pick<MediaLayer, "sourceFrames"> {
+  const offsets = [...new Set(effects.flatMap((fx) => fx.frames ?? []))];
+  if (!offsets.length) return {};
+  const at = (offset: number) => (extrapolate ? t + offset : Math.max(el.start, Math.min(el.start + el.duration, t + offset)));
+  return { sourceFrames: offsets.map((offset) => ({ offset, sourceSeconds: el.type === "video" ? sourceTimeAt(project, el, at(offset), { extrapolate }) : 0 })) };
+}
+
+/** A transition's own effects, added to both its clips. */
+function withTransitionEffects(project: Project, type: string, progress: number, t: number, el: Element, layer: MediaLayer | GroupLayer | null) {
+  const recipe = TRANSITION_RECIPES[type];
+  if (!recipe || !layer) return layer;
+  const added = resolveEffects([{ instanceId: "transition", effectId: type, intensity: 100, params: {} }], { localSeconds: progress, durationSeconds: 1 }, () => recipe).effects;
+  const effects = [...layer.effects, ...added];
+  return layer.kind === "media" && (el.type === "video" || el.type === "image") ? { ...layer, effects, ...sourceFrames(project, el, t, effects, true) } : { ...layer, effects };
 }
 
 /** Subject effects reference a mask video; its frame 0 matches `maskStartSourceSeconds` of the clip's source. */
@@ -326,10 +351,24 @@ export const TEXT_BLUR_MAX = 0.5;
 const TAU = Math.PI * 2;
 const easeOut = (p: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 3);
 
+/** The animations of a title that move its pieces, while they run. */
+function textMotions(el: TextElement, localSeconds: number): TextMotion[] {
+  const out: TextMotion[] = [];
+  for (const slot of ["in", "out", "loop"] as const) {
+    const ref = el.animation[slot];
+    const recipe = ref && TEXT_RECIPES[ref.id];
+    if (!recipe) continue;
+    const seconds = slot === "loop" ? ref.durationSeconds : Math.min(ref.durationSeconds, el.duration);
+    if (slot === "in" ? localSeconds < seconds : slot === "out" ? el.duration - localSeconds < seconds : true) out.push({ recipe, slot, seconds, localSeconds, durationSeconds: el.duration });
+  }
+  return out;
+}
+
 /** Evaluates in / out / loop text animations at an element-local time. */
 export function evaluateTextAnimation(el: TextElement, local: number): Anim {
   const a: Anim = { opacity: 1, dx: 0, dy: 0, scale: 1, rotation: 0, reveal: 1, revealUnit: "char", blur: 0 };
   const enter = (id: string, lin: number) => {
+    if (TEXT_RECIPES[id]) return; // moves in pieces, see textMotions
     const p = easeOut(lin);
     switch (id) {
       case "slide_up":
@@ -452,6 +491,7 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
     case "text": {
       const { scale, ...base } = common(el, t, size);
       const a = evaluateTextAnimation(el, t - el.start);
+      const motions = textMotions(el, t - el.start);
       return {
         ...base,
         kind: "text",
@@ -468,6 +508,7 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
         revealUnit: a.revealUnit,
         blurPx: a.blur * el.style.fontSizeNorm * short * scale * a.scale,
         blurPadPx: el.animation.in?.id === "blur_in" || el.animation.out?.id === "blur_out" ? Math.ceil(TEXT_BLUR_MAX * el.style.fontSizeNorm * short * scale * 2.5) : 0,
+        ...(motions.length && { motions }),
       };
     }
     case "caption": {
@@ -485,6 +526,7 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
         maxWords: data.maxWords,
         highlightColor: el.highlightColor,
         activeWordScale: data.activeWordScale,
+        ...(data.motion && { motions: [{ recipe: data.motion.recipe, slot: "in" as const, seconds: data.motion.seconds, localSeconds: t - el.start, durationSeconds: el.duration }] }),
       };
     }
     case "shape": {
@@ -536,7 +578,9 @@ function mainLayers(project: Project, t: number, size: RenderSize, opts: SceneOp
     const half = tr.durationSeconds / 2;
     if (t >= cut - half - EPS && t < cut + half - EPS) {
       const asMedia = (el: Element) => (el.type === "video" || el.type === "image" ? mediaLayer(project, el, t, size, true) : el.type === "compound" ? groupLayer(project, el, t, size, opts) : null);
-      return [{ kind: "transition", elementId: tr.id, type: tr.type, progress: Math.max(0, Math.min(1, (t - (cut - half)) / tr.durationSeconds)), ...(tr.params && { params: tr.params }), ...(tr.easing && { easing: tr.easing }), from: asMedia(from), to: asMedia(to) }];
+      const progress = Math.max(0, Math.min(1, (t - (cut - half)) / tr.durationSeconds));
+      const side = (el: Element) => withTransitionEffects(project, tr.type, progress, t, el, asMedia(el));
+      return [{ kind: "transition", elementId: tr.id, type: tr.type, progress, ...(tr.params && { params: tr.params }), ...(tr.easing && { easing: tr.easing }), from: side(from), to: side(to) }];
     }
   }
   for (const id of main.elementIds) {

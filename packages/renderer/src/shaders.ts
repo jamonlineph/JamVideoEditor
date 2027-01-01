@@ -24,6 +24,39 @@ in vec2 vUv;
 out vec4 outColor;
 void main() { outColor = texture(uTex, vUv) * uOpacity; }`;
 
+/** How many pieces of text one draw call moves: 4 of the 256 vectors every WebGL2 device has, each. */
+export const PIECES_PER_DRAW = 48;
+
+/** Pieces of text from an atlas, each with its own place, turn, size and opacity. */
+export const PIECES_VS = `#version 300 es
+layout(location = 0) in vec2 aPos;
+uniform vec2 uCanvas;
+uniform vec2 uAtlas;
+uniform vec4 uCell[${PIECES_PER_DRAW}];   // place and size in the atlas
+uniform vec4 uPlace[${PIECES_PER_DRAW}];  // point it turns around, and its top left corner from there
+uniform vec4 uTurn[${PIECES_PER_DRAW}];   // scale x and y, radians, opacity
+out vec2 vUv;
+out float vOpacity;
+void main() {
+  vec4 cell = uCell[gl_InstanceID];
+  vec4 place = uPlace[gl_InstanceID];
+  vec4 turn = uTurn[gl_InstanceID];
+  vec2 p = (place.zw + aPos * cell.zw) * turn.xy;
+  float c = cos(turn.z);
+  float s = sin(turn.z);
+  p = place.xy + vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+  vUv = (cell.xy + aPos * cell.zw) / uAtlas;
+  vOpacity = turn.w;
+  gl_Position = vec4(p / uCanvas * 2.0 - 1.0, 0.0, 1.0);
+}`;
+export const PIECES_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+in vec2 vUv;
+in float vOpacity;
+out vec4 outColor;
+void main() { outColor = texture(uTex, vUv) * vOpacity; }`;
+
 /** Draws one layer quad with crop, flip, opacity, anti-aliased edges and a parametric mask. */
 export const LAYER_VS = `#version 300 es
 layout(location = 0) in vec2 aPos;
@@ -449,6 +482,9 @@ void main() {
     vec3 light = uParams2.rgb * (beams * fall + fall * fall * 0.35) * uAmount * c.a;
     c.rgb = c.rgb + light - c.rgb * min(light, vec3(1.0));
     c.rgb = min(c.rgb, vec3(c.a));
+#elif EFFECT_TYPE == 36 // echo: uAux is another moment of the clip; blend 0 mix, 1 lighten
+    vec4 other = texture(uAux, vUv);
+    c = uParams.x < 0.5 ? mix(c, other, uAmount) : max(c, other * uAmount);
 #elif EFFECT_TYPE == 35 // particles: density, size, phase, seed; params2 = rgb
     vec2 g = vUv * vec2(aspect(), 1.0) * max(uParams.x, 1.0) + vec2(0.0, uParams.z);
     float glow = 0.0;
@@ -688,6 +724,8 @@ export const TRANSITION_TYPES: Record<string, number> = {
   wipe_left: 11,
   circle_reveal: 12,
   "pass.cube": 20,
+  // Its clips are smeared by core/render/effectRecipes.ts; here they only dissolve.
+  "pass.smear": 0,
 };
 
 /** Transition ids drawn with their own shader (others fall back to a dissolve). */
@@ -735,13 +773,14 @@ export const EFFECT_TYPES: Record<string, number> = {
   "pass.overlay": 33,
   "pass.rays": 34,
   "pass.particles": 35,
+  "pass.echo": 36,
 };
 
 /** The second glow pass (adds the blurred highlights back). */
 export const GLOW_ADD = 12;
 
 /** Effects the compositor can draw today (blur is separable, the rest single-pass). */
-export const SUPPORTED_EFFECTS = ["blur", ...Object.keys(EFFECT_TYPES).filter((id) => !id.startsWith("pass.")), ...Object.keys(EFFECT_RECIPES)];
+export const SUPPORTED_EFFECTS = ["blur", ...Object.keys(EFFECT_TYPES).filter((id) => !id.startsWith("pass.")), ...Object.keys(EFFECT_RECIPES).filter((id) => !id.startsWith("pass."))];
 export const SUPPORTED_SUBJECT_EFFECTS = Object.keys(SUBJECT_TYPES);
 
 /**
