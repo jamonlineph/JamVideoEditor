@@ -37,6 +37,7 @@ export * from "./catalog/index.js";
 export * from "./render/timeMap.js";
 export * from "./render/audioPlan.js";
 export * from "./render/recipes.js";
+export * from "./render/effectRecipes.js";
 export * from "./render/scene.js";
 export * from "./render/support.js";
 export * from "./render/luts.js";

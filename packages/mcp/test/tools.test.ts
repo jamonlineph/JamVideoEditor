@@ -240,6 +240,9 @@ describe("MCP tool surface", () => {
     await call("trimEnd", { elementId: right, time: host.project.elements[right].start + 1.8 });
     expect((await call("slipClip", { elementId: right, deltaSourceSeconds: 0.1 })).appliedDeltaSourceSeconds).toBeCloseTo(0.1);
     const tr = await call("addTransition", { fromElementId: clipA, type: "dissolve", durationSeconds: 0.2 });
+    const wipe = await call("addTransition", { fromElementId: clipA, type: "wipe_left", durationSeconds: 0.2, params: { angle: 90 }, easing: "overshoot" });
+    expect(wipe.transition).toMatchObject({ params: { angle: 90 }, easing: "overshoot" });
+    await call("addTransition", { fromElementId: clipA, type: "dissolve", durationSeconds: 0.2 });
     expect(tr.transition.durationSeconds).toBeCloseTo(0.2);
 
     // Arrangement.

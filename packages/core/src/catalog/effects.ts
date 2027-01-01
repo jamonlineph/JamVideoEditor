@@ -1,12 +1,4 @@
-import type { CatalogExtras, CatalogItem } from "./types.js";
-
-export interface EffectParamDef {
-  name: string;
-  type: "number" | "boolean" | "color";
-  min?: number;
-  max?: number;
-  default: number | boolean | string;
-}
+import type { CatalogExtras, CatalogItem, EffectParamDef } from "./types.js";
 
 const P = (name: string, min: number, max: number, def: number): EffectParamDef => ({ name, type: "number", min, max, default: def });
 

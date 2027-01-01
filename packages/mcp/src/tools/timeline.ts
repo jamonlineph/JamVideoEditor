@@ -7,6 +7,7 @@ import {
   addShape,
   addSticker,
   addText,
+  EffectEasingSchema,
   addTransition,
   applyFilter,
   applyLut,
@@ -286,13 +287,13 @@ export const timelineTools = [
     name: "addTransition",
     title: "Add transition",
     category: "timeline",
-    description: "Add/replace the transition at the cut after a main-track clip. Centered on the cut and never longer than the shorter clip; where a clip has no spare footage past the cut its edge frame is held. type \"none\" removes it.",
-    input: z.object({ fromElementId: z.string(), type: z.string(), durationSeconds: z.number().positive().max(5).optional(), expectedVersion }),
+    description: "Add/replace the transition at the cut after a main-track clip. Centered on the cut and never longer than the shorter clip; where a clip has no spare footage past the cut its edge frame is held. type \"none\" removes it. params adjust the settings listCatalog shows for that transition, such as angle (0 right, 90 down, 180 left, 270 up) or softness; changing one keeps the rest.",
+    input: z.object({ fromElementId: z.string(), type: z.string(), durationSeconds: z.number().positive().max(5).optional(), params: z.record(z.string(), z.number()).optional(), easing: EffectEasingSchema.nullable().optional().describe("spring and overshoot swing past the end; null for the default"), expectedVersion }),
     handler: (a, ctx) => {
       const item = findCatalogItem("transitions", a.type);
       if (!item) assertCatalogId("transitions", a.type);
       const dur = a.durationSeconds ?? (item!.data as { defaultDurationSeconds: number }).defaultDurationSeconds ?? 0.5;
-      return mutate(ctx, a.type === "none" ? "Remove transition" : `Add ${item!.name} transition`, (c) => addTransition(c, { fromElementId: a.fromElementId, type: a.type, durationSeconds: dur || 0.5 }), { expectedVersion: a.expectedVersion }, (tr) => ({ transition: tr }));
+      return mutate(ctx, a.type === "none" ? "Remove transition" : `Add ${item!.name} transition`, (c) => addTransition(c, { fromElementId: a.fromElementId, type: a.type, durationSeconds: dur || 0.5, params: a.params, easing: a.easing }), { expectedVersion: a.expectedVersion }, (tr) => ({ transition: tr }));
     },
   }),
   defineTool({

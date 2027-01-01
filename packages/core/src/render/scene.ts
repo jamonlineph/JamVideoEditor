@@ -5,6 +5,7 @@ import type {
   ColorGrade,
   ColorSettings,
   Crop,
+  EffectEasing,
   EffectInstance,
   Element,
   Flip,
@@ -25,7 +26,7 @@ import { isAudioKind, mainTrack, mainTrackDuration, compositionDuration } from "
 import { findCatalogItem } from "../catalog/index.js";
 import { defaultTextStyle } from "../defaults.js";
 import type { CaptionStyleData } from "../catalog/captionStyles.js";
-import { resolveEffects, type ResolvedEffect } from "./recipes.js";
+import { motionPasses, resolveEffects, type ClipClock, type ResolvedEffect } from "./recipes.js";
 import { sourceTimeAt } from "./timeMap.js";
 import { pictureMediaId } from "../ops/stabilize.js";
 import { MAX_NESTING, sequenceProject } from "../timeline/sequences.js";
@@ -149,6 +150,9 @@ export interface TransitionLayer {
   type: string;
   /** 0..1 */
   progress: number;
+  /** Settings and easing that differ from the transition's defaults. */
+  params?: Record<string, number>;
+  easing?: EffectEasing;
   from: MediaLayer | GroupLayer | null;
   to: MediaLayer | GroupLayer | null;
 }
@@ -222,11 +226,15 @@ function resolveMask(el: Element & { mask: Mask }, t: number): Mask {
   return { ...m, centerX: v("centerX"), centerY: v("centerY"), sizeW: v("sizeW"), sizeH: v("sizeH"), rotation: v("rotation"), feather: v("feather"), cornerRadius: v("cornerRadius") };
 }
 
+/** Time of the frame on the outermost timeline, also inside compound clips (evaluation is synchronous). */
+let frameSeconds = 0;
+const clipClock = (el: Element, t: number): ClipClock => ({ localSeconds: t - el.start, durationSeconds: el.duration, timelineSeconds: frameSeconds });
+
 type Visual = Exclude<Element, { type: "audio" | "adjustment" }>;
 
 function common(el: Visual, t: number, size: RenderSize): LayerCommon & { scale: number } {
   const look = animatedLook(el, t);
-  const { effects, motion } = resolveEffects(look.effects, { localSeconds: t - el.start, durationSeconds: el.duration });
+  const { effects, motion } = resolveEffects(look.effects, clipClock(el, t));
   return {
     elementId: el.id,
     cx: (evaluateProperty(el, "x", t) + motion.x) * size.width,
@@ -503,9 +511,8 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
     }
     case "adjustment": {
       const look = animatedLook(el, t);
-      // An adjustment layer has no picture of its own to move, so only the passes count.
-      const { effects } = resolveEffects(look.effects, { localSeconds: t - el.start, durationSeconds: el.duration });
-      return { kind: "adjustment", elementId: el.id, opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))), color: resolveColor(look.color), effects };
+      const { effects, motion } = resolveEffects(look.effects, clipClock(el, t));
+      return { kind: "adjustment", elementId: el.id, opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))), color: resolveColor(look.color), effects: [...effects, ...motionPasses(motion)] };
     }
     default:
       return null;
@@ -529,7 +536,7 @@ function mainLayers(project: Project, t: number, size: RenderSize, opts: SceneOp
     const half = tr.durationSeconds / 2;
     if (t >= cut - half - EPS && t < cut + half - EPS) {
       const asMedia = (el: Element) => (el.type === "video" || el.type === "image" ? mediaLayer(project, el, t, size, true) : el.type === "compound" ? groupLayer(project, el, t, size, opts) : null);
-      return [{ kind: "transition", elementId: tr.id, type: tr.type, progress: Math.max(0, Math.min(1, (t - (cut - half)) / tr.durationSeconds)), from: asMedia(from), to: asMedia(to) }];
+      return [{ kind: "transition", elementId: tr.id, type: tr.type, progress: Math.max(0, Math.min(1, (t - (cut - half)) / tr.durationSeconds)), ...(tr.params && { params: tr.params }), ...(tr.easing && { easing: tr.easing }), from: asMedia(from), to: asMedia(to) }];
     }
   }
   for (const id of main.elementIds) {
@@ -544,6 +551,7 @@ function mainLayers(project: Project, t: number, size: RenderSize, opts: SceneOp
 
 /** Everything the compositor needs to draw one frame, bottom layer first. */
 export function evaluateScene(project: Project, timeSeconds: number, size: RenderSize, opts: SceneOptions = {}): Scene {
+  if (!nesting) frameSeconds = timeSeconds;
   const layers: SceneLayer[] = mainLayers(project, timeSeconds, size, opts);
   for (let i = 1; i < project.tracks.length; i++) {
     const track = project.tracks[i];

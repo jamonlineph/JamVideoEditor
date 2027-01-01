@@ -1,3 +1,11 @@
+export interface EffectParamDef {
+  name: string;
+  type: "number" | "boolean" | "color";
+  min?: number;
+  max?: number;
+  default: number | boolean | string;
+}
+
 /** Optional facts about an item, for finding and sorting it. */
 export interface CatalogExtras {
   /** Shown together in the library (falls back to `category`). */
@@ -8,6 +16,8 @@ export interface CatalogExtras {
   aliases?: string[];
   /** What must exist before the item can be drawn. */
   needs?: "subjectMask"[];
+  /** What can be adjusted on it, beyond what `data` already lists. */
+  settings?: EffectParamDef[];
 }
 
 export interface CatalogItem<D = Record<string, unknown>> extends CatalogExtras {

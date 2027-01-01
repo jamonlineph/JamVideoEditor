@@ -105,11 +105,49 @@ const SOURCES = { "effects/chroma_key": "green", "effects/denoise": "noisy", "ef
 /** Looks that come and go need their own moments, or their picture shows nothing. */
 const TIMES = { "effects/glitch": [0.04, 0.62, 1.2] };
 
+/** The building blocks of effect recipes (core/render/effectRecipes.ts): not in the catalog, but drawn and checked like looks. */
+const PASSES = [
+  ["transform_repeat", "pass.transform", { x: 0.2, scale: 0.6, rotation: 15, edge: "repeat" }],
+  ["transform_mirror", "pass.transform", { x: 0.2, scale: 0.6, rotation: 15, edge: "mirror" }],
+  ["transform_transparent", "pass.transform", { x: 0.1, scale: 0.6, rotation: 15, edge: "transparent" }],
+  ["reveal_line", "pass.reveal", { progress: 0.5, shape: "line", angle: 30, softness: 0.2 }],
+  ["reveal_circle", "pass.reveal", { progress: 0.5, shape: "circle", softness: 0.02 }],
+  ["reveal_clock", "pass.reveal", { progress: 0.4, shape: "clock", softness: 0.02 }],
+  ["reveal_noise", "pass.reveal", { progress: 0.5, shape: "noise", softness: 0.1 }],
+  ["tile", "pass.tile", { columns: 3, rows: 3, gap: 0.05 }],
+  ["tile_mirror", "pass.tile", { columns: 2, rows: 2, mirror: 1 }],
+  ["overlay_mix", "pass.overlay", { color: "#FF3B5C", blend: "mix" }, 50],
+  ["overlay_screen", "pass.overlay", { color: "#FF3B5C", blend: "screen" }, 80],
+  ["overlay_multiply", "pass.overlay", { color: "#FF3B5C", blend: "multiply" }, 80],
+  ["overlay_add", "pass.overlay", { color: "#FF3B5C", blend: "add" }, 80],
+  ["rays", "pass.rays", { color: "#FFE9B0", x: 0.9, y: 0 }],
+  ["particles", "pass.particles", { color: "#FFF4D0", density: 14, size: 0.6 }],
+].map(([id, effectId, params, intensity = 100]) => ({ id, name: id.replaceAll("_", " "), category: "recipes", data: { effectId, params, intensity } }));
+/** Transitions with settings changed, and building blocks for transitions. */
+const MOVES = [
+  ["wipe_diagonal_soft", "wipe_left", { angle: 30, softness: 60 }],
+  ["slide_diagonal", "slide_left", { angle: 225 }],
+  ["push_overshoot", "push_left", { angle: 0 }, "overshoot"],
+  ["whip_down", "whip_pan", { angle: 90, blur: 100 }],
+  ["zoom_spring", "zoom_out", { amount: 200 }, "spring"],
+  ["cube", "pass.cube", {}],
+].map(([id, type, params, easing]) => ({ id, name: id.replaceAll("_", " "), category: "settings", data: { type, params, easing } }));
+KINDS.transitionSettings = {
+  times: KINDS.transitions.times,
+  items: MOVES,
+  apply: (c, item, s) => {
+    const { type, params, easing } = item.data;
+    core.addMediaToTimeline(c, c.draft.media[s.b], { durationSeconds: CLIP, transform: { fit: "cover" } });
+    core.addTransition(c, { fromElementId: s.clip, type, durationSeconds: 1, params, easing });
+  },
+};
+KINDS.passes = { times: [1], items: PASSES, apply: (c, item, s) => core.applyEffect(c, c.draft.elements[s.clip], item.data) };
+
 const groupOf = (kind, item) => `${kind}-${(item.group ?? item.category).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
 /** Every look to draw: `{ key, kind, item, group, times }`. Throws for a catalog this file does not know. */
 export function allLooks() {
-  return core.CATALOG_KINDS.filter((kind) => !NOT_LOOKS.includes(kind)).flatMap((kind) => {
+  return [...core.CATALOG_KINDS.filter((kind) => !NOT_LOOKS.includes(kind)), "passes", "transitionSettings"].flatMap((kind) => {
     const def = KINDS[kind];
     if (!def) throw new Error(`scripts/gallery/looks.mjs does not know how to draw the "${kind}" catalog`);
     return (def.items ?? core.CATALOG[kind].items).map((item) => ({ key: `${kind}/${item.id}`, kind, item, group: groupOf(kind, item), times: TIMES[`${kind}/${item.id}`] ?? def.times, source: SOURCES[`${kind}/${item.id}`] ?? "a" })).filter((l) => !SKIP.has(l.key));

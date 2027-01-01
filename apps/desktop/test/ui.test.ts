@@ -180,6 +180,22 @@ describe("desktop app", () => {
     await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].transform.scale === 1`);
   });
 
+  it("changes the direction of a wipe in the inspector", async () => {
+    const [first] = await mainIds();
+    await app.call("addTransition", { fromElementId: first, type: "wipe_left" });
+    await app.call("setSelection", { elementIds: [first] });
+    expect(await app.eval(clickButton("Effects", ".inspector-tabs"))).toBe(true);
+    await app.waitFor(`document.querySelector(".panel-list")?.textContent.includes("Transitions")`);
+    expect(await app.eval(clickButton("Transitions", ".panel-list"))).toBe(true);
+    await app.waitFor(`[...document.querySelectorAll(".inspector .field label")].some((l) => l.textContent === "Direction")`);
+    expect(await app.eval(setSlider("Direction", 90))).toBe(true);
+    const tr = `window.jamcut.live.state.project.transitions[0]`;
+    await app.waitFor(`${tr}.params?.angle === 90`);
+    expect(await app.eval(setSlider("Softness", 40))).toBe(true);
+    await app.waitFor(`${tr}.params.softness === 40 && ${tr}.params.angle === 90`);
+    await app.call("addTransition", { fromElementId: first, type: "none" });
+  });
+
   it("changes several selected clips as one undo step", async () => {
     const before = await project();
     const ids = Object.values(before.elements).filter((e) => "opacity" in e).map((e) => e.id as string);

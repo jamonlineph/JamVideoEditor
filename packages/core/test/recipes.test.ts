@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  addMediaToTimeline, applyEffect, effectEase, evaluateEnvelope, evaluateScene, migrateProject, resolveEffects, setSpeed, trimElement,
-  type ClipClock, type EffectInstance, type EffectRecipe, type EffectTiming, type Envelope, type MediaLayer, type Scene,
+  EFFECT_RECIPES, addAdjustmentLayer, addMediaToTimeline, applyEffect, createCompound, effectEase, evaluateEnvelope, evaluateScene, migrateProject, motionPasses, resolveEffects, setSpeed, trimElement,
+  type ClipClock, type EffectInstance, type EffectRecipe, type EffectTiming, type Envelope, type MediaLayer, type ResolvedEffect, type Scene, type SceneLayer,
 } from "../src/index.js";
 import { makeSession } from "./fixtures.js";
 
@@ -91,6 +91,59 @@ describe("resolved effects", () => {
   });
 });
 
+describe("recipes of catalog effects", () => {
+  const at = (effectId: string, t: number, extra: Partial<EffectInstance> = {}) =>
+    resolveEffects([{ instanceId: "fx", effectId, intensity: 100, params: {}, ...extra }], { localSeconds: 0, durationSeconds: 4, timelineSeconds: t }).effects;
+
+  it("keeps Zoom Pulse, Flash and Camera Shake on the timeline's clock", () => {
+    expect(at("zoom_pulse", 0.5)[0]).toMatchObject({ effectId: "pass.transform", params: { scale: 1.045, x: 0, y: 0 } });
+    expect(at("zoom_pulse", 0.25)).toEqual([]);
+    expect(at("zoom_pulse", 0.5, { intensity: 50 })[0].params.scale).toBeCloseTo(1.0225);
+    expect(at("flash", 1)[0]).toMatchObject({ effectId: "pass.overlay", intensity: 100 });
+    expect(at("flash", 0.25)).toEqual([]);
+    expect(at("flash", 1, { params: { frequency: 0 } })).toEqual([]);
+    const moves = [0.1, 0.2, 0.3].map((t) => at("shake", t)[0].params);
+    expect(new Set(moves.map((m) => m.x)).size).toBe(3);
+    for (const m of moves) {
+      expect(m.scale).toBeCloseTo(1.027);
+      // Never further than the zoom hides.
+      expect(Math.abs(m.x as number)).toBeLessThanOrEqual(0.012 + 1e-9);
+    }
+  });
+
+  it("fades a looping effect with its timing instead of replacing the loop", () => {
+    const timing = { mode: "out", seconds: 1, easing: "linear" } as const;
+    const run = (local: number) => resolveEffects([{ instanceId: "fx", effectId: "flash", intensity: 100, params: {}, timing }], { localSeconds: local, durationSeconds: 4, timelineSeconds: 1 }).effects;
+    expect(run(2)).toEqual([]);
+    expect(run(3.5)[0].intensity).toBeCloseTo(50);
+  });
+
+  it("moves what is below an adjustment layer", () => {
+    expect(motionPasses({ scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 })).toEqual([]);
+    expect(motionPasses({ scale: 1.2, x: 0.1, y: 0, rotation: 5, opacity: 0.25 })).toMatchObject([
+      { effectId: "pass.transform", params: { scale: 1.2, x: 0.1, rotation: 5 } },
+      { effectId: "pass.overlay", intensity: 75, params: { color: "#000000" } },
+    ]);
+  });
+
+  it("gives the same effect on a clip, an adjustment layer and inside a compound clip", () => {
+    const s = makeSession();
+    const id = s.transact("add", "t", (c) => {
+      const lead = addMediaToTimeline(c, c.draft.media.med_img, { durationSeconds: 1 });
+      const el = addMediaToTimeline(c, c.draft.media.med_a, {});
+      applyEffect(c, c.draft.elements[el.id], { effectId: "zoom_pulse" });
+      const adj = addAdjustmentLayer(c, { start: 0, duration: 5 });
+      applyEffect(c, c.draft.elements[adj.id], { effectId: "zoom_pulse" });
+      return { el: el.id, lead: lead.id };
+    }).result;
+    const find = (layers: SceneLayer[]): ResolvedEffect[] => layers.flatMap((l) => (l.kind === "group" ? find(l.layers) : l.kind === "media" || l.kind === "adjustment" ? l.effects : []));
+    const before = find(evaluateScene(s.state, 2.45, SIZE).layers);
+    expect(before.map((fx) => fx.params.scale)).toEqual([before[0].params.scale, before[0].params.scale]);
+    s.transact("compound", "t", (c) => void createCompound(c, [id.lead, id.el]));
+    expect(find(evaluateScene(s.state, 2.45, SIZE).layers).map((fx) => fx.params.scale)).toEqual(before.map((fx) => fx.params.scale));
+  });
+});
+
 describe("timed effects in a scene", () => {
   const LINEAR = { easing: "linear", seconds: 1 } as const;
   function clip(mode: EffectTiming["mode"], change?: (s: ReturnType<typeof makeSession>, id: string) => void) {
@@ -121,9 +174,21 @@ describe("timed effects in a scene", () => {
   });
 });
 
+it("draws a project saved before transitions had settings exactly as before", () => {
+  const saved = JSON.parse(fs.readFileSync(new URL("./fixtures-data/project-v4.json", import.meta.url), "utf8")) as { project: unknown; size: typeof SIZE; scenes: Scene[] };
+  expect((saved.project as { schemaVersion: number }).schemaVersion).toBe(4);
+  const project = migrateProject(saved.project);
+  for (const scene of saved.scenes) expect(JSON.parse(JSON.stringify(evaluateScene(project, scene.timeSeconds, saved.size)))).toEqual(scene);
+});
+
 it("draws a project saved before effects had timing exactly as before", () => {
   const saved = JSON.parse(fs.readFileSync(new URL("./fixtures-data/project-v3.json", import.meta.url), "utf8")) as { project: unknown; size: typeof SIZE; scenes: Scene[] };
   expect((saved.project as { schemaVersion: number }).schemaVersion).toBe(3);
   const project = migrateProject(saved.project);
-  for (const scene of saved.scenes) expect(JSON.parse(JSON.stringify(evaluateScene(project, scene.timeSeconds, saved.size)))).toEqual(scene);
+  // Effects that became recipes since are saved under their old name; their pictures are compared in gallery.test.ts.
+  const draws = (fx: ResolvedEffect, time: number) => (EFFECT_RECIPES[fx.effectId] ? resolveEffects([fx], { localSeconds: time, durationSeconds: 1, timelineSeconds: time }).effects : [fx]);
+  for (const scene of saved.scenes) {
+    const expected = JSON.parse(JSON.stringify(scene), (key, value) => (key === "effects" ? value.flatMap((fx: ResolvedEffect) => draws(fx, scene.timeSeconds)) : value));
+    expect(JSON.parse(JSON.stringify(evaluateScene(project, scene.timeSeconds, saved.size)))).toEqual(JSON.parse(JSON.stringify(expected)));
+  }
 });

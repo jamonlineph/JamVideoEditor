@@ -103,8 +103,8 @@ export function matchesSearch(item: CatalogItem<unknown>, query: string): boolea
 }
 
 /** What a list shows of an item: everything but its data. */
-function summary({ id, name, category, description, group, aliases, tags, needs }: CatalogItem<unknown>) {
-  return { id, name, category, ...(description && { description }), ...(group && { group }), ...(aliases && { aliases }), ...(tags && { tags }), ...(needs && { needs }) };
+function summary({ id, name, category, description, group, aliases, tags, needs, settings }: CatalogItem<unknown>) {
+  return { id, name, category, ...(description && { description }), ...(group && { group }), ...(aliases && { aliases }), ...(tags && { tags }), ...(needs && { needs }), ...(settings && { settings }) };
 }
 
 export function listCatalog(kind: CatalogKind, opts: { query?: string; category?: string; offset?: number; limit?: number; includeData?: boolean } = {}) {

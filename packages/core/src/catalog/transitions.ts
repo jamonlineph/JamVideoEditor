@@ -1,4 +1,24 @@
-import type { CatalogExtras, CatalogItem } from "./types.js";
+import type { CatalogExtras, CatalogItem, EffectParamDef } from "./types.js";
+
+const P = (name: string, min: number, max: number, def: number): EffectParamDef => ({ name, type: "number", min, max, default: def });
+/** Direction of travel in degrees: 0 right, 90 down, 180 left, 270 up. */
+const angle = (def: number) => P("angle", 0, 360, def);
+
+/** What each transition lets you adjust. The defaults are the look it always had. */
+const SETTINGS: Record<string, EffectParamDef[]> = {
+  slide_left: [angle(180)],
+  slide_right: [angle(0)],
+  slide_up: [angle(270)],
+  slide_down: [angle(90)],
+  push_left: [angle(180)],
+  push_up: [angle(270)],
+  whip_pan: [angle(180), P("blur", 0, 100, 50)],
+  wipe_left: [angle(180), P("softness", 0, 100, 4)],
+  circle_reveal: [P("softness", 0, 100, 1)],
+  zoom_in: [P("amount", 0, 300, 100)],
+  zoom_out: [P("amount", 0, 300, 100)],
+  spin: [P("turns", -3, 3, 1), P("amount", 0, 300, 140)],
+};
 
 const TRANSITIONS: [string, string, string, CatalogExtras?][] = [
   ["dissolve", "Dissolve", "basic"],
@@ -23,5 +43,5 @@ const TRANSITIONS: [string, string, string, CatalogExtras?][] = [
 
 export const TRANSITIONS_CATALOG: CatalogItem<{ defaultDurationSeconds: number }>[] = [
   { id: "none", name: "None", category: "basic", data: { defaultDurationSeconds: 0 } },
-  ...TRANSITIONS.map(([id, name, category, extras]) => ({ id, name, category, ...extras, data: { defaultDurationSeconds: category === "motion" || id === "flash" ? 0.3 : 0.5 } })),
+  ...TRANSITIONS.map(([id, name, category, extras]) => ({ id, name, category, ...extras, ...(SETTINGS[id] && { settings: SETTINGS[id] }), data: { defaultDurationSeconds: category === "motion" || id === "flash" ? 0.3 : 0.5 } })),
 ];

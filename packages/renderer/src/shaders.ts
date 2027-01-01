@@ -1,3 +1,5 @@
+import { EFFECT_RECIPES } from "@jamcut/core";
+
 /**
  * GLSL ES 3.00 sources. Convention: texture row 0 is the TOP of the image everywhere
  * (uploads, framebuffers and readPixels), so pixel y maps straight to clip y without flipping.
@@ -242,6 +244,12 @@ float noise1(float x) {
   float f = fract(x);
   return mix(hash(vec2(i, 0.37)), hash(vec2(i + 1.0, 0.37)), f * f * (3.0 - 2.0 * f));
 }
+float valueNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 vec3 hueColor(float deg) {
   vec3 k = mod(vec3(5.0, 3.0, 1.0) + deg / 60.0, 6.0);
   return 1.0 - clamp(min(k, 4.0 - k), 0.0, 1.0);
@@ -318,9 +326,6 @@ void main() {
     vec3 tint = mix(hueColor(uParams.x), vec3(1.0, 0.9, 0.7), 0.25) * leak * c.a;
     c.rgb = 1.0 - (1.0 - c.rgb) * (1.0 - tint);       // screen
     c.rgb = min(c.rgb, vec3(c.a));
-#elif EFFECT_TYPE == 14 // flash: Hz
-    float pulse = uParams.x > 0.0 ? pow(0.5 + 0.5 * cos(TAU * uParams.x * uSeconds), 12.0) : 0.0;
-    c.rgb = mix(c.rgb, vec3(c.a), pulse * uAmount);
 #elif EFFECT_TYPE == 15 // VHS: tracking 0..1, noise 0..1
     float frame = floor(uSeconds * 30.0);
     float line = floor(vUv.y / uTexel.y);
@@ -368,15 +373,6 @@ void main() {
     float k = uParams.x * 0.65;
     vec2 q = p * (1.0 - k + k * r2) * max(aspect(), 1.0) / vec2(aspect(), 1.0);
     c = mix(c, sampleOr(q * 0.5 + 0.5, vec4(0.0)), uAmount);
-#elif EFFECT_TYPE == 20 // camera shake: strength 0..1, Hz
-    float t = uSeconds * max(uParams.y, 0.1);
-    float s = uParams.x * uAmount;
-    vec2 off = vec2(noise1(t) - 0.5, noise1(t + 31.7) - 0.5) * s * 0.08;
-    float zoom = 1.0 + s * 0.09;
-    c = texture(uTex, (vUv - 0.5) / zoom + 0.5 + off / zoom);
-#elif EFFECT_TYPE == 21 // zoom pulse: strength 0..1, Hz
-    float pulse = uParams.y > 0.0 ? pow(0.5 + 0.5 * cos(TAU * uParams.y * uSeconds), 4.0) : 0.0;
-    c = texture(uTex, (vUv - 0.5) / (1.0 + uParams.x * 0.3 * pulse * uAmount) + 0.5);
 #elif EFFECT_TYPE == 22 // denoise: strength 0..1 (edge-preserving)
     vec4 sum = vec4(0.0);
     float wsum = 0.0;
@@ -404,6 +400,70 @@ void main() {
     vec3 despilled = clamp(fromYCbCr(dot(rgb, LUMA), cc - dir * toward * uParams2.y), 0.0, 1.0);
     float alpha = mix(1.0, keep, uAmount);
     c = vec4(mix(rgb, despilled, uAmount) * c.a * alpha, c.a * alpha);
+#elif EFFECT_TYPE == 30 // transform: x, y, scale, radians; params2 = edge 0 clamp, 1 repeat, 2 mirror, 3 transparent
+    vec2 p = (vUv - 0.5 - uParams.xy) * vec2(aspect(), 1.0);
+    float cs = cos(uParams.w);
+    float sn = sin(uParams.w);
+    p = vec2(p.x * cs + p.y * sn, p.y * cs - p.x * sn) / max(uParams.z, 1e-4);
+    vec2 q = p / vec2(aspect(), 1.0) + 0.5;
+    if (uParams2.x > 2.5) {
+      // Distance to the nearest edge in output pixels, for a smooth border.
+      vec2 inside = min(q, 1.0 - q) * uParams.z / uTexel;
+      c = texture(uTex, q) * clamp(min(inside.x, inside.y) + 0.5, 0.0, 1.0);
+    } else {
+      if (uParams2.x > 1.5) q = 1.0 - abs(1.0 - mod(q, 2.0));
+      else if (uParams2.x > 0.5) q = fract(q);
+      c = texture(uTex, q);
+    }
+#elif EFFECT_TYPE == 31 // reveal: progress, shape 0 line, 1 circle, 2 clock, 3 noise; radians, softness
+    vec2 p = (vUv - 0.5) * vec2(aspect(), 1.0);
+    float d; // 0 where the reveal starts .. 1 where it ends
+    if (uParams.y < 0.5) {
+      vec2 dir = vec2(cos(uParams.z), sin(uParams.z));
+      float reach = 0.5 * (abs(dir.x) * aspect() + abs(dir.y));
+      d = dot(p, dir) / reach * 0.5 + 0.5;
+    } else if (uParams.y < 1.5) d = length(p) / (0.5 * length(vec2(aspect(), 1.0)));
+    else if (uParams.y < 2.5) d = fract((atan(p.x, -p.y) - uParams.z) / TAU + 1.0);
+    else d = valueNoise(vUv * vec2(aspect(), 1.0) * 9.0);
+    float soft = max(uParams.w, 0.002);
+    float shown = 1.0 - smoothstep(0.0, soft, d - uParams.x * (1.0 + soft) + soft);
+    c *= mix(1.0, shown, uAmount);
+#elif EFFECT_TYPE == 32 // tile: columns, rows, gap, mirror
+    vec2 g = vUv * max(uParams.xy, 1.0);
+    vec2 cell = floor(g);
+    vec2 f = fract(g);
+    if (uParams.w > 0.5) f = mix(f, 1.0 - f, mod(cell, 2.0));
+    vec2 q = (f - 0.5) / max(1.0 - uParams.z, 0.01) + 0.5;
+    c = mix(c, sampleOr(q, vec4(0.0)), uAmount);
+#elif EFFECT_TYPE == 33 // overlay: rgb, blend 0 mix, 1 screen, 2 multiply, 3 add
+    vec3 tint = uParams.rgb * c.a;
+    vec3 over = uParams.w < 0.5 ? tint : uParams.w < 1.5 ? c.rgb + tint - c.rgb * uParams.rgb : uParams.w < 2.5 ? c.rgb * uParams.rgb : min(c.rgb + tint, vec3(c.a));
+    c.rgb = mix(c.rgb, over, uAmount);
+#elif EFFECT_TYPE == 34 // rays: x, y, count, length; params2 = rgb, phase
+    vec2 p = (vUv - uParams.xy) * vec2(aspect(), 1.0);
+    float a = atan(p.y, p.x) / TAU;
+    // Two rings of beams turning against each other, whole numbers so they close.
+    float n = max(floor(uParams.z), 1.0);
+    float beams = pow(0.5 + 0.5 * cos(TAU * (a * n + uParams2.w)), 6.0) * 0.6 + pow(0.5 + 0.5 * cos(TAU * (a * (n + 3.0) - uParams2.w * 0.7)), 10.0) * 0.5;
+    float fall = 1.0 - smoothstep(0.0, max(uParams.w, 0.01) * length(vec2(aspect(), 1.0)), length(p));
+    vec3 light = uParams2.rgb * (beams * fall + fall * fall * 0.35) * uAmount * c.a;
+    c.rgb = c.rgb + light - c.rgb * min(light, vec3(1.0));
+    c.rgb = min(c.rgb, vec3(c.a));
+#elif EFFECT_TYPE == 35 // particles: density, size, phase, seed; params2 = rgb
+    vec2 g = vUv * vec2(aspect(), 1.0) * max(uParams.x, 1.0) + vec2(0.0, uParams.z);
+    float glow = 0.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 cell = floor(g) + vec2(float(x), float(y));
+        vec2 at = cell + vec2(hash(cell + uParams.w), hash(cell.yx + uParams.w + 5.3));
+        float big = hash(cell + uParams.w + 11.9);
+        float twinkle = 0.6 + 0.4 * sin(TAU * (uParams.z * 0.5 + hash(cell + uParams.w + 23.1)));
+        float r = uParams.y * (0.25 + 0.75 * big) * 0.5;
+        glow += step(0.35, big) * twinkle * (1.0 - smoothstep(r * 0.2, max(r, 1e-3), distance(g, at)));
+      }
+    }
+    vec3 light = uParams2.rgb * min(glow, 1.0) * uAmount * c.a;
+    c.rgb = min(c.rgb + light - c.rgb * light / max(c.a, 1e-4), vec3(c.a));
 #endif
   outColor = c;
 }`;
@@ -480,12 +540,44 @@ uniform sampler2D uFrom;
 uniform sampler2D uTo;
 uniform float uProgress;
 uniform float uAspect;
+uniform float uEased;    // progress with the easing applied; spring and overshoot pass 1
+uniform vec4 uParams;    // the transition's settings
 in vec2 vUv;
 out vec4 outColor;
 
+bool inFrame(vec2 q) { return q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1.0; }
+vec2 mirrored(vec2 q) { return 1.0 - abs(1.0 - mod(q, 2.0)); }
+// Direction of an angle (radians, 0 right, a quarter turn down), exact for the four straight ones.
+vec2 direction(float a) { vec2 d = vec2(cos(a), sin(a)); return mix(d, vec2(0.0), lessThan(abs(d), vec2(1e-5))); }
+// How far a picture moves, in uv, to leave the frame in a direction.
+vec2 travel(float a) {
+  vec2 d = direction(a);
+  float far = min(abs(d.x) > 0.0 ? uAspect / abs(d.x) : 1e6, abs(d.y) > 0.0 ? 1.0 / abs(d.y) : 1e6);
+  return d * far / vec2(uAspect, 1.0);
+}
+// 0 at the edge a direction points away from, 1 at the edge it points to.
+float along(vec2 uv, float a) {
+  vec2 d = direction(a);
+  return dot((uv - 0.5) * vec2(uAspect, 1.0), d) / (abs(d.x) * uAspect + abs(d.y)) + 0.5;
+}
+// A flat picture turned around the vertical axis (radians) and seen from the front. xy = uv in it, z = how far back, w = 1 if hit.
+// It sits 'depth' in front of the axis, so four of them a quarter turn apart make a cube.
+vec4 turned(vec2 uv, float turn, float depth, float back) {
+  const float eye = 2.2;
+  vec3 ray = vec3((uv - 0.5) * 2.0, eye);
+  vec3 origin = vec3(0.0, 0.0, -eye - depth - back);
+  vec3 normal = vec3(sin(turn), 0.0, -cos(turn));
+  float facing = dot(ray, normal);
+  if (facing > -1e-4) return vec4(0.0);
+  float t = (depth - dot(origin, normal)) / facing;
+  vec3 hit = origin + ray * t;
+  vec2 q = vec2(dot(hit, vec3(cos(turn), 0.0, sin(turn))), hit.y) * 0.5 + 0.5;
+  return vec4(q, t, inFrame(q) ? 1.0 : 0.0);
+}
+
 void main() {
   float p = uProgress;
-  float e = p * p * (3.0 - 2.0 * p);
+  float e = uEased;
   vec2 uv = vUv;
   vec4 a = texture(uFrom, uv);
   vec4 b = texture(uTo, uv);
@@ -494,31 +586,33 @@ void main() {
   c = p < 0.5 ? mix(a, vec4(0.0, 0.0, 0.0, 1.0), p * 2.0) : mix(vec4(0.0, 0.0, 0.0, 1.0), b, p * 2.0 - 1.0);
 #elif TRANSITION_TYPE == 2
   c = p < 0.5 ? mix(a, vec4(1.0), p * 2.0) : mix(vec4(1.0), b, p * 2.0 - 1.0);
-#elif TRANSITION_TYPE == 3
-  c = uv.x >= 1.0 - e ? texture(uTo, uv - vec2(1.0 - e, 0.0)) : a;                  // slide_left
-#elif TRANSITION_TYPE == 4
-  c = uv.x < e ? texture(uTo, uv + vec2(1.0 - e, 0.0)) : a;                          // slide_right
-#elif TRANSITION_TYPE == 5
-  c = uv.y >= 1.0 - e ? texture(uTo, uv - vec2(0.0, 1.0 - e)) : a;                  // slide_up
-#elif TRANSITION_TYPE == 6
-  c = uv.y < e ? texture(uTo, uv + vec2(0.0, 1.0 - e)) : a;                          // slide_down
-#elif TRANSITION_TYPE == 7
-  c = uv.x < 1.0 - e ? texture(uFrom, uv + vec2(e, 0.0)) : texture(uTo, uv - vec2(1.0 - e, 0.0)); // push_left
-#elif TRANSITION_TYPE == 8
-  c = uv.y < 1.0 - e ? texture(uFrom, uv + vec2(0.0, e)) : texture(uTo, uv - vec2(0.0, 1.0 - e)); // push_up
+#elif TRANSITION_TYPE == 3 // slide: the next clip moves in over this one
+  vec2 v = travel(uParams.x);
+  vec2 q = uv + v * (1.0 - e);
+  c = inFrame(q) ? texture(uTo, q) : e > 1.0 ? texture(uTo, mirrored(q)) : a;
+#elif TRANSITION_TYPE == 7 // push: the next clip pushes this one out
+  vec2 v = travel(uParams.x);
+  vec2 q = uv + v * (1.0 - e);
+  vec2 r = uv - v * e;
+  c = inFrame(q) ? texture(uTo, q) : inFrame(r) ? texture(uFrom, r) : e > 1.0 ? texture(uTo, mirrored(q)) : texture(uFrom, mirrored(r));
 #elif TRANSITION_TYPE == 9
-  c = mix(texture(uFrom, (uv - 0.5) / (1.0 + e) + 0.5), b, smoothstep(0.2, 0.8, p));             // zoom_in
+  c = mix(texture(uFrom, (uv - 0.5) / max(1.0 + e * uParams.x, 0.01) + 0.5), b, smoothstep(0.2, 0.8, p));             // zoom_in
 #elif TRANSITION_TYPE == 10
-  c = mix(a, texture(uTo, (uv - 0.5) / (2.0 - e) + 0.5), smoothstep(0.2, 0.8, p));              // zoom_out
-#elif TRANSITION_TYPE == 11
-  c = mix(a, b, smoothstep(-0.02, 0.02, uv.x - (1.0 - e)));                                      // wipe_left
+  c = mix(a, texture(uTo, (uv - 0.5) / max(1.0 + (1.0 - e) * uParams.x, 0.01) + 0.5), smoothstep(0.2, 0.8, p));              // zoom_out
+#elif TRANSITION_TYPE == 11 // wipe: an edge crosses the frame, softness is half its width
+    float soft = max(uParams.y, 0.0005);
+    // A wide edge starts and ends outside the frame.
+    float at = e + (2.0 * e - 1.0) * max(soft - 0.02, 0.0);
+    c = mix(a, b, smoothstep(-soft, soft, at - along(uv, uParams.x)));
 #elif TRANSITION_TYPE == 12 // circle_reveal
     float d = length((uv - 0.5) * vec2(uAspect, 1.0));
     float r = e * length(vec2(uAspect, 1.0)) * 0.5;
-    c = mix(b, a, smoothstep(-0.005, 0.005, d - r));
+    float soft = max(uParams.x, 0.0005);
+    r += (2.0 * e - 1.0) * max(soft - 0.005, 0.0);
+    c = mix(b, a, smoothstep(-soft, soft, d - r));
 #elif TRANSITION_TYPE == 13 // spin: turn and zoom out, then in
-    float ang = e * 6.2831853;
-    float zoom = 1.0 + sin(3.14159 * p) * 1.4;
+    float ang = e * 6.2831853 * uParams.x;
+    float zoom = 1.0 + sin(3.14159 * p) * uParams.y;
     vec2 q = (uv - 0.5) * vec2(uAspect, 1.0) * zoom;
     q = vec2(q.x * cos(ang) - q.y * sin(ang), q.x * sin(ang) + q.y * cos(ang)) / vec2(uAspect, 1.0) + 0.5;
     bool inside = q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1.0;
@@ -548,15 +642,26 @@ void main() {
     c = p < 0.5 ? from : to;
 #elif TRANSITION_TYPE == 16 // whip_pan: fast push with motion blur
     vec4 s = vec4(0.0);
-    float blur = sin(3.14159 * p) * 0.12;
+    vec2 v = travel(uParams.x);
+    vec2 blur = v * sin(3.14159 * p) * uParams.y;
     for (int i = -6; i <= 6; i++) {
-      vec2 w = uv + vec2(float(i) / 6.0 * blur, 0.0);
-      s += w.x < 1.0 - e ? texture(uFrom, w + vec2(e, 0.0)) : texture(uTo, w - vec2(1.0 - e, 0.0));
+      vec2 w = uv + float(i) / 6.0 * blur;
+      s += along(w, uParams.x) > e ? texture(uFrom, w - v * e) : texture(uTo, w + v * (1.0 - e));
     }
     c = s / 13.0;
 #elif TRANSITION_TYPE == 17 // flash: cut under a white flash
     float w = pow(1.0 - abs(2.0 * p - 1.0), 2.0);
     c = mix(p < 0.5 ? a : b, vec4(1.0), w);
+#elif TRANSITION_TYPE == 20 // pass.cube: both clips are neighbouring faces of a turning cube
+    float turn = e * 1.5707963 * (uParams.x < 0.0 ? -1.0 : 1.0);
+    float back = sin(3.14159 * p) * 0.5;
+    vec4 f = turned(uv, -turn, 1.0, back);
+    vec4 g = turned(uv, (uParams.x < 0.0 ? -1.5707963 : 1.5707963) - turn, 1.0, back);
+    vec4 near = vec4(0.0, 0.0, 0.0, 1.0);
+    bool useTo = g.w > 0.5 && (f.w < 0.5 || g.z < f.z);
+    if (useTo) near = vec4(texture(uTo, g.xy).rgb * (0.55 + 0.45 * abs(cos((1.0 - e) * 1.5707963))), 1.0);
+    else if (f.w > 0.5) near = vec4(texture(uFrom, f.xy).rgb * (0.55 + 0.45 * abs(cos(e * 1.5707963))), 1.0);
+    c = near;
 #else
   c = mix(a, b, p);
 #endif
@@ -572,20 +677,21 @@ export const TRANSITION_TYPES: Record<string, number> = {
   fade_white: 2,
   flash: 17,
   slide_left: 3,
-  slide_right: 4,
-  slide_up: 5,
-  slide_down: 6,
+  slide_right: 3,
+  slide_up: 3,
+  slide_down: 3,
   push_left: 7,
   whip_pan: 16,
-  push_up: 8,
+  push_up: 7,
   zoom_in: 9,
   zoom_out: 10,
   wipe_left: 11,
   circle_reveal: 12,
+  "pass.cube": 20,
 };
 
 /** Transition ids drawn with their own shader (others fall back to a dissolve). */
-export const NATIVE_TRANSITIONS = Object.keys(TRANSITION_TYPES);
+export const NATIVE_TRANSITIONS = Object.keys(TRANSITION_TYPES).filter((id) => !id.startsWith("pass."));
 
 export const BLEND_MODES: Record<string, number> = {
   normal: 0,
@@ -602,7 +708,7 @@ export const BLEND_MODES: Record<string, number> = {
   add: 11,
 };
 
-/** Effect ids drawn by effectShader (blur and glow also use the separable blur pass). */
+/** Effects and recipe passes (see core/render/effectRecipes.ts) drawn by effectShader (blur and glow also use the separable blur pass). */
 export const EFFECT_TYPES: Record<string, number> = {
   vignette: 1,
   sharpen: 2,
@@ -616,23 +722,26 @@ export const EFFECT_TYPES: Record<string, number> = {
   tilt_shift: 10,
   glow: 11,
   light_leak: 13,
-  flash: 14,
   vhs: 15,
   glitch: 16,
   halftone: 17,
   kaleidoscope: 18,
   fisheye: 19,
-  shake: 20,
-  zoom_pulse: 21,
   denoise: 22,
   chroma_key: 23,
+  "pass.transform": 30,
+  "pass.reveal": 31,
+  "pass.tile": 32,
+  "pass.overlay": 33,
+  "pass.rays": 34,
+  "pass.particles": 35,
 };
 
 /** The second glow pass (adds the blurred highlights back). */
 export const GLOW_ADD = 12;
 
 /** Effects the compositor can draw today (blur is separable, the rest single-pass). */
-export const SUPPORTED_EFFECTS = ["blur", ...Object.keys(EFFECT_TYPES)];
+export const SUPPORTED_EFFECTS = ["blur", ...Object.keys(EFFECT_TYPES).filter((id) => !id.startsWith("pass.")), ...Object.keys(EFFECT_RECIPES)];
 export const SUPPORTED_SUBJECT_EFFECTS = Object.keys(SUBJECT_TYPES);
 
 /**

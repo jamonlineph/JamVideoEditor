@@ -1,3 +1,4 @@
+import { effectEase, findCatalogItem } from "@jamcut/core";
 import type { AdjustmentLayer, DrawLayer, GroupLayer, Mask, MediaLayer, ResolvedColor, ResolvedEffect, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
 import {
   BLEND_FS,
@@ -141,6 +142,30 @@ function hueToRgb(hue: number): [number, number, number] {
 const GRADE_ORDER = ["exposure", "brightness", "contrast", "highlights", "shadows", "whites", "blacks", "temperature", "tint", "vibrance", "saturation", "clarity", "fade"] as const;
 const HSL_ORDER = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"] as const;
 const MASK_TYPES: Record<string, number> = { none: 0, rectangle: 1, ellipse: 2, line: 3, shutter: 4 };
+
+/** A transition's settings as shader numbers: what was set, else the catalog's default. */
+function transitionUniforms(layer: TransitionLayer): [number, number, number, number] {
+  const settings = findCatalogItem("transitions", layer.type)?.settings;
+  const get = (name: string) => layer.params?.[name] ?? Number(settings?.find((s) => s.name === name)?.default ?? 0);
+  const pct = (name: string) => get(name) / 100;
+  const angle = (get("angle") * Math.PI) / 180;
+  switch (layer.type) {
+    case "zoom_in":
+    case "zoom_out":
+      return [pct("amount"), 0, 0, 0];
+    case "spin":
+      return [get("turns"), pct("amount"), 0, 0];
+    case "circle_reveal":
+      return [pct("softness") / 2, 0, 0, 0];
+    case "wipe_left":
+      return [angle, pct("softness") / 2, 0, 0];
+    case "whip_pan":
+      // 50 is the blur it always had: an eighth of the move.
+      return [angle, pct("blur") * 0.24, 0, 0];
+    default:
+      return [angle, get("direction"), 0, 0];
+  }
+}
 
 /**
  * WebGL2 compositor: draws a `Scene` (from @jamcut/core) into an offscreen accumulation buffer.
@@ -552,6 +577,21 @@ export class Compositor {
       const [r, g, b] = hexToRgba(typeof fx.params.keyColor === "string" ? fx.params.keyColor : "#00B140");
       return this.runEffect(src, type, [r, g, b, pct("similarity", 40)], amount, time, undefined, [pct("smoothness", 10), pct("spill", 50), 0, 0]);
     }
+    if (fx.effectId.startsWith("pass.")) {
+      const choice = (name: string, options: string[]) => Math.max(0, options.indexOf(String(fx.params[name])));
+      const [r, g, b] = hexToRgba(typeof fx.params.color === "string" ? fx.params.color : "#FFFFFF");
+      const angle = (name: string) => (num(name, 0) * Math.PI) / 180;
+      const passes: Record<string, [[number, number, number, number], [number, number, number, number]?]> = {
+        "pass.transform": [[num("x", 0), num("y", 0), num("scale", 1), angle("rotation")], [choice("edge", ["clamp", "repeat", "mirror", "transparent"]), 0, 0, 0]],
+        "pass.reveal": [[num("progress", 1), choice("shape", ["line", "circle", "clock", "noise"]), angle("angle"), num("softness", 0.1)]],
+        "pass.tile": [[num("columns", 2), num("rows", 2), num("gap", 0), num("mirror", 0)]],
+        "pass.overlay": [[r, g, b, choice("blend", ["mix", "screen", "multiply", "add"])]],
+        "pass.rays": [[num("x", 0.5), num("y", 0), num("count", 9), num("length", 0.8)], [r, g, b, num("phase", 0)]],
+        "pass.particles": [[num("density", 12), num("size", 0.5), num("phase", 0), num("seed", 1)], [r, g, b, 0]],
+      };
+      const [first, second] = passes[fx.effectId];
+      return this.runEffect(src, type, first, amount, time, undefined, second);
+    }
     const rad = (name: string, fallback: number) => (num(name, fallback) * Math.PI) / 180;
     const params: Record<string, [number, number, number, number]> = {
       vignette: [pct("softness", 60), 0, 0, 0],
@@ -564,14 +604,11 @@ export class Compositor {
       zoom_blur: [pct("amount", 30), 0, 0, 0],
       tilt_shift: [num("focus", 0.5), num("width", 0.3), 0, 0],
       light_leak: [num("hue", 30), num("speed", 1), 0, 0],
-      flash: [num("frequency", 2), 0, 0, 0],
       vhs: [pct("tracking", 30), pct("noise", 20), 0, 0],
       glitch: [pct("amount", 40), num("speed", 3), 0, 0],
       halftone: [Math.max(2, num("dotSize", 8) * scale), 0, 0, 0],
       kaleidoscope: [num("segments", 6), 0, 0, 0],
       fisheye: [pct("amount", 40), 0, 0, 0],
-      shake: [pct("amount", 30), num("frequency", 8), 0, 0],
-      zoom_pulse: [pct("amount", 15), num("frequency", 2), 0, 0],
       denoise: [pct("amount", 40), 0, 0, 0],
     };
     // Effects with an "amount" parameter scale their strength by it (the catalog default gives 1x).
@@ -779,6 +816,9 @@ export class Compositor {
       this.bind(1, b.tex);
       gl.uniform1i(p.loc("uTo"), 1);
       gl.uniform1f(p.loc("uProgress"), layer.progress);
+      const t = layer.progress;
+      gl.uniform1f(p.loc("uEased"), layer.easing ? effectEase(layer.easing, t) : t * t * (3 - 2 * t));
+      gl.uniform4f(p.loc("uParams"), ...transitionUniforms(layer));
       gl.uniform1f(p.loc("uAspect"), this.width / this.height);
     });
     this.release(a);

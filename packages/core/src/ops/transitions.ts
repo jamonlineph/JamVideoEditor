@@ -1,17 +1,31 @@
-import type { Transition } from "../schema.js";
+import type { EffectEasing, Transition } from "../schema.js";
+import { findCatalogItem } from "../catalog/index.js";
 import { EditError } from "../errors.js";
 import { EPS, cleanTime } from "../units.js";
 import { mainTrack, requireElement } from "../timeline/query.js";
 import { handleCoveredTransitionDuration, maxTransitionDuration } from "../timeline/handles.js";
 import type { EditContext } from "./context.js";
 
+/** Settings limited to what the transition has, within their ranges. */
+function checkedParams(type: string, params: Record<string, number> = {}): Record<string, number> {
+  const settings = findCatalogItem("transitions", type)?.settings ?? [];
+  return Object.fromEntries(
+    Object.entries(params).map(([name, value]) => {
+      const def = settings.find((s) => s.name === name);
+      if (!def) throw new EditError("INVALID_ARGUMENT", `Transition "${type}" has no setting "${name}"`, { settings: settings.map((s) => s.name) });
+      return [name, Math.max(def.min ?? -Infinity, Math.min(def.max ?? Infinity, value))];
+    }),
+  );
+}
+
 /**
  * Add (or replace) a transition between a main-track clip and the next one.
  * Transitions are centered on the cut and use media handles (spare footage past the cut) when the
  * clips have them; without handles the edge frame is held. Durations are clamped to the shorter clip.
- * `type: "none"` removes the transition.
+ * `type: "none"` removes the transition. `params` are the settings its catalog item lists; changing a
+ * transition of the same type keeps the settings you leave out, and `easing: null` goes back to the default.
  */
-export function addTransition(ctx: EditContext, opts: { fromElementId: string; type: string; durationSeconds: number }): Transition | null {
+export function addTransition(ctx: EditContext, opts: { fromElementId: string; type: string; durationSeconds: number; params?: Record<string, number>; easing?: EffectEasing | null }): Transition | null {
   const project = ctx.draft;
   const from = requireElement(project, opts.fromElementId);
   const order = mainTrack(project).elementIds;
@@ -36,7 +50,10 @@ export function addTransition(ctx: EditContext, opts: { fromElementId: string; t
   if (handleCoveredTransitionDuration(project, from, to) < duration - EPS) {
     ctx.warn("These clips have no spare footage at the cut, so their edge frames are held during the transition. Trim the clips a little for motion on both sides.");
   }
-  const tr: Transition = { id: existing >= 0 ? project.transitions[existing].id : ctx.ids("tr"), type: opts.type, fromElementId: from.id, toElementId: toId, durationSeconds: cleanTime(duration) };
+  const before = existing >= 0 && project.transitions[existing].type === opts.type ? project.transitions[existing] : undefined;
+  const params = { ...before?.params, ...checkedParams(opts.type, opts.params) };
+  const easing = opts.easing === undefined ? before?.easing : opts.easing;
+  const tr: Transition = { id: existing >= 0 ? project.transitions[existing].id : ctx.ids("tr"), type: opts.type, fromElementId: from.id, toElementId: toId, durationSeconds: cleanTime(duration), ...(Object.keys(params).length && { params }), ...(easing && { easing }) };
   if (existing >= 0) project.transitions[existing] = tr;
   else project.transitions.push(tr);
   ctx.touch(from.id, toId);

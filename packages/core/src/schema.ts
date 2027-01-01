@@ -6,7 +6,7 @@ import { HexColor } from "./color.js";
  * Canvas positions are normalized (0..1, origin top-left, +y down) and refer to element centers.
  */
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const Id = z.string().min(1);
 
@@ -642,6 +642,10 @@ export const TransitionSchema = z.object({
   /** Main-track element after the cut. */
   toElementId: Id,
   durationSeconds: z.number().positive(),
+  /** Settings that differ from the catalog's (see CatalogItem.settings). */
+  params: z.record(z.string(), z.number()).optional(),
+  /** How the move speeds up and slows down; gentle at both ends when left out. */
+  easing: EffectEasingSchema.optional(),
 });
 export type Transition = z.infer<typeof TransitionSchema>;
 
