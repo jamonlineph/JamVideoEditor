@@ -19,8 +19,8 @@ export const NOT_LOOKS = ["speedPresets", "beatDensities", "toolPanels"];
 const SKIP = new Set(["filters/none", "transitions/none", "maskTypes/none", "luts/custom", "textAnimations/none"]);
 
 const CLIP = 2;
-/** GPUs round and smooth edges differently, so tiny differences pass. */
-const TOLERANCE = { mean: 1, share: 0.01 };
+/** Graphics drivers round differently (GitHub's draws Denoise 1.03 away from ours), so tiny differences pass. */
+const TOLERANCE = { mean: 1.5, share: 0.01 };
 /** What one look may cost at 1080p on a real GPU. */
 const BUDGET_MS = 4;
 /** Without a GPU only the order of the times means something: warn about looks this many times the median. */
@@ -129,9 +129,26 @@ export function compare(look, small) {
   return sameLook(d) ? null : `differs from its approved picture (mean ${d.mean.toFixed(2)}, ${(d.share * 100).toFixed(1)}% of pixels)`;
 }
 
+/** Linux computers differ in how they nudge letters onto the pixel grid. Turned off here, so text is drawn the same on all. */
+const FONTCONFIG = `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+  ${["pattern", "font"].map((target) => `<match target="${target}">
+    <edit name="hinting" mode="assign"><bool>false</bool></edit>
+    <edit name="autohint" mode="assign"><bool>false</bool></edit>
+    <edit name="hintstyle" mode="assign"><const>hintnone</const></edit>
+    <edit name="rgba" mode="assign"><const>none</const></edit>
+  </match>`).join("\n  ")}
+</fontconfig>
+`;
+
 /** Opens a project with the sample clip and returns how to draw looks on it. */
 export async function openGallery() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "jamcut-gallery-"));
+  const fontconfig = process.env.FONTCONFIG_FILE;
+  process.env.FONTCONFIG_FILE = path.join(root, "fonts.conf");
+  fs.writeFileSync(process.env.FONTCONFIG_FILE, FONTCONFIG);
   const host = EngineHost.create({ workspaceRoot: root });
   const save = (name, picture) => {
     const file = path.join(root, `${name}.png`);
@@ -192,6 +209,8 @@ export async function openGallery() {
     time: (look) => withLook(look, async () => (await capture(look, look ? look.times[Math.floor(look.times.length / 2)] : 1, { shortSide: 1080, measure: true })).drawMs),
     dispose: () => {
       host.dispose();
+      if (fontconfig === undefined) delete process.env.FONTCONFIG_FILE;
+      else process.env.FONTCONFIG_FILE = fontconfig;
       fs.rmSync(root, { recursive: true, force: true });
     },
   };
