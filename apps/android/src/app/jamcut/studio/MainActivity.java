@@ -175,6 +175,24 @@ public class MainActivity extends Activity implements Engine.Listener {
         web.setDownloadListener((url, userAgent, disposition, mime, length) -> saveExport(Uri.parse(url), mime));
         web.setVisibility(View.INVISIBLE);
         root.addView(web, 1, match());
+        releaseFontProvider();
+    }
+
+    /** Seconds after the WebViews start, or a page loads, at which to let go of the font provider. */
+    private static final int[] RELEASE_AFTER = {1, 2, 4, 7, 11, 16, 30, 60};
+    private final Runnable collect = () -> new Thread(() -> Runtime.getRuntime().gc(), "jamcut-gc").start();
+
+    /**
+     * Keeps a Google Play services restart (it updates itself at any time) from closing the editor.
+     * When WebView starts it opens fonts from Play services, and the connection stays until the
+     * garbage collector finds it. Until then Android kills this app, and a running export, along with
+     * Play services ("depends on provider ... FontsProvider in dying proc"). WebView has no setting to
+     * turn that off and this app allocates too little Java memory for a timely collection, so ask for
+     * a few. Each takes about 25 ms, off the main thread.
+     */
+    private void releaseFontProvider() {
+        handler.removeCallbacks(collect);
+        for (int seconds : RELEASE_AFTER) handler.postDelayed(collect, seconds * 1000L);
     }
 
     private void destroyWebViews() {
@@ -257,6 +275,7 @@ public class MainActivity extends Activity implements Engine.Listener {
             loadRenderer();
             showEditor();
             probe();
+            releaseFontProvider();
         }
 
         @Override
