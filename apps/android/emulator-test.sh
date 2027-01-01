@@ -13,6 +13,12 @@ app=app.jamcut.studio
 
 dump() {
   adb logcat -d -s JamCut:V JamCut/engine:V chromium:W AndroidRuntime:E DEBUG:E linker:V libc:E | tail -120 >&2 || true
+  # Why Android ended the app, if it did, and how much memory was left.
+  echo "--- app process: $(adb shell pidof "$app" || echo gone)" >&2
+  adb logcat -d -b system,main,crash,events 2>/dev/null |
+    grep -iE "lowmemorykiller|lmkd|am_kill|am_proc_died|am_anr|am_crash|Killing [0-9]+|has died|phantom|ANR in|Fatal signal" | tail -40 >&2 || true
+  adb shell dumpsys activity exit-info "$app" 2>/dev/null | head -60 >&2 || true
+  adb shell cat /proc/meminfo 2>/dev/null | head -5 >&2 || true
   adb exec-out screencap -p >"$shots/android-failure.png" || true
 }
 trap 'echo "emulator test failed" >&2; dump' ERR
@@ -29,6 +35,11 @@ wait_for_log() { # pattern, seconds
 
 ffmpeg -v error -y -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=330 -t 4 \
   -c:v libx264 -pix_fmt yuv420p -c:a aac "$tmp/clip.mp4"
+
+# Needed to restart Play services below; works on emulator images without the Play Store.
+adb root || true
+sleep 3
+adb wait-for-device
 
 adb install -r "$apk"
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
@@ -48,6 +59,17 @@ port="$(echo "$line" | awk '{print $5}')"
 token="$(echo "$line" | awk '{print $7}')"
 echo "engine on port $port"
 adb logcat -d -s JamCut/engine:I | tail -20
+
+# Play services restarts whenever it updates itself. That must not take the editor down with it: Android
+# closes apps that hold a stable connection ("s1/2") to its font provider, which WebView opens.
+font_link() { adb shell dumpsys activity providers | tr -d '\r' | awk '/ContentProviderRecord\{/{on=/FontsProvider/} on' | grep -F "$app" || true; }
+pid="$(adb shell pidof "$app")"
+link="$(font_link)"
+echo "font provider connection: ${link:-none}"
+if grep -qE ' s[1-9][0-9]*/' <<<"$link"; then echo "The app still depends on Play services" >&2; false; fi
+adb shell 'kill -9 $(pidof com.google.android.gms.persistent)' || echo "(could not restart Play services)"
+sleep 3
+[ "$(adb shell pidof "$app")" = "$pid" ] || { echo "Restarting Play services closed the app" >&2; false; }
 
 # Edit, render and export through the app's own engine, FFmpeg and WebView compositor.
 adb forward "tcp:$port" "tcp:$port"

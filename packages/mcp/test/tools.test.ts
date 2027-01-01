@@ -714,6 +714,100 @@ describe("MCP tool surface", () => {
     expect(JSON.stringify(await callError("getCompoundClip", { elementId: b }))).toMatch(/not a compound clip/);
   });
 
+  it("duplicates a project without linking it to the original", async () => {
+    const { projectId } = await call("newProject", { name: "Original" });
+    const { elementId } = await call("addText", { text: "Hello", start: 0, duration: 2 });
+    const copy = (await call("duplicateProject", { projectId })).project;
+    expect(copy).toMatchObject({ name: "Original (copy)", durationSeconds: 2 });
+    expect(copy.id).not.toBe(projectId);
+    expect(host.project.id).toBe(projectId);
+    // Also works on a project that is not open, and takes a name.
+    await call("openProject", { projectId: copy.id });
+    expect(host.project.elements[elementId]).toMatchObject({ type: "text", text: "Hello" });
+    expect((await call("duplicateProject", { projectId, name: "Short version" })).project.name).toBe("Short version");
+    // Changing the copy leaves the original alone.
+    await call("delete", { elementIds: [elementId] });
+    await call("openProject", { projectId });
+    expect(host.project.elements[elementId]).toBeDefined();
+    expect((await callError("duplicateProject", { projectId: "prj_missing" })).error.code).toBe("PROJECT_NOT_FOUND");
+  });
+
+  it("removes, purges and relinks media and renames clips, one undo step each", async () => {
+    const m = testMedia();
+    await call("newProject", { name: "Media upkeep" });
+    const [used, spare, extra] = (await call("importToMediaPanel", { paths: [m.clipA, m.clipB, m.object] })).addedIds as string[];
+    const { elementId } = await call("addMedia", { mediaId: used });
+    const mediaIds = () => Object.keys(host.project.media).sort();
+    const all = [used, spare, extra].sort();
+
+    expect((await callError("removeMedia", { mediaId: used })).error.message).toMatch(/still used/);
+    expect((await callError("removeMedia", { mediaId: "med_missing" })).error.code).toBe("MEDIA_NOT_FOUND");
+    expect((await call("removeMedia", { mediaId: spare })).removed).toBe(spare);
+    expect(mediaIds()).toEqual([used, extra].sort());
+    await call("undo");
+    expect(mediaIds()).toEqual(all);
+
+    const purged = await call("purgeUnusedMedia");
+    expect(purged.count).toBe(2);
+    expect([...purged.removed].sort()).toEqual([spare, extra].sort());
+    expect(mediaIds()).toEqual([used]);
+    await call("undo");
+    expect(mediaIds()).toEqual(all);
+
+    const { path: oldPath, name: oldName } = host.project.media[used];
+    const moved = path.join(tempWorkspace("relink"), "moved.mp4");
+    fs.mkdirSync(path.dirname(moved), { recursive: true });
+    fs.copyFileSync(m.clipA, moved);
+    expect((await call("relinkMedia", { mediaId: used, path: moved })).media).toMatchObject({ id: used, path: moved, name: "moved.mp4" });
+    await call("undo");
+    expect(host.project.media[used]).toMatchObject({ path: oldPath, name: oldName });
+    expect((await callError("relinkMedia", { mediaId: "med_missing", path: moved })).error.code).toBe("MEDIA_NOT_FOUND");
+
+    expect((await call("renameElement", { elementId, name: "  Opening shot " })).name).toBe("Opening shot");
+    expect(host.project.elements[elementId].name).toBe("Opening shot");
+    await call("renameElement", { elementId, name: "" });
+    expect(host.project.elements[elementId].name).toBeUndefined();
+    await call("undo");
+    expect(host.project.elements[elementId].name).toBe("Opening shot");
+  });
+
+  it("edits clips inside a compound clip without breaking it apart", async () => {
+    await call("newProject", { name: "Inside a compound" });
+    const first = (await call("addText", { text: "One", start: 0, duration: 2 })).elementId;
+    const second = (await call("addText", { text: "Two", start: 2, duration: 2 })).elementId;
+    await call("setSelection", { elementIds: [first, second] });
+    const { elementId } = await call("createCompoundClip", { name: "Titles" });
+    const { sequenceId } = await call("getCompoundClip", { elementId });
+    const inside = () => host.project.sequences![sequenceId];
+    const original = structuredClone(inside());
+    const edit = (args: Json) => call("editCompoundClip", { sequenceId, ...args });
+
+    await edit({ op: "rename", name: "Intro" });
+    expect(inside().name).toBe("Intro");
+    expect(host.project.elements[elementId].name).toBe("Intro");
+    await call("undo");
+    expect(inside()).toEqual(original);
+
+    await edit({ op: "trimEnd", elementId: first, time: 1.5 });
+    expect(inside().elements[first].duration).toBeCloseTo(1.5);
+    await call("undo");
+    expect(inside()).toEqual(original);
+
+    const { createdId } = await edit({ op: "split", elementId: first, time: 1 });
+    expect(inside().elements[first].duration).toBeCloseTo(1);
+    expect(inside().elements[createdId]).toMatchObject({ start: 1, duration: 1 });
+    await call("undo");
+
+    await edit({ op: "delete", elementId: second });
+    expect(inside().elements[second]).toBeUndefined();
+    expect(inside().elements[first]).toBeDefined();
+    await call("undo");
+    expect(inside()).toEqual(original);
+
+    expect((await callError("editCompoundClip", { sequenceId, op: "move", elementId: first })).error.code).toBe("INVALID_ARGUMENT");
+    await callError("editCompoundClip", { sequenceId: "seq_missing", op: "rename", name: "X" });
+  });
+
   it("covers every registered tool", () => {
     const missing = allTools().map((t) => t.name).filter((n) => !called.has(n) && (fullStack || !NEEDS_FULL_STACK.includes(n)) && (haveVision || !NEEDS_VISION.includes(n)));
     expect(missing).toEqual([]);
