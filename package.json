@@ -21,6 +21,8 @@
     "test": "npm run build && vitest run",
     "test:watch": "vitest",
     "jamcut": "node packages/mcp/dist/cli.js",
+    "gallery": "node scripts/gallery.mjs",
+    "gallery:approve": "node scripts/gallery.mjs --approve",
     "clean": "node scripts/clean.mjs",
     "test:unit": "vitest run packages/core packages/engine",
     "app": "npm run build && node scripts/app.mjs",

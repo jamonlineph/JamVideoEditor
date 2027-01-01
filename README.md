@@ -254,7 +254,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 
 ## Catalog
 
-All presets are original to JamCut; no assets are copied from other apps. The catalog includes:
+All presets are original to JamCut; no assets are copied from other apps. `npm run gallery` draws every look on sheets in `release/gallery`; the tests compare each with its approved picture in `packages/renderer/test/approved`. The catalog includes:
 
 - 34 text presets and 39 caption styles
 - 22 text animations

@@ -146,15 +146,20 @@ export class RenderService {
   }
 
   /** Render one composited frame of the timeline to an image file. */
-  async captureFrame(opts: { timeSeconds?: number; shortSide?: number; format?: "jpeg" | "png" } = {}) {
+  async captureFrame(opts: { timeSeconds?: number; shortSide?: number; format?: "jpeg" | "png"; measure?: boolean } = {}) {
     const project = this.host.project;
     const time = this.clampTime(project, opts.timeSeconds ?? this.host.appState.playheadSeconds);
     const size = renderSizeFor(project, opts.shortSide ?? 540);
     const format = opts.format ?? "jpeg";
     const out = path.join(this.cacheDir("frames"), `frame-${this.stamp()}.${format === "png" ? "png" : "jpg"}`);
     const { ctx, warnings } = this.context(project);
-    const r = await this.client.request<{ warnings: string[] }>("renderFrames", { ctx, times: [time], width: size.width, height: size.height, outputs: [out], format, quality: 0.88 });
-    return { path: out, ...size, timeSeconds: time, warnings: [...warnings, ...r.warnings] };
+    const r = await this.client.request<{ warnings: string[]; drawMs?: number }>("renderFrames", { ctx, times: [time], width: size.width, height: size.height, outputs: [out], format, quality: 0.88, measure: opts.measure });
+    return { path: out, ...size, timeSeconds: time, warnings: [...warnings, ...r.warnings], ...(r.drawMs !== undefined && { drawMs: r.drawMs }) };
+  }
+
+  /** Lay out image files as one labelled sheet. */
+  async composeSheet(opts: { tiles: { path: string; label: string }[]; columns: number; tileWidth: number; tileHeight: number; output: string }) {
+    return this.client.request<{ width: number; height: number }>("composeSheet", opts);
   }
 
   /** Contact sheet of composited frames across a time range. */
@@ -228,7 +233,7 @@ export class RenderService {
     });
     const columns = Math.max(1, Math.min(times.length, opts.columns ?? (tile.width > tile.height ? 4 : 6)));
     const out = path.join(dir, `source-sheet-${stamp}.jpg`);
-    const r = await this.client.request<{ width: number; height: number }>("composeSheet", { tiles, columns, tileWidth: tile.width, tileHeight: tile.height, output: out });
+    const r = await this.composeSheet({ tiles, columns, tileWidth: tile.width, tileHeight: tile.height, output: out });
     for (const t of tiles) fs.rmSync(t.path, { force: true });
     return { path: out, width: r.width, height: r.height, columns, times, warnings: [], name, kind, ...(duration !== undefined ? { durationSourceSeconds: duration } : {}) };
   }

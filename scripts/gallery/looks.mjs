@@ -1,0 +1,193 @@
+// Draws every look in the catalog on the sample pictures, compares each with its approved picture
+// (packages/renderer/test/approved) and lays them out on sheets. Used by scripts/gallery.mjs and by
+// packages/renderer/test/gallery.test.ts.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as core from "@jamcut/core";
+import { EngineHost, ffmpegPath } from "@jamcut/engine";
+import { decodePng, difference, encodePng, halve, strip } from "./png.mjs";
+import { greenA, maskA, noisyA, pictureA, pictureB } from "./sample.mjs";
+
+export const APPROVED = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../packages/renderer/test/approved");
+
+/** Catalogs that are not looks, and so have no picture. */
+export const NOT_LOOKS = ["speedPresets", "beatDensities", "toolPanels"];
+/** Items with nothing to draw: the "off" choices, and a LUT that needs a file of your own. */
+const SKIP = new Set(["filters/none", "transitions/none", "maskTypes/none", "luts/custom", "textAnimations/none"]);
+
+const CLIP = 2;
+/** GPUs round and smooth edges differently, so tiny differences pass. */
+const TOLERANCE = { mean: 1, share: 0.01 };
+/** What one look may cost at 1080p on a real GPU. */
+const BUDGET_MS = 4;
+/** Without a GPU only the order of the times means something: warn about looks this many times the median. */
+const SLOW_FACTOR = 10;
+
+// Text is drawn with the fonts inside the app. The system's own fonts differ per computer, and so would the pictures.
+const BUNDLED = { sans: "Inter", display: "Bebas Neue", serif: "Source Serif 4", mono: "IBM Plex Mono", slab: "Source Serif 4", handwritten: "Source Serif 4" };
+const bundledFont = (style) => {
+  const font = core.FONTS.find((f) => f.data.family === (style.fontFamily ?? "Helvetica Neue"));
+  return { ...style, fontFamily: font?.data.builtIn ? font.data.family : BUNDLED[font?.category] ?? "Inter" };
+};
+
+const words = (text, start, end) => {
+  const list = text.split(" ");
+  const each = (end - start) / list.length;
+  return list.map((w, i) => ({ text: w, start: start + i * each, end: start + (i + 1) * each }));
+};
+// Large, so a change to the letters is a change to much of the picture.
+const text = (c, style) => core.addText(c, { text: "Sample text", start: 0, duration: CLIP, style: { ...style, maxWidthNorm: 1 }, transform: { scale: style.fontSizeNorm > 0.12 ? 1.2 : style.fontSizeNorm < 0.04 ? 3.5 : 2 } });
+
+/** Per catalog: the moments to draw, and how to put an item on the clip (`s` holds the sample media and clip ids). */
+const KINDS = {
+  filters: { times: [1], apply: (c, item, s) => core.applyFilter(c, c.draft.elements[s.clip], item.id, 100) },
+  adjustPresets: { times: [1], apply: (c, item, s) => core.setColorGrade(c, c.draft.elements[s.clip], item.data.grade) },
+  luts: { times: [1], apply: (c, item, s) => core.applyLut(c, c.draft.elements[s.clip], { id: item.id, intensity: 100 }) },
+  effects: {
+    times: [0.1, 0.5, 0.9].map((p) => p * CLIP),
+    apply: (c, item, s) => {
+      const clip = c.draft.elements[s.clip];
+      if (item.id === "chroma_key") clip.mediaId = s.green;
+      if (item.id === "denoise") clip.mediaId = s.noisy;
+      // Turned up, because its normal amount hardly shows at this size.
+      const params = item.id === "sharpen" ? { amount: 100 } : item.data.requiresSubjectMask ? { maskStartSourceSeconds: 0 } : {};
+      core.applyEffect(c, clip, { effectId: item.id, params, ...(item.data.requiresSubjectMask && { subjectMaskId: s.mask }) });
+    },
+  },
+  transitions: {
+    // One second long, centred on the cut.
+    times: [0.25, 0.5, 0.75].map((p) => CLIP - 0.5 + p),
+    apply: (c, item, s) => {
+      core.addMediaToTimeline(c, c.draft.media[s.b], { durationSeconds: CLIP, transform: { fit: "cover" } });
+      core.addTransition(c, { fromElementId: s.clip, type: item.id, durationSeconds: 1 });
+    },
+  },
+  textPresets: { times: [1], apply: (c, item) => text(c, bundledFont(item.data.style)) },
+  captionStyles: {
+    times: [0.3, 1.1, 1.7],
+    apply: (c, item) => {
+      const [el] = core.addCaptions(c, [{ start: 0, end: CLIP, words: words("This is how captions look", 0, CLIP) }], { styleId: item.id, highlightColor: item.data.highlightColor, styleOverrides: bundledFont(item.data.style) });
+      Object.assign(c.draft.elements[el.id].transform, { scale: 2, y: 0.6 });
+    },
+  },
+  textAnimations: {
+    times: [0.1, 0.5, 0.9].map((p) => p * CLIP),
+    apply: (c, item) => {
+      const el = text(c, { fontFamily: "Inter", fontWeight: 800 });
+      // Slowed down, so the moments above catch it on its way.
+      core.setTextAnimation(c, el.id, { [item.data.slot]: { id: item.id, durationSeconds: 1.2 } });
+    },
+  },
+  fonts: { times: [1], items: core.FONTS.filter((f) => f.data.builtIn), apply: (c, item) => text(c, { fontFamily: item.data.family, fontWeight: item.data.weights.at(-1) }) },
+  stickers: { times: [1], apply: (c, item) => core.addSticker(c, { stickerId: item.id, start: 0, duration: CLIP, transform: { scale: 0.6 } }) },
+  shapes: { times: [1], apply: (c, item) => core.addShape(c, { shape: item.data.shape, start: 0, duration: CLIP, ...item.data.defaultSize, fillColor: "#FF3B5C" }) },
+  maskTypes: { times: [1], apply: (c, item, s) => core.setMask(c, c.draft.elements[s.clip], { type: item.data.type }) },
+  blendModes: {
+    times: [1],
+    apply: (c, item, s) => {
+      const el = core.addMediaToTimeline(c, c.draft.media[s.b], { asOverlay: true, start: 0, durationSeconds: CLIP, transform: { fit: "cover" } });
+      core.setBlendMode(c, c.draft.elements[el.id], item.id);
+    },
+  },
+  splitScreenLayouts: {
+    times: [1],
+    apply: (c, _item, s) => {
+      const el = core.addMediaToTimeline(c, c.draft.media[s.b], { asOverlay: true, start: 0, durationSeconds: CLIP });
+      core.splitScreen(c, { elementIds: [s.clip, el.id], layout: "stack2", gap: 0.01, background: { type: "solid", color: "#101014" } });
+    },
+  },
+};
+
+/** Looks that come and go need their own moments, or their picture shows nothing. */
+const TIMES = { "effects/glitch": [0.04, 0.62, 1.2] };
+
+const groupOf = (kind, item) => `${kind}-${(item.group ?? item.category).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+/** Every look to draw: `{ key, kind, item, group, times }`. Throws for a catalog this file does not know. */
+export function allLooks() {
+  return core.CATALOG_KINDS.filter((kind) => !NOT_LOOKS.includes(kind)).flatMap((kind) => {
+    const def = KINDS[kind];
+    if (!def) throw new Error(`scripts/gallery/looks.mjs does not know how to draw the "${kind}" catalog`);
+    return (def.items ?? core.CATALOG[kind].items).map((item) => ({ key: `${kind}/${item.id}`, kind, item, group: groupOf(kind, item), times: TIMES[`${kind}/${item.id}`] ?? def.times })).filter((l) => !SKIP.has(l.key));
+  });
+}
+
+export const approvedFile = (look) => path.join(APPROVED, `${look.key}.png`);
+
+/** Whether two pictures count as the same look. */
+export const sameLook = (d) => d.mean <= TOLERANCE.mean && d.share <= TOLERANCE.share;
+
+/** Compare a drawn look with its approved picture: null when it matches, or why it does not. */
+export function compare(look, small) {
+  const file = approvedFile(look);
+  if (!fs.existsSync(file)) return "has no approved picture";
+  const d = difference(decodePng(fs.readFileSync(file)), small);
+  return sameLook(d) ? null : `differs from its approved picture (mean ${d.mean.toFixed(2)}, ${(d.share * 100).toFixed(1)}% of pixels)`;
+}
+
+/** Opens a project with the sample clip and returns how to draw looks on it. */
+export async function openGallery() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "jamcut-gallery-"));
+  const host = EngineHost.create({ workspaceRoot: root });
+  const save = (name, picture) => {
+    const file = path.join(root, `${name}.png`);
+    fs.writeFileSync(file, encodePng(picture));
+    return file;
+  };
+  host.newProject({ name: "Gallery", canvas: { aspectRatio: "16:9", resolution: "720p" } });
+  const maskVideo = path.join(root, "mask.mp4");
+  execFileSync(ffmpegPath(), ["-v", "error", "-y", "-loop", "1", "-r", "30", "-i", save("mask", maskA()), "-t", String(CLIP), "-pix_fmt", "yuv420p", "-c:v", "libx264", "-qp", "0", maskVideo]);
+  const { assets } = await host.importMedia([save("a", pictureA()), save("b", pictureB()), save("green", greenA()), save("noisy", noisyA()), maskVideo]);
+  const [a, b, green, noisy, mask] = assets.map((m) => m.id);
+  const clip = host.mutate("clip", "gallery", (c) => core.addMediaToTimeline(c, c.draft.media[a], { durationSeconds: CLIP, transform: { fit: "cover" } }).id).result;
+  const sample = { a, b, green, noisy, mask, clip };
+
+  const withLook = async (look, run) => {
+    if (look) host.mutate(look.key, "gallery", (c) => void KINDS[look.kind].apply(c, look.item, sample));
+    try {
+      return await run();
+    } finally {
+      if (look) host.undo("gallery");
+    }
+  };
+  const capture = async (look, time, opts) => {
+    const shot = await host.render.captureFrame({ timeSeconds: time, format: "png", ...opts });
+    if (shot.warnings.length) throw new Error(`${look?.key ?? "the plain clip"}: ${shot.warnings.join("; ")}`);
+    const picture = opts.measure ? null : decodePng(fs.readFileSync(shot.path));
+    fs.rmSync(shot.path, { force: true });
+    return { picture, drawMs: shot.drawMs };
+  };
+
+  return {
+    host,
+    /** The look at each of its moments, side by side: full tiles for the sheet and a small copy to compare. */
+    draw: (look) =>
+      withLook(look, async () => {
+        const frames = [];
+        for (const t of look.times) frames.push((await capture(look, t, { shortSide: 180 })).picture);
+        return { large: strip(frames), small: strip(frames.map(halve)) };
+      }),
+    /** The clip without any look, drawn like `like`. */
+    plain: async (like) => {
+      const frames = [];
+      for (const t of like.times) frames.push(halve((await capture(null, t, { shortSide: 180 })).picture));
+      return strip(frames);
+    },
+    /** Milliseconds to draw one 1080p frame (null for the plain clip). */
+    time: (look) => withLook(look, async () => (await capture(look, look ? look.times[Math.floor(look.times.length / 2)] : 1, { shortSide: 1080, measure: true })).drawMs),
+    dispose: () => {
+      host.dispose();
+      fs.rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Which of `[{ key, ms }]` cost too much, as warnings. */
+export function slowLooks(times, hasGpu) {
+  const sorted = times.map((t) => t.ms).sort((x, y) => x - y);
+  const limit = hasGpu ? BUDGET_MS : Math.max(BUDGET_MS, sorted[Math.floor(sorted.length / 2)] * SLOW_FACTOR);
+  return times.filter((t) => t.ms > limit).map((t) => `${t.key} takes ${t.ms.toFixed(1)} ms per 1080p frame (limit here: ${limit.toFixed(1)} ms)`);
+}
