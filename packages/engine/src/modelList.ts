@@ -16,9 +16,9 @@ export const MODELS = {
   speaker: {
     id: "speaker",
     file: "wespeaker_en_voxceleb_CAM++.onnx",
-    url: "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/wespeaker_en_voxceleb_CAM%2B%2B.onnx",
-    sha256: "7acd352a0372de23ce49379b02864833b7f3f501b4ea25248fc977389f08e5fc",
-    bytes: 29281636,
+    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_CAM%2B%2B.onnx",
+    sha256: "00eddc01af58afef93d870df1138e41711619b4b7c1c505b48106ee003daa833",
+    bytes: 29281675,
     about: "WeSpeaker CAM++ speaker embedding (VoxCeleb, CC BY 4.0), ONNX export from the sherpa-onnx project",
   },
   faces: {

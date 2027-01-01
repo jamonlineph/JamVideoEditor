@@ -164,14 +164,16 @@ export async function speakerFixtures(): Promise<{ modelDir: string; twoSpeakers
   try {
     await fetchModel(modelDir, MODELS.speaker);
     if (!fs.existsSync(twoSpeakers)) {
-      const res = await fetch("https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/1-two-speakers-en.wav");
+      const res = await fetch("https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/1-two-speakers-en.wav");
       if (!res.ok) return null;
       const tmp = `${twoSpeakers}.${process.pid}`;
       fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
       fs.renameSync(tmp, twoSpeakers);
     }
     return { modelDir, twoSpeakers };
-  } catch {
+  } catch (e) {
+    // Offline skips the tests; a file that does not match its checksum is a real fault.
+    if (/checksum mismatch/.test(String(e))) throw e;
     return null;
   }
 }
@@ -194,7 +196,8 @@ export async function visionFixtures(): Promise<{ modelDir: string; portrait: st
       fs.renameSync(tmp, portrait);
     }
     return { modelDir, portrait };
-  } catch {
+  } catch (e) {
+    if (/checksum mismatch/.test(String(e))) throw e;
     return null;
   }
 }
@@ -206,7 +209,8 @@ export async function whisperFixtures(): Promise<{ modelDir: string } | null> {
   try {
     for (const spec of [MODELS.whisperEncoder, MODELS.whisperDecoder, MODELS.whisperVocab, MODELS.whisperAddedTokens]) await fetchModel(modelDir, spec);
     return { modelDir };
-  } catch {
+  } catch (e) {
+    if (/checksum mismatch/.test(String(e))) throw e;
     return null;
   }
 }

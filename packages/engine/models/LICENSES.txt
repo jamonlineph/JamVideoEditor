@@ -35,7 +35,7 @@ wespeaker_en_voxceleb_CAM++.onnx
   CAM++ speaker embedding, by the WeSpeaker authors, trained on VoxCeleb.
   Creative Commons Attribution 4.0 International: https://creativecommons.org/licenses/by/4.0/
   https://github.com/wenet-e2e/wespeaker
-  ONNX export: https://huggingface.co/csukuangfj/speaker-embedding-models
+  ONNX export: https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models
 
 
 MIT License

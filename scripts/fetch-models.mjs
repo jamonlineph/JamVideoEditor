@@ -54,7 +54,9 @@ async function modelList() {
 export async function fetchModels() {
   const dir = path.join(root, "build", "models");
   const specs = await modelList();
-  await Promise.all(specs.map((spec) => fetchModel(dir, spec)));
+  const results = await Promise.allSettled(specs.map((spec) => fetchModel(dir, spec)));
+  const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason.message);
+  if (failed.length) throw new Error(failed.join("\n"));
   fs.copyFileSync(path.join(root, "packages", "engine", "models", "LICENSES.txt"), path.join(dir, "LICENSES.txt"));
   console.log(`models  -> build/models (${specs.length} files, ${Math.round(specs.reduce((n, s) => n + s.bytes, 0) / 1e6)} MB)`);
   return { dir, specs };
