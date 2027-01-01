@@ -4,7 +4,7 @@
 
 A local-first video editor with a built-in MCP server. Creators edit in the desktop UI, and AI agents inspect and edit the same live composition through MCP tools.
 
-**Status: Phases 1–5.** The composition engine, persistence, a GPU compositor with frame capture, previews and export, audio analysis, word-ID transcript editing, on-device vision, a hands-free autopilot, an MCP server with 190 tools, and the Electron desktop app. Everything is covered by tests, including end-to-end tests that drive the real app window.
+**Status: Phases 1–5.** The composition engine, persistence, a GPU compositor with frame capture, previews and export, audio analysis, word-ID transcript editing, on-device vision, a hands-free autopilot, an MCP server with 196 tools, and the Electron desktop app. Everything is covered by tests, including end-to-end tests that drive the real app window.
 
 ## Install the app
 
@@ -176,7 +176,7 @@ packages/mcp      Tool registry (defineTool), MCP server, HTTP/WebSocket server,
 - Images for agents: `captureFrame`, `frameSheet`, `captureSourceFrames`, `view_media`, `previewVideoFrames` and `view_render` return MCP image content as well as file paths.
 - Every effect and transition in the catalog is drawn. Subject effects need their subject mask, which Apple Vision computes (macOS only).
 - Built-in camera LUTs are generated from each vendor's published log curve and gamut matrix, with a filmic highlight roll-off. They are a good starting point rather than the vendors' own technical LUTs: Apple Log 2 uses the Apple Log curve, D-Log M the D-Log curve, and Canon and DJI gamuts are approximated by Rec.2020. Custom `.cube` files work too.
-- HDR (HLG/PQ) sources are not tone-mapped yet.
+- HDR (HLG/PQ) sources are tone-mapped to standard range. HDR export is not available yet.
 
 ### Audio analysis
 
@@ -215,7 +215,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 - **Editor.** Four panes:
   - **Media dock:** import, drag and drop, filters, and audio from `brand/music` and `brand/sfx`; text presets and caption styles; filters, effects, transitions, LUTs and stickers. Every filter, effect, transition, adjust preset and LUT tile shows a preview drawn by the real compositor on built-in sample pictures; hovering a tile animates it (effects sweep in, transitions play, LUTs slide a log/Rec.709 divider).
   - **Viewport:** the WebGL compositor, the same one export uses. It has on-canvas move, scale and rotate handles, which preview live and commit one undo step on release, plus a 10% grid and the transport.
-  - **Inspector:** the 42 tool panels filtered to the selected clip, with sliders that commit on release, keyframe diamonds at the playhead, curves, HSL, wheels, effects, captions and text-to-speech. With nothing selected it shows canvas, ripple, brief and transcript actions.
+  - **Inspector:** the 43 tool panels filtered to the selected clip, with sliders that commit on release, keyframe diamonds at the playhead, curves, HSL, wheels, effects, captions and text-to-speech. With nothing selected it shows canvas, ripple, brief and transcript actions.
   - **Titles and captions:** the **Style** inspector has previewed presets, a searchable font picker, and controls for spacing, wrapping, outline, shadow and background. Bebas Neue, Inter, Source Serif 4 and IBM Plex Mono are included for offline editing and export. Caption styles can apply to the current selection or all captions.
   - **Timeline:** ruler and beat markers, scrubbing, lock, mute and hide per track, move, reorder and trim with snapping, moves between the main track and overlays, waveforms, keyframes and transitions, and zoom with Ctrl or Cmd and the wheel.
 - **Playback.** Video frames come from the compositor. The player uses short windows of the engine's audio mix, caches them by the audio inputs, and preloads the next window.
@@ -265,10 +265,10 @@ All presets are original to JamCut; no assets are copied from other apps. The ca
 - 25 effects and 18 transitions
 - 20 vector stickers and 4 shapes
 - 8 speed-ramp presets
-- 42 inspector tool panels
+- 43 inspector tool panels
 
 ## Roadmap
 
-- **Phase 3: rendering and audio analysis.** Done (see above). Left for later: bundled camera LUTs generated from the vendors' log curves and HDR tone mapping.
+- **Phase 3: rendering and audio analysis.** Done (see above). Left for later: bundled camera LUTs generated from the vendors' log curves, and HDR tone mapping (both since added).
 - **Phase 4: transcripts and AI.** Done (see above). Not done: speaker diarization, and a learned (rather than speech-band) voice isolation model.
 - **Phase 5: Electron and React desktop UI.** Done (see above). Left for later: a crop handle on the canvas, release signing and a check of real microphone capture (the tests use a generated tone).
