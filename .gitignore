@@ -9,4 +9,5 @@ packages/engine/bin
 *.nosync/
 release/
 build/vendor/
+build/models/
 apps/android/build/

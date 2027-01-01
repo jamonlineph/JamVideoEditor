@@ -6,7 +6,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { AutopilotWatcher, EngineHost, autoEditFiles, ffmpegEncoders, ffmpegPath, loadSettings, resolveWorkspace, speechAvailable, visionBackend, whisperAvailable } from "@jamcut/engine";
+import { AutopilotWatcher, EngineHost, MODELS, autoEditFiles, ffmpegEncoders, ffmpegPath, findModel, loadSettings, resolveWorkspace, speechAvailable, visionBackend, whisperAvailable } from "@jamcut/engine";
 import { createMcpServer } from "./server.js";
 import { findRunningEngine, startHttpServer, type HttpServerHandle } from "./http.js";
 import { runStdioProxy } from "./proxy.js";
@@ -264,6 +264,13 @@ function version(cmd: string, args: string[]): string | null {
   }
 }
 
+/** "9 of 9 ready", or null when any is missing or damaged. */
+async function bundledModels(workspaceModels: string): Promise<string | null> {
+  const specs = Object.values(MODELS);
+  const found = await Promise.all(specs.map((spec) => findModel(workspaceModels, spec).then(() => true, () => false)));
+  return found.every(Boolean) ? `${specs.length} of ${specs.length} ready (captions, cutouts, speakers)` : null;
+}
+
 async function cmdDoctor() {
   const paths = resolveWorkspace();
   const settings = loadSettings(paths);
@@ -280,10 +287,11 @@ async function cmdDoctor() {
     ["H.264 encoder", h264, "install a full ffmpeg build (with libx264)"],
   ];
   const optional: [string, string | null, string][] = [
-    ["whisper-cli", (await whisperAvailable()) ? "installed (transcripts, captions, filler and retake removal)" : null, `${mac ? "brew install whisper-cpp" : "download whisper.cpp from github.com/ggml-org/whisper.cpp/releases, add whisper-cli to PATH (or set JAMCUT_WHISPER)"}; without it, Whisper base (ONNX, about 78 MB) downloads on first use`],
+    ["whisper-cli", (await whisperAvailable()) ? "installed (transcripts, captions, filler and retake removal)" : null, `${mac ? "brew install whisper-cpp" : "download whisper.cpp from github.com/ggml-org/whisper.cpp/releases, add whisper-cli to PATH (or set JAMCUT_WHISPER)"}; without it, the bundled Whisper base model is used`],
     ["whisper model", fs.existsSync(settings.whisperModelPath) ? settings.whisperModelPath : null, `download ggml-large-v3-turbo-q5_0.bin from huggingface.co/ggerganov/whisper.cpp to ${settings.whisperModelPath}`],
     ["text to speech", (await speechAvailable()) ? (mac ? "macOS voices" : win ? "Windows voices" : "eSpeak NG") : null, mac || win ? "no system voice found" : "sudo apt install espeak-ng"],
-    ["subject vision", visionBackend() === "apple" ? "Apple Vision" : "ONNX models (about 42 MB, downloaded on first use)", ""],
+    ["subject vision", visionBackend() === "apple" ? "Apple Vision" : "ONNX models", ""],
+    ["on-device models", await bundledModels(paths.models), "run: node scripts/fetch-models.mjs (installed apps include them)"],
   ];
   for (const [name, value, fix] of required) console.log(`${value ? "ok  " : "MISS"} ${name.padEnd(15)} ${value ?? fix}`);
   for (const [name, value, fix] of optional) console.log(`${value ? "ok  " : "--  "} ${name.padEnd(15)} ${value ?? `optional: ${fix}`}`);

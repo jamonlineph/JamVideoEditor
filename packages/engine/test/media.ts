@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+// @ts-expect-error a build script without types
+import { fetchModel } from "../../../scripts/fetch-models.mjs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -156,11 +158,11 @@ export function rgbAt(file: string, xFrac: number, yFrac: number): [number, numb
  * other), downloaded once into .test-media. Null when they cannot be fetched (offline).
  */
 export async function speakerFixtures(): Promise<{ modelDir: string; twoSpeakers: string } | null> {
-  const { MODELS, ensureModel } = await import("../src/models.js");
+  const { MODELS } = await import("../src/models.js");
   const modelDir = path.join(MEDIA_DIR, "models");
   const twoSpeakers = path.join(MEDIA_DIR, "two-speakers-en.wav");
   try {
-    await ensureModel(modelDir, MODELS.speaker);
+    await fetchModel(modelDir, MODELS.speaker);
     if (!fs.existsSync(twoSpeakers)) {
       const res = await fetch("https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/main/1-two-speakers-en.wav");
       if (!res.ok) return null;
@@ -179,11 +181,11 @@ export async function speakerFixtures(): Promise<{ modelDir: string; twoSpeakers
  * they cannot be fetched (offline). Tests point JAMCUT_MODEL_DIR at `modelDir`.
  */
 export async function visionFixtures(): Promise<{ modelDir: string; portrait: string } | null> {
-  const { MODELS, ensureModel } = await import("../src/models.js");
+  const { MODELS } = await import("../src/models.js");
   const modelDir = path.join(MEDIA_DIR, "models");
   const portrait = path.join(MEDIA_DIR, "portrait.jpg");
   try {
-    for (const spec of [MODELS.faces, MODELS.people, MODELS.subjectMask, MODELS.personMask]) await ensureModel(modelDir, spec);
+    for (const spec of [MODELS.faces, MODELS.people, MODELS.subjectMask, MODELS.personMask]) await fetchModel(modelDir, spec);
     if (!fs.existsSync(portrait)) {
       const res = await fetch("https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/portrait-of-woman_small.jpg");
       if (!res.ok) return null;
@@ -199,10 +201,10 @@ export async function visionFixtures(): Promise<{ modelDir: string; portrait: st
 
 /** Whisper base as ONNX, downloaded once into .test-media/models. Null offline. */
 export async function whisperFixtures(): Promise<{ modelDir: string } | null> {
-  const { MODELS, ensureModel } = await import("../src/models.js");
+  const { MODELS } = await import("../src/models.js");
   const modelDir = path.join(MEDIA_DIR, "models");
   try {
-    for (const spec of [MODELS.whisperEncoder, MODELS.whisperDecoder, MODELS.whisperVocab, MODELS.whisperAddedTokens]) await ensureModel(modelDir, spec);
+    for (const spec of [MODELS.whisperEncoder, MODELS.whisperDecoder, MODELS.whisperVocab, MODELS.whisperAddedTokens]) await fetchModel(modelDir, spec);
     return { modelDir };
   } catch {
     return null;

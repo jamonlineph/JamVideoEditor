@@ -13,12 +13,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundleEngine } from "./bundle-engine.mjs";
+import { fetchModels } from "./fetch-models.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stage = path.join(root, "release", "app");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 
 execFileSync(process.execPath, [path.join(root, "scripts", "build.mjs")], { cwd: root, stdio: "inherit" });
+
+// Into build/models, which electron-builder.yml copies beside the app.
+await fetchModels();
 
 fs.rmSync(stage, { recursive: true, force: true });
 const copy = (from, to) => {

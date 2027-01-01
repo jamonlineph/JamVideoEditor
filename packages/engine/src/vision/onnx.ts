@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { EditError } from "@jamcut/core";
 import { ffmpegPath } from "../ffmpeg.js";
-import { MODELS, ensureModel, type ModelSpec } from "../models.js";
+import { MODELS, findModel, type ModelSpec } from "../models.js";
 import { runModel, runModelAll } from "../onnx.js";
 import type { Box, Detection } from "./helper.js";
 
@@ -10,7 +10,7 @@ import type { Box, Detection } from "./helper.js";
  * Subject detection without Apple Vision: small ONNX models run with onnxruntime's WebAssembly
  * build. Faces: UltraFace. People: SSD MobileNet (COCO person class). Subject and person masks:
  * U2-Net small and MODNet. Tracking: normalized cross-correlation of the subject's patch, frame to
- * frame. Each model downloads into the workspace's models folder on first use.
+ * frame. The models come with the app (see models.ts).
  */
 
 let modelsDir = "";
@@ -22,7 +22,7 @@ export function setVisionModelsDir(dir: string) {
 
 function model(spec: ModelSpec) {
   if (!modelsDir) throw new EditError("INTERNAL", "Vision models folder is not set");
-  return ensureModel(modelsDir, spec);
+  return findModel(modelsDir, spec);
 }
 
 export interface RgbFrame {

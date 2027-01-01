@@ -84,6 +84,11 @@ jobs:
           for target in ${{ matrix.tools }}; do
             node scripts/fetch-tools.mjs --platform "${target%%:*}" --arch "${target##*:}"
           done
+      - uses: actions/cache@v4
+        with:
+          path: build/models
+          key: models-${{ hashFiles('packages/engine/src/modelList.ts') }}
+          enableCrossOsArchive: true
       - name: Build installers
         shell: bash
         run: npm run dist -- ${{ matrix.dist }}
@@ -101,6 +106,7 @@ jobs:
           echo "$OUT" | grep -q "^ok   ffmpeg"
           echo "$OUT" | grep -q "^ok   ffprobe"
           echo "$OUT" | grep -q "^ok   H.264 encoder"
+          echo "$OUT" | grep -q "^ok   on-device models"
       - name: Install the .deb and check the browser mode a Googlebook uses (no display)
         if: runner.os == 'Linux'
         run: |
@@ -146,6 +152,11 @@ jobs:
           path: apps/android/build/termux-cache/*.deb
           key: termux-debs-${{ hashFiles('apps/android/fetch-runtime.mjs') }}-${{ github.run_id }}
           restore-keys: termux-debs-${{ hashFiles('apps/android/fetch-runtime.mjs') }}-
+      - uses: actions/cache@v4
+        with:
+          path: build/models
+          key: models-${{ hashFiles('packages/engine/src/modelList.ts') }}
+          enableCrossOsArchive: true
       - name: Fetch Android builds of Node.js, FFmpeg and eSpeak NG (Termux packages)
         run: node apps/android/fetch-runtime.mjs apps/android/build/stage
       - name: Build the .apk

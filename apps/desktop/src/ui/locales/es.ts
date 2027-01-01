@@ -308,7 +308,6 @@ export const es: Record<string, string> = {
   "Teleprompter": "Teleprompter",
   "Text formatting": "Formato de texto",
   "The copied configuration includes the private token. Other MCP clients can use the server URL and the same Authorization header. Keep JamCut Studio running while connected.": "La configuración copiada incluye el token privado. Otros clientes MCP pueden usar la URL del servidor y la misma cabecera Authorization. Mantén JamCut Studio abierto mientras estés conectado.",
-  "The first run downloads a 29 MB voice model.": "La primera vez se descarga un modelo de voz de 29 MB.",
   "This caption": "Este subtítulo",
   "Timeline": "Línea de tiempo",
   "Timeline zoom": "Zoom de la línea de tiempo",

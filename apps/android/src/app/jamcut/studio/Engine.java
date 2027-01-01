@@ -142,6 +142,7 @@ final class Engine {
         File app;
         File bin;
         File lib;
+        File models;
         String node;
     }
 
@@ -185,6 +186,8 @@ final class Engine {
             copyAssets("app", rt.app);
             writeText(stampFile, stamp);
         }
+        rt.models = new File(files, "models");
+        unpackModels(rt.models);
         for (String dir : new String[] {"home", "JamCut"}) new File(files, dir).mkdirs();
         new File(context.getCacheDir(), "tmp").mkdirs();
         return rt;
@@ -227,6 +230,7 @@ final class Engine {
         env.put("SSL_CERT_DIR", "/system/etc/security/cacerts");
         env.put("ESPEAK_DATA_PATH", rt.app.getPath());
         env.put("JAMCUT_WORKSPACE", workspace().getPath());
+        env.put("JAMCUT_MODEL_DIR", rt.models.getPath());
         env.put("JAMCUT_WEB_ROOT", new File(rt.app, "web").getPath());
         env.put("JAMCUT_FFMPEG", new File(rt.bin, "ffmpeg").getPath());
         env.put("JAMCUT_FFPROBE", new File(rt.bin, "ffprobe").getPath());
@@ -385,6 +389,35 @@ final class Engine {
         }
         to.mkdirs();
         for (String child : children) copyAssets(path + "/" + child, new File(to, child));
+    }
+
+    /**
+     * Models for captions, cutouts and speakers (about 150 MB), kept outside the app folder so an update
+     * copies only the ones that changed. Each manifest line is "sha256 bytes name".
+     */
+    private void unpackModels(File dir) throws IOException {
+        String manifest = readAsset("models/manifest.txt");
+        File stampFile = new File(dir, ".stamp");
+        String before = readText(stampFile);
+        if (manifest.equals(before)) return;
+        List<String> have = java.util.Arrays.asList(before.split("\n"));
+        java.util.Set<String> keep = new java.util.HashSet<>();
+        for (String line : manifest.trim().split("\n")) {
+            String[] parts = line.split(" ", 3);
+            keep.add(parts[2]);
+            File file = new File(dir, parts[2]);
+            if (have.contains(line) && file.length() == Long.parseLong(parts[1])) continue;
+            status("Unpacking the caption and cutout models…");
+            File part = new File(dir, parts[2] + ".part");
+            copyAssets("models/" + parts[2], part);
+            if (!part.renameTo(file)) throw new IOException("Could not save " + file.getName());
+        }
+        // Left over from an earlier version, or from an interrupted copy.
+        File[] files = dir.listFiles();
+        if (files != null) for (File f : files) if (!keep.contains(f.getName())) f.delete();
+        // Earlier versions downloaded the same files into the workspace.
+        for (String name : keep) new File(new File(workspace(), "models"), name).delete();
+        writeText(stampFile, manifest);
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

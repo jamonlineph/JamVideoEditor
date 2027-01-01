@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+// @ts-expect-error a build script without types
+import { fetchModel } from "../../../scripts/fetch-models.mjs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { formatTranscript, labelWordSpeakers, speakerAt, addMediaToTimeline, type TranscriptWord } from "@jamcut/core";
-import { EngineHost, clusterSpeakers, embeddingWindows, ensureModel, kaldiFbank, meanNormalized, regionsFromAudio, regionsFromWords, speakerTurns, type ModelSpec } from "../src/index.js";
+import { EngineHost, clusterSpeakers, embeddingWindows, findModel, MODELS, kaldiFbank, meanNormalized, regionsFromAudio, regionsFromWords, speakerTurns, type ModelSpec } from "../src/index.js";
 import { speakerFixtures, tempWorkspace } from "./media.js";
 
 /** A random unit-ish vector near `base` (a stand-in for one speaker's embeddings). */
@@ -98,7 +100,7 @@ describe("speaker clustering", () => {
   });
 });
 
-describe("model download", () => {
+describe("bundled models", () => {
   const body = Buffer.from("not really a model, but checked like one");
   const spec: ModelSpec = { id: "test", file: "test.onnx", url: "", sha256: createHash("sha256").update(body).digest("hex"), bytes: body.length, about: "test" };
   let server: http.Server;
@@ -115,16 +117,34 @@ describe("model download", () => {
   });
   afterAll(() => server.close());
 
-  it("downloads once, checks the checksum and refuses a bad file", async () => {
+  it("the build script downloads once, checks the checksum and refuses a bad file", async () => {
     const dir = path.join(tempWorkspace("models"), "models");
-    await expect(ensureModel(dir, spec, undefined, { url: `${base}/bad` })).rejects.toThrow(/checksum mismatch/);
-    expect(fs.existsSync(path.join(dir, spec.file))).toBe(false);
+    await expect(fetchModel(dir, { ...spec, url: `${base}/bad` }, { tries: 1 })).rejects.toThrow(/checksum mismatch/);
     expect(fs.readdirSync(dir)).toEqual([]);
-    const file = await ensureModel(dir, spec, undefined, { url: `${base}/good` });
+    const good = { ...spec, url: `${base}/good` };
+    const file = await fetchModel(dir, good);
     expect(fs.readFileSync(file)).toEqual(body);
     const before = hits;
-    expect(await ensureModel(dir, spec, undefined, { url: `${base}/good` })).toBe(file);
+    expect(await fetchModel(dir, good)).toBe(file);
     expect(hits).toBe(before);
+  });
+
+  it("the app finds a model without the network, and says what to do when one is missing or damaged", async () => {
+    const dir = path.join(tempWorkspace("find-models"), "models");
+    const local = { ...spec, file: "find-test.onnx", url: `${base}/good` };
+    const before = hits;
+    await expect(findModel(dir, local)).rejects.toThrow(/test model \(find-test\.onnx\) is missing.*reinstalling.*find-test\.onnx/s);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, local.file), "x".repeat(body.length));
+    await expect(findModel(dir, local)).rejects.toThrow(/damaged/);
+    fs.writeFileSync(path.join(dir, local.file), body);
+    expect(await findModel(dir, local)).toBe(path.join(dir, local.file));
+    expect(hits).toBe(before);
+  });
+
+  it("credits every model in the licence file that ships with them", () => {
+    const text = fs.readFileSync(new URL("../models/LICENSES.txt", import.meta.url), "utf8");
+    for (const m of Object.values(MODELS)) expect(text, m.id).toContain(m.file);
   });
 });
 

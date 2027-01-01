@@ -2,7 +2,7 @@ import { EditError, labelWordSpeakers, type SpeakerMap } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobContext, JobInfo } from "../jobs.js";
 import { decodePcm } from "../ffmpeg.js";
-import { MODELS, ensureModel } from "../models.js";
+import { MODELS, findModel } from "../models.js";
 import { runModel } from "../onnx.js";
 import { findPauses, levelStats, rmsEnvelope } from "./dsp.js";
 import { kaldiFbank, meanNormalized } from "./fbank.js";
@@ -48,8 +48,6 @@ export interface DiarizeOptions {
   numSpeakers?: number;
   /** Cosine similarity at which two voices count as one (default about 0.4). */
   threshold?: number;
-  /** Download address override for the model (tests, mirrors). */
-  modelUrl?: string;
 }
 
 /** Who speaks when: speaker turns per media file, with speaker numbers shared across the files. */
@@ -81,7 +79,7 @@ export class SpeakerService {
       if (!m.hasAudio) throw new EditError("UNSUPPORTED_MEDIA", `${m.name} has no audio`);
       return m;
     });
-    const model = await ensureModel(host.paths.models, MODELS.speaker, job, { url: opts.modelUrl });
+    const model = await findModel(host.paths.models, MODELS.speaker);
     const transcripts = host.transcripts.all();
     const perFile: { pcm: Float32Array; regions: TimeRange[]; windows: TimeRange[] }[] = [];
     const vectors: Float32Array[] = [];
