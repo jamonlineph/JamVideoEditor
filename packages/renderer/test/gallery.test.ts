@@ -5,7 +5,7 @@ import { allLooks, approvedFile, compare, openGallery, sameLook } from "../../..
 import { decodePng, difference, encodePng, halve, strip } from "../../../scripts/gallery/png.mjs";
 
 interface Picture { width: number; height: number; data: Buffer }
-interface Look { key: string; kind: string; item: { id: string }; group: string; times: number[] }
+interface Look { key: string; kind: string; item: { id: string }; group: string; times: number[]; source: string }
 
 describe("gallery pictures", () => {
   const picture = (width: number, height: number, at: (i: number) => number): Picture => ({ width, height, data: Buffer.from(Array.from({ length: width * height * 3 }, (_, i) => at(i) & 255)) });
@@ -48,12 +48,22 @@ describe("approved pictures", () => {
     expect(wrong).toEqual([]);
   });
 
+  it("draws the first text after starting with its own font", async () => {
+    const fresh = await openGallery();
+    try {
+      const look = looks.find((l) => l.key === "textPresets/caption_small")!;
+      expect(compare(look, (await fresh.draw(look)).small)).toBeNull();
+    } finally {
+      fresh.dispose();
+    }
+  });
+
   it("shows every look in its picture, so one that stops working cannot pass", { timeout: 120_000 }, async () => {
     const fs = await import("node:fs");
     const plain = new Map<string, Picture>();
     const empty: string[] = [];
     for (const look of looks) {
-      const moments = look.times.join();
+      const moments = `${look.source} ${look.times.join()}`;
       if (!plain.has(moments)) plain.set(moments, await gallery.plain(look));
       if (sameLook(difference(decodePng(fs.readFileSync(approvedFile(look))), plain.get(moments)))) empty.push(look.key);
     }

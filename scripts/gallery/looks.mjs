@@ -50,8 +50,6 @@ const KINDS = {
     times: [0.1, 0.5, 0.9].map((p) => p * CLIP),
     apply: (c, item, s) => {
       const clip = c.draft.elements[s.clip];
-      if (item.id === "chroma_key") clip.mediaId = s.green;
-      if (item.id === "denoise") clip.mediaId = s.noisy;
       // Turned up, because its normal amount hardly shows at this size.
       const params = item.id === "sharpen" ? { amount: 100 } : item.data.requiresSubjectMask ? { maskStartSourceSeconds: 0 } : {};
       core.applyEffect(c, clip, { effectId: item.id, params, ...(item.data.requiresSubjectMask && { subjectMaskId: s.mask }) });
@@ -101,6 +99,9 @@ const KINDS = {
   },
 };
 
+/** Looks that need something particular to work on. */
+const SOURCES = { "effects/chroma_key": "green", "effects/denoise": "noisy", "effects/sharpen": "noisy" };
+
 /** Looks that come and go need their own moments, or their picture shows nothing. */
 const TIMES = { "effects/glitch": [0.04, 0.62, 1.2] };
 
@@ -111,7 +112,7 @@ export function allLooks() {
   return core.CATALOG_KINDS.filter((kind) => !NOT_LOOKS.includes(kind)).flatMap((kind) => {
     const def = KINDS[kind];
     if (!def) throw new Error(`scripts/gallery/looks.mjs does not know how to draw the "${kind}" catalog`);
-    return (def.items ?? core.CATALOG[kind].items).map((item) => ({ key: `${kind}/${item.id}`, kind, item, group: groupOf(kind, item), times: TIMES[`${kind}/${item.id}`] ?? def.times })).filter((l) => !SKIP.has(l.key));
+    return (def.items ?? core.CATALOG[kind].items).map((item) => ({ key: `${kind}/${item.id}`, kind, item, group: groupOf(kind, item), times: TIMES[`${kind}/${item.id}`] ?? def.times, source: SOURCES[`${kind}/${item.id}`] ?? "a" })).filter((l) => !SKIP.has(l.key));
   });
 }
 
@@ -145,8 +146,14 @@ export async function openGallery() {
   const clip = host.mutate("clip", "gallery", (c) => core.addMediaToTimeline(c, c.draft.media[a], { durationSeconds: CLIP, transform: { fit: "cover" } }).id).result;
   const sample = { a, b, green, noisy, mask, clip };
 
-  const withLook = async (look, run) => {
-    if (look) host.mutate(look.key, "gallery", (c) => void KINDS[look.kind].apply(c, look.item, sample));
+  const withLook = async (look, run, applied = true) => {
+    if (look)
+      host.mutate(look.key, "gallery", (c) => {
+        c.draft.elements[clip].mediaId = sample[look.source];
+        // Renamed too, so there is always a step to undo.
+        c.draft.elements[clip].name = look.key;
+        if (applied) KINDS[look.kind].apply(c, look.item, sample);
+      });
     try {
       return await run();
     } finally {
@@ -171,11 +178,16 @@ export async function openGallery() {
         return { large: strip(frames), small: strip(frames.map(halve)) };
       }),
     /** The clip without any look, drawn like `like`. */
-    plain: async (like) => {
-      const frames = [];
-      for (const t of like.times) frames.push(halve((await capture(null, t, { shortSide: 180 })).picture));
-      return strip(frames);
-    },
+    plain: (like) =>
+      withLook(
+        like,
+        async () => {
+          const frames = [];
+          for (const t of like.times) frames.push(halve((await capture(like, t, { shortSide: 180 })).picture));
+          return strip(frames);
+        },
+        false,
+      ),
     /** Milliseconds to draw one 1080p frame (null for the plain clip). */
     time: (look) => withLook(look, async () => (await capture(look, look ? look.times[Math.floor(look.times.length / 2)] : 1, { shortSide: 1080, measure: true })).drawMs),
     dispose: () => {
