@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { EditError } from "@jamcut/core";
 import type { JobContext } from "../jobs.js";
-import { MODELS, ensureModel } from "../models.js";
+import { MODELS, findModel } from "../models.js";
 import { ort, onnxSession, type OrtSession } from "../onnx.js";
 import type { RawWord } from "./service.js";
 
@@ -183,9 +183,9 @@ interface Models {
   layers: number;
 }
 
-async function loadModels(modelsDir: string, job?: JobContext): Promise<Models> {
+async function loadModels(modelsDir: string): Promise<Models> {
   const files = [];
-  for (const spec of [MODELS.whisperEncoder, MODELS.whisperDecoder, MODELS.whisperVocab, MODELS.whisperAddedTokens]) files.push(await ensureModel(modelsDir, spec, job));
+  for (const spec of [MODELS.whisperEncoder, MODELS.whisperDecoder, MODELS.whisperVocab, MODELS.whisperAddedTokens]) files.push(await findModel(modelsDir, spec));
   const [encoder, decoder] = await Promise.all([onnxSession(files[0]), onnxSession(files[1])]);
   const layers = decoder.inputNames.filter((n) => /^past_key_values\.\d+\.decoder\.key$/.test(n)).length;
   return { encoder, decoder, vocab: loadVocab(files[2], files[3]), layers };
@@ -430,7 +430,7 @@ function segmentWords(vocab: Vocab, seg: Segment, offset: number, pcm?: Float32A
  */
 export async function transcribeOnnx(modelsDir: string, pcm: Float32Array, fromSeconds: number, toSeconds: number, language: string, job: JobContext, onProgress?: (seconds: number) => void): Promise<{ words: RawWord[]; language?: string }> {
   const o = await ort();
-  const m = await loadModels(modelsDir, job);
+  const m = await loadModels(modelsDir);
   let lang: number | "auto" = language === "auto" ? "auto" : (m.vocab.languages.get(language) ?? (() => { throw new EditError("INVALID_ARGUMENT", `Whisper does not know the language "${language}"`); })());
   const words: RawWord[] = [];
   let seek = fromSeconds;

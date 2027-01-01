@@ -20,7 +20,7 @@ export const speakerTools = [
     title: "Find speakers",
     category: "text",
     description:
-      "Work out who speaks when (speaker diarization), on this computer: voices are compared with a speaker-embedding model (WeSpeaker CAM++, about 29 MB, downloaded once on first use) and grouped. The same person gets the same number across all the files given. Transcript words get a speaker, so get_transcript shows [Speaker 1] lines and generated captions break at speaker changes. Default: every clip with sound on the timeline. Pass numSpeakers when you know how many people talk: it is more reliable than the automatic count. Returns a job; waitSeconds (default 300) blocks until done.",
+      "Work out who speaks when (speaker diarization), on this computer: voices are compared with a speaker-embedding model (WeSpeaker CAM++, included with the app) and grouped. The same person gets the same number across all the files given. Transcript words get a speaker, so get_transcript shows [Speaker 1] lines and generated captions break at speaker changes. Default: every clip with sound on the timeline. Pass numSpeakers when you know how many people talk: it is more reliable than the automatic count. Returns a job; waitSeconds (default 300) blocks until done.",
     input: z.object({
       mediaIds: z.array(z.string()).optional(),
       elementId: z.string().optional(),

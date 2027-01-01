@@ -25,7 +25,7 @@ Installers are built by the **Build apps** GitHub Actions workflow on every push
 
 **Googlebook and Android.** Install `JamCut-Studio-<version>-android.apk`: open the file on the Googlebook (or tablet, or phone) and allow installing apps from that source when asked. Then start **JamCut Studio** from the launcher. That is all: no Linux Terminal, no `.deb`, no account.
 
-- The app contains the whole editor: the engine, FFmpeg and ffprobe, eSpeak NG for text to speech, and the same UI and compositor as the desktop app. Transcripts and captions run on the device with Whisper base (downloaded once, about 78 MB), as do subject and speaker detection. One `.apk` covers 64-bit ARM (`arm64-v8a`) and Intel/AMD (`x86_64`) devices, Android 10 and later.
+- The app contains the whole editor: the engine, FFmpeg and ffprobe, eSpeak NG for text to speech, and the same UI and compositor as the desktop app. Transcripts and captions run on the device with Whisper base, as do subject and speaker detection. One `.apk` covers 64-bit ARM (`arm64-v8a`) and Intel/AMD (`x86_64`) devices, Android 10 and later.
 - **Projects:** JamCut Studio starts on Home. Search or filter your past projects, or choose **Resume editing**. Use **Home** in the editor to visit your projects without closing the current edit.
 - **Importing:** **Import media** in the editor and **Start from files** on Home open Android's file picker. You can also share videos, music or pictures to JamCut Studio from Files, Photos or any other app (or use *Open with* for videos). Shared files land in the Home screen's **Inbox** and in the open project's media library.
 - **Exports** are kept in the app's workspace; the export dialog's **Download** button copies a video to *Movies/JamCut Studio* (it then shows up in Photos and Files), audio to *Music* and pictures to *Pictures*.
@@ -36,7 +36,7 @@ Installers are built by the **Build apps** GitHub Actions workflow on every push
 - **Export progress** stays in the editor header if you hide the dialog. Reopen **Export** to cancel an active render or download a finished video.
 - **Voiceovers** use the device's microphone (the app asks the first time).
 - **Exports keep going in the background**: while the editor is open the app shows a quiet notification, which keeps Android from pausing it.
-- Transcripts, subject detection and speaker detection download their models the first time they are used (about 78 MB, 42 MB and 29 MB). Transcripts use whisper.cpp instead when it and its model are installed, which is faster and more accurate.
+- The models for transcripts, subject detection and speaker detection come with the app (about 150 MB), so they work without internet, also right after installing. Transcripts use whisper.cpp instead when it and its model are installed, which is faster and more accurate.
 - Preview and export run on the device's processor and GPU. Long 4K exports take a while on a small device.
 
 <details><summary>How the Android app works</summary>
@@ -80,6 +80,7 @@ The same command works on any Linux machine without a desktop, for example a ser
 ```bash
 npm install
 node node_modules/electron/install.js   # only if the Electron binary did not download during install
+node scripts/fetch-models.mjs # caption, cutout and speaker models (about 150 MB); installed apps include them
 npm test                      # builds (including the Swift Vision helper), then runs all tests
 node packages/mcp/dist/cli.js doctor
 node packages/mcp/dist/cli.js mcp-config   # prints the `claude mcp add ...` line
@@ -97,10 +98,10 @@ The editor runs on macOS, Windows and Linux. You need Node.js 22+ and FFmpeg on 
 | Editing, effects, transitions, color, LUTs, text, audio, export | yes | yes | yes |
 | Export encoders | VideoToolbox | libx264 / libx265 (software) | libx264 / libx265 (software) |
 | Remove silences | yes | yes | yes (from the audio when there is no transcript) |
-| Transcripts, captions, filler and retake removal, auto edit | whisper.cpp, else Whisper base (ONNX, 78 MB download) | same | same |
-| Speaker detection (who speaks when) | yes | yes | yes (29 MB model downloaded on first use) |
+| Transcripts, captions, filler and retake removal, auto edit | whisper.cpp, else Whisper base (ONNX, included) | same | same |
+| Speaker detection (who speaks when) | yes | yes | yes |
 | Text to speech | system voices | Windows voices | eSpeak NG (`sudo apt install espeak-ng`) |
-| Auto reframe, cutouts, tracking, subject effects | Apple Vision (macOS 14+; ONNX models on 12–13) | ONNX models (42 MB, downloaded on first use) | ONNX models (42 MB, downloaded on first use) |
+| Auto reframe, cutouts, tracking, subject effects | Apple Vision (macOS 14+; ONNX models on 12–13) | ONNX models (included) | ONNX models (included) |
 
 The app greys out what this computer cannot do and says what to install. For transcripts, put `whisper-cli` from the [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) on the `PATH` (or set `JAMCUT_WHISPER` to its path) and download `ggml-large-v3-turbo-q5_0.bin` to the path `doctor` prints. Without a GPU (virtual machines, remote desktops) the preview and exports render in software, which is slower but looks the same.
 
@@ -239,14 +240,14 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 - Without whisper.cpp (Android, or a computer where it is not installed) the same tool runs [Whisper](https://github.com/openai/whisper) base (MIT; quantized ONNX export from `onnx-community/whisper-base`) with onnxruntime's WebAssembly build: log-mel features in JavaScript, greedy decoding with Whisper's timestamp rules, 30 s at a time. Words share their segment's time in proportion to their length and are then aligned to the audio energy. It is smaller than large-v3-turbo, so it mishears more and drops some fillers; `JAMCUT_TRANSCRIBE_BACKEND=onnx` forces it where whisper.cpp is installed.
 - `get_transcript` shows the words currently on the timeline with `[pause]` and `[cut]` markers and filler tags.
 - `edit` applies `remove_silences`, `remove_fillers`, `remove_retakes`, `cut {from,to}`, `move_to_start`, `auto_zoom`, `captions`, `title` and `brief` as one undo step, saving a revision first. Cuts land inside pauses with padding; generated captions carry the word ids and re-sync after cuts.
-- `diarizeSpeakers` works out who speaks when, on this computer: 1.5 s windows of speech are turned into voice fingerprints by the [WeSpeaker](https://github.com/wenet-e2e/wespeaker) CAM++ model (trained on VoxCeleb, CC BY 4.0; the ONNX export from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)), run with onnxruntime's WebAssembly build, and grouped by similarity. The model (29 MB) downloads into `<workspace>/models` on first use and is checked against its SHA-256; offline, put it there yourself (or point `JAMCUT_MODEL_DIR` at a folder that has it). Transcript words get a speaker, `get_transcript` shows `[Speaker 1]` lines, and generated captions break at speaker changes. `renameSpeaker` names them and `getSpeakers` lists their turns. Pass `numSpeakers` when you know the count: the automatic count can over-split a busy conversation. Overlapping speech goes to one speaker.
+- `diarizeSpeakers` works out who speaks when, on this computer: 1.5 s windows of speech are turned into voice fingerprints by the [WeSpeaker](https://github.com/wenet-e2e/wespeaker) CAM++ model (trained on VoxCeleb, CC BY 4.0; the ONNX export from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)), run with onnxruntime's WebAssembly build, and grouped by similarity. The model (29 MB) comes with the app and is checked against its SHA-256. Transcript words get a speaker, `get_transcript` shows `[Speaker 1]` lines, and generated captions break at speaker changes. `renameSpeaker` names them and `getSpeakers` lists their turns. Pass `numSpeakers` when you know the count: the automatic count can over-split a busy conversation. Overlapping speech goes to one speaker.
 - `auto_edit` applies the first pass that STYLE.md describes and returns the rules that need judgment (hook, B-roll, music) as notes. `generateCaptions` captions from the transcript.
 
 ### Vision, speech and autopilot
 
 - `detectShots` and `detectCuts` find hard cuts and dissolves frame-accurately (twin-comparison on tiny frame signatures) and group shots by camera angle.
 - An Apple Vision helper (`packages/engine/native/vision.swift`, compiled by the build) runs on-device: `detectSubjects` (faces, people, salient regions), `autoReframe` (static or follow framing, or a stacked split screen when two speakers can't share a vertical frame), `trackObject`, `addStickerFromCutout`, and `applySubjectEffect` (background blur, subject glow, outline from per-frame masks).
-- Off macOS, on macOS before 14 (or with `JAMCUT_VISION_BACKEND=onnx`) the same tools run on ONNX models through onnxruntime's WebAssembly build, downloaded into `<workspace>/models` on first use and checked against their SHA-256: faces with [UltraFace](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) RFB-320 (MIT), people with SSD MobileNet v1 from the ONNX model zoo (Apache 2.0; COCO person class), subject masks with [U²-Net](https://github.com/xuebinqin/U-2-Net) small (Apache 2.0, the rembg export) and person masks with [MODNet](https://github.com/ZHKKKe/MODNet) (Apache 2.0, the Xenova quantized export). Tracking follows the subject's patch frame to frame (normalized cross-correlation), so it keeps position but not size changes. Subject masks for effects are computed on keyframes (about 8 a second for subjects, 15 for people) and blended between, so very fast motion can trail slightly.
+- Off macOS, on macOS before 14 (or with `JAMCUT_VISION_BACKEND=onnx`) the same tools run on ONNX models through onnxruntime's WebAssembly build, which come with the app and are checked against their SHA-256: faces with [UltraFace](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) RFB-320 (MIT), people with SSD MobileNet v1 from the ONNX model zoo (Apache 2.0; COCO person class), subject masks with [U²-Net](https://github.com/xuebinqin/U-2-Net) small (Apache 2.0, the rembg export) and person masks with [MODNet](https://github.com/ZHKKKe/MODNet) (Apache 2.0, the Xenova quantized export). Tracking follows the subject's patch frame to frame (normalized cross-correlation), so it keeps position but not size changes. Subject masks for effects are computed on keyframes (about 8 a second for subjects, 15 for people) and blended between, so very fast motion can trail slightly.
 - `applyTextToSpeech` uses the system's voices (`ttsVoices`): macOS voices, Windows voices, or eSpeak NG on Linux.
 - Autopilot: videos dropped in `<workspace>/auto-edit` become projects with the STYLE.md first pass and a final render in the outbox (`jamcut autopilot`, `jamcut serve --autopilot`, or once with `jamcut auto-edit FILE`). Each job runs in its own engine, so it never touches the project you have open. `list_autopilot_jobs` reports them.
 

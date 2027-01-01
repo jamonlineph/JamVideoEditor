@@ -59,7 +59,6 @@ export function SpeakersPanel() {
           {busy ? t("Listening…") : t("Find speakers")}
         </button>
       </div>
-      {busy && <div className="muted small">{t("The first run downloads a 29 MB voice model.")}</div>}
       {speakers.length > 0 && (
         <div className="speaker-list">
           {speakers.map((s) => (

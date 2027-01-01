@@ -41,6 +41,28 @@ adb root || true
 sleep 3
 adb wait-for-device
 
+# A real photo of a person for the cutout check, fetched before the network goes off.
+person=()
+if curl -sfL --retry 3 -o "$tmp/person.jpg" https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/portrait-of-woman_small.jpg; then
+  ffmpeg -v error -y -loop 1 -i "$tmp/person.jpg" -t 1 -r 30 -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -pix_fmt yuv420p "$tmp/person.mp4"
+  person=("$tmp/person.mp4")
+else
+  echo "no test photo: skipping the cutout check" >&2
+fi
+
+# The app must work on a device that has never been online.
+# A device that just started can take a while to drop its network, or still be bringing it up.
+offline=
+for _ in $(seq 1 20); do
+  adb shell svc wifi disable || true
+  adb shell svc data disable || true
+  sleep 3
+  # "no" comes from the device, so a lost adb connection does not count as offline.
+  if [ "$(adb shell 'ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1 && echo yes || echo no' | tr -d '\r')" = no ]; then offline=1; break; fi
+done
+if [ -z "$offline" ]; then echo "The emulator is still online" >&2; false; fi
+echo "network off"
+
 adb install -r "$apk"
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 adb shell pm grant "$app" android.permission.RECORD_AUDIO 2>/dev/null || true
@@ -73,7 +95,7 @@ sleep 3
 
 # Edit, render and export through the app's own engine, FFmpeg and WebView compositor.
 adb forward "tcp:$port" "tcp:$port"
-node "$here/emulator-check.mjs" "$port" "$token" "$tmp/clip.mp4" "$shots"
+node "$here/emulator-check.mjs" "$port" "$token" "$tmp/clip.mp4" "$shots" ${person[@]+"${person[@]}"}
 sleep 3
 adb exec-out screencap -p >"$shots/android-3-editor.png"
 

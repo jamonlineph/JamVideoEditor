@@ -3,13 +3,15 @@
 // uploads a clip, builds a short edit over /live, renders a frame and a full export with the
 // app's own engine, FFmpeg and WebView compositor, and checks the exported file.
 //
-//   node apps/android/emulator-check.mjs <port> <token> <clip.mp4> <out-dir>
+// With a clip of a person it also checks the cutout and speaker models.
+//
+//   node apps/android/emulator-check.mjs <port> <token> <clip.mp4> <out-dir> [person.mp4]
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import WebSocket from "ws";
 
-const [port, token, clip, outDir] = process.argv.slice(2);
+const [port, token, clip, outDir, person] = process.argv.slice(2);
 if (!port || !token || !clip || !outDir) throw new Error("usage: emulator-check.mjs <port> <token> <clip> <out-dir>");
 const base = `http://127.0.0.1:${port}`;
 const headers = { "x-jamcut-token": token };
@@ -97,8 +99,7 @@ const tts = await call("applyTextToSpeech", { text: "Made on Android", start: 0.
 console.log(`voiceover ${tts.elementId} (${tts.durationSeconds}s)`);
 
 if (process.env.JAMCUT_EMULATOR_SKIP_TRANSCRIPT !== "1") {
-  // Whisper base (ONNX, about 78 MB) downloads into the app's workspace on first use. A full
-  // sentence: a one-second phrase in eSpeak's voice is too little for the small model.
+  // Whisper base (ONNX) comes with the app. A full sentence: a one-second phrase in eSpeak's voice is too little for the small model.
   step("transcribe a spoken sentence with Whisper on the device");
   const said = await call("applyTextToSpeech", { text: "This short video was edited on a phone. The captions come from the words you hear.", start: 3 });
   const tr = await call("transcribeClip", { elementId: said.elementId, waitSeconds: 1500 });
@@ -108,6 +109,19 @@ if (process.env.JAMCUT_EMULATOR_SKIP_TRANSCRIPT !== "1") {
   console.log(`transcript (${transcript.model}): ${text}`);
   const heard = ["video", "edited", "phone", "captions", "words"].filter((w) => new RegExp(`\\b${w}\\b`, "i").test(text));
   if (heard.length < 4) throw new Error(`the transcript misses most of the sentence: ${text}`);
+  const who = await call("diarizeSpeakers", { mediaIds: [tr.result.transcribed[0].mediaId], waitSeconds: 600 });
+  if (who.status !== "done") throw new Error(`speaker detection ${who.status}: ${JSON.stringify(who.error ?? who.message)}`);
+  console.log(`speakers: ${who.message}`);
+  await call("undo");
+}
+
+if (person) {
+  step("cut a person out of a picture with the models in the app");
+  const sent = await fetch(`${base}/web/upload?name=person.mp4`, { method: "POST", headers, body: fs.readFileSync(person) });
+  const added = await call("addMedia", { path: (await sent.json()).path });
+  const sticker = await call("addStickerFromCutout", { elementId: added.elementId, kind: "person" });
+  console.log(`cutout sticker ${sticker.elementId}`);
+  await call("undo");
   await call("undo");
 }
 

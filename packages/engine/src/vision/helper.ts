@@ -23,7 +23,7 @@ export interface Detection {
 
 /**
  * Subject detection runs on Apple's Vision framework when the helper is built (macOS), and on
- * small ONNX models everywhere else (downloaded on first use; see vision/onnx.ts).
+ * small ONNX models everywhere else (they come with the app; see vision/onnx.ts).
  */
 export function visionAvailable(): boolean {
   return true;

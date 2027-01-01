@@ -236,7 +236,7 @@ export class TranscriptService {
     if (!media.hasAudio) throw new EditError("UNSUPPORTED_MEDIA", `${media.name} has no audio to transcribe`);
     const model = host.settings.whisperModelPath;
     // whisper.cpp with its model when both are installed (faster, larger models); otherwise
-    // Whisper base as ONNX, downloaded on first use (Android, or a desktop without whisper.cpp).
+    // Whisper base as ONNX, which comes with the app (Android, or a desktop without whisper.cpp).
     const backend = await transcriptionBackend(model);
     const language = opts.language ?? host.settings.language ?? "auto";
     const dir = path.join(host.projectDirPath, "cache", "transcripts");
@@ -252,7 +252,7 @@ export class TranscriptService {
       const results: { words: RawWord[]; language?: string }[] = new Array(chunks.length);
       let done = 0;
       let next = 0;
-      if (backend === "onnx") job.progress(0.03, "Loading the Whisper model (downloaded once, about 78 MB)");
+      if (backend === "onnx") job.progress(0.03, "Loading the Whisper model");
       const total = pcm.length / SAMPLE_RATE;
       await Promise.all(
         // ONNX runs one chunk at a time (it already uses several threads).

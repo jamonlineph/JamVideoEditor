@@ -17,6 +17,10 @@ extraResources:
   - from: build/vendor/${arch}
     to: vendor
     filter: ["**/*"]
+  # Captions, cutout and speaker models (scripts/fetch-models.mjs), so the app works offline.
+  - from: build/models
+    to: models
+    filter: ["**/*"]
 artifactName: JamCut-Studio-${version}-${os}-${arch}.${ext}
 
 mac:

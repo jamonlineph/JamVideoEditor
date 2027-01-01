@@ -5,7 +5,7 @@ import { speakerFixtures, tempWorkspace, testMedia } from "../../../packages/eng
 import { AppHarness, clickButton, connectAgent, setSlider } from "./harness.js";
 
 // The speaker model and a two-person recording, cached in .test-media (null offline). The engine
-// the app starts inherits JAMCUT_MODEL_DIR, so it finds the model there instead of downloading.
+// the app starts inherits JAMCUT_MODEL_DIR, so it finds the model there.
 const speakers = await speakerFixtures();
 if (speakers) process.env.JAMCUT_MODEL_DIR = speakers.modelDir;
 
@@ -92,6 +92,12 @@ describe("desktop app", () => {
     const file = path.join(ws, "editor.png");
     await shot("editor");
     expect(fs.statSync(file).size).toBeGreaterThan(10_000);
+  });
+
+  it("leaves no gap between the preview and the timeline", async () => {
+    await app.waitFor(`!!document.querySelector(".editor > .timeline-resizer")`);
+    const gap = await app.eval<number>(`document.querySelector(".editor > .timeline").getBoundingClientRect().top - document.querySelector(".editor > .stage").getBoundingClientRect().bottom`);
+    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
   });
 
   it("edits through the inspector as one undo step per gesture", async () => {
@@ -303,8 +309,8 @@ describe("desktop app", () => {
     expect(await app.eval(clickButton("Find speakers", ".inspector"))).toBe(true);
     await app.waitFor(`document.querySelectorAll(".speaker-row").length === 2`, 120_000);
     await app.eval(`(() => { const i = document.querySelector('input[aria-label="Name of speaker 2"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, "Guest"); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); })()`);
-    await app.waitFor(`document.querySelector('input[aria-label="Name of speaker 2"]')?.value === "Guest"`);
-    expect((await agent.call<{ speakers: { name: string }[] }>("getSpeakers")).speakers.map((s) => s.name)).toEqual(["Speaker 1", "Guest"]);
+    // The box shows the typed name at once; the engine has it when the rename call finishes.
+    await expect.poll(async () => (await agent.call<{ speakers: { name: string }[] }>("getSpeakers")).speakers.map((s) => s.name), { timeout: 10_000 }).toEqual(["Speaker 1", "Guest"]);
     await app.eval(`document.querySelector(".speaker-list").scrollIntoView()`);
     await shot("speakers");
   }, 150_000);
