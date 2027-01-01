@@ -7,6 +7,7 @@ import {
   HSL_BANDS,
   WHEELS,
   applyEffect,
+  clearEffects,
   applyFilter,
   applyLut,
   assertCatalogId,
@@ -20,7 +21,7 @@ import {
 } from "@jamcut/core";
 import { runFfmpeg } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
-import { element, expectedVersion, mutate, resolveElementId } from "./common.js";
+import { element, elementIdsOpt, expectedVersion, mutate, resolveElementId, resolveElementIds, used } from "./common.js";
 
 const slider = z.number().min(-100).max(100);
 const gradeShape = Object.fromEntries(COLOR_GRADE_KEYS.map((k) => [k, (k === "fade" ? z.number().min(0).max(100) : slider).optional()])) as Record<(typeof COLOR_GRADE_KEYS)[number], z.ZodOptional<z.ZodNumber>>;
@@ -109,35 +110,40 @@ export const colorTools = [
     name: "applyFilter",
     title: "Apply filter",
     category: "color",
-    description: "Apply a filter look (listCatalog kind filters) at intensity 0..100; filterId \"none\" removes it.",
-    input: z.object({ elementId: z.string().optional(), filterId: z.string(), intensity: z.number().min(0).max(100).optional(), expectedVersion }),
+    description: "Apply a filter look (listCatalog kind filters) at intensity 0..100, to one element or to several with elementIds as one undo step; filterId \"none\" removes it.",
+    input: z.object({ elementId: z.string().optional(), elementIds: elementIdsOpt, filterId: z.string(), intensity: z.number().min(0).max(100).optional(), expectedVersion }),
     handler: (a, ctx) => {
       assertCatalogId("filters", a.filterId);
-      const id = resolveElementId(ctx, a.elementId);
-      return mutate(ctx, `Filter ${a.filterId}`, (c) => applyFilter(c, requireElement(c.draft, id), a.filterId, a.intensity ?? 100), { expectedVersion: a.expectedVersion });
+      const ids = resolveElementIds(ctx, a);
+      return used(ctx, "filters", a.filterId, mutate(ctx, `Filter ${a.filterId}`, (c) => {
+        for (const id of ids) applyFilter(c, requireElement(c.draft, id), a.filterId, a.intensity ?? 100);
+      }, { expectedVersion: a.expectedVersion }));
     },
   }),
   defineTool({
     name: "applyLUT",
     title: "Apply LUT",
     category: "color",
-    description: "Apply a camera log → Rec.709 LUT (Apple Log 1/2, S-Log2/3, C-Log 1/2/3, D-Log / D-Log M, F-Log 1/2, V-Log / V-Log L) or lutId \"custom\" with an absolute cubePath. \"none\" removes it.",
-    input: z.object({ elementId: z.string().optional(), lutId: z.string(), cubePath: z.string().optional(), intensity: z.number().min(0).max(100).optional(), expectedVersion }),
+    description: "Apply a camera log → Rec.709 LUT (Apple Log 1/2, S-Log2/3, C-Log 1/2/3, D-Log / D-Log M, F-Log 1/2, V-Log / V-Log L) or lutId \"custom\" with an absolute cubePath. \"none\" removes it. elementIds does several as one undo step.",
+    input: z.object({ elementId: z.string().optional(), elementIds: elementIdsOpt, lutId: z.string(), cubePath: z.string().optional(), intensity: z.number().min(0).max(100).optional(), expectedVersion }),
     handler: (a, ctx) => {
       if (a.lutId !== "none") assertCatalogId("luts", a.lutId);
       if (a.lutId === "custom" && !a.cubePath) throw new EditError("INVALID_ARGUMENT", "lutId custom requires cubePath");
       if (a.cubePath && !a.cubePath.toLowerCase().endsWith(".cube")) throw new EditError("INVALID_ARGUMENT", "cubePath must point to a .cube file");
-      const id = resolveElementId(ctx, a.elementId);
-      return mutate(ctx, `LUT ${a.lutId}`, (c) => applyLut(c, requireElement(c.draft, id), { id: a.lutId, cubePath: a.cubePath, intensity: a.intensity ?? 100 }), { expectedVersion: a.expectedVersion });
+      const ids = resolveElementIds(ctx, a);
+      return used(ctx, "luts", a.lutId, mutate(ctx, `LUT ${a.lutId}`, (c) => {
+        for (const id of ids) applyLut(c, requireElement(c.draft, id), { id: a.lutId, cubePath: a.cubePath, intensity: a.intensity ?? 100 });
+      }, { expectedVersion: a.expectedVersion }));
     },
   }),
   defineTool({
     name: "applyEffect",
     title: "Apply effect",
     category: "color",
-    description: "Add an effect (listCatalog kind effects) with intensity/params, update an instance (instanceId), or remove one (remove: true).",
+    description: "Add an effect (listCatalog kind effects) with intensity/params, update an instance (instanceId), or remove one (remove: true). elementIds does several elements as one undo step. effectId \"none\" removes every effect.",
     input: z.object({
       elementId: z.string().optional(),
+      elementIds: elementIdsOpt,
       effectId: z.string(),
       intensity: z.number().min(0).max(100).optional(),
       params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional(),
@@ -154,13 +160,26 @@ export const colorTools = [
       remove: z.boolean().optional(),
       expectedVersion,
     }),
-    handler: (a, ctx) => {
+    handler: ({ elementId, elementIds, expectedVersion: ev, ...a }, ctx) => {
+      const ids = resolveElementIds(ctx, { elementId, elementIds });
+      if (elementIds && a.instanceId) throw new EditError("INVALID_ARGUMENT", "instanceId belongs to one element: pass elementId");
+      if (a.effectId === "none") {
+        return mutate(ctx, "Remove effects", (c) => {
+          for (const id of ids) clearEffects(c, requireElement(c.draft, id));
+        }, { expectedVersion: ev });
+      }
       const item = getCatalogItem("effects", a.effectId);
       if ((item.data as { requiresSubjectMask: boolean }).requiresSubjectMask && !a.remove) {
         throw new EditError("INVALID_ARGUMENT", `"${a.effectId}" is a subject effect: use applySubjectEffect, which computes the subject mask`);
       }
-      const id = resolveElementId(ctx, a.elementId);
-      return mutate(ctx, a.remove ? `Remove ${a.effectId}` : `Effect ${a.effectId}`, (c) => applyEffect(c, requireElement(c.draft, id), a), { expectedVersion: a.expectedVersion }, (inst) => ({ effect: inst }));
+      const result = mutate(
+        ctx,
+        a.remove ? `Remove ${a.effectId}` : `Effect ${a.effectId}`,
+        (c) => ids.map((id) => applyEffect(c, requireElement(c.draft, id), a)),
+        { expectedVersion: ev },
+        (made) => (elementIds ? { effects: made } : { effect: made[0] }),
+      );
+      return a.remove || a.instanceId ? result : used(ctx, "effects", a.effectId, result);
     },
   }),
 ];

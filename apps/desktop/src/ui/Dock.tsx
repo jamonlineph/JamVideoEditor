@@ -2,15 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { ipcRenderer, webUtils } from "electron";
-import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, allElements, fontStack, mainTrack, type MediaAsset } from "@jamcut/core";
+import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, allElements, compositionDuration, fontStack, mainTrack, type Element, type MediaAsset } from "@jamcut/core";
 import { fileUrl, live, selectedElements, useFeatures, useLive, WEB, WORKSPACE } from "./live.js";
 import { ui, useUi, type UiState } from "./uiStore.js";
+import { groupName, Library, SaveButton, type LibraryItem } from "./Library.js";
 import { PreviewTile } from "./PreviewTile.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { MediaThumbnail } from "./TimelineFilmstrip.js";
 import { t } from "./i18n.js";
 
 type DockTab = UiState["dockTab"];
+type LookTab = "effects" | "transitions" | "filters" | "luts" | "stickers";
+type Look = LibraryItem & { data: { svgPath?: string; requiresSubjectMask?: boolean } };
 export const DOCK_LABEL: Record<DockTab, string> = {
   media: "Media", audio: "Audio", text: "Text", captions: "Captions",
   effects: "Effects", transitions: "Transitions", filters: "Filters", luts: "LUTs", stickers: "Stickers",
@@ -189,18 +192,15 @@ function MediaTab() {
 function AudioTab() {
   const s = useLive();
   const project = s.project!;
-  const [library, setLibrary] = useState<{ name: string; path: string; group: string }[]>([]);
-  const [query, setQuery] = useState("");
+  const [library, setLibrary] = useState<(LibraryItem & { path: string })[]>([]);
   const [playing, setPlaying] = useState<string | null>(null);
   const audio = useRef(new Audio());
   useEffect(() => {
-    const out: { name: string; path: string; group: string }[] = [];
-    for (const [group, dir] of [
-      ["Music", path.join(WORKSPACE, "brand", "music")],
-      ["Sound effects", path.join(WORKSPACE, "brand", "sfx")],
-    ] as const) {
+    const out: (LibraryItem & { path: string })[] = [];
+    for (const category of ["music", "sfx"]) {
+      const dir = path.join(WORKSPACE, "brand", category);
       try {
-        for (const f of fs.readdirSync(dir)) if (/\.(mp3|m4a|wav|aiff?|flac|ogg)$/i.test(f)) out.push({ name: f, path: path.join(dir, f), group });
+        for (const f of fs.readdirSync(dir)) if (/\.(mp3|m4a|wav|aiff?|flac|ogg)$/i.test(f)) out.push({ id: `${category}/${f}`, name: f, category, path: path.join(dir, f) });
       } catch {
         /* folder missing */
       }
@@ -218,32 +218,28 @@ function AudioTab() {
     void audio.current.play();
     setPlaying(file);
   };
-  const imported = Object.values(project.media).filter((m) => m.kind === "audio" && (!query || m.name.toLowerCase().includes(query.toLowerCase())));
+  const imported = Object.values(project.media).filter((m) => m.kind === "audio");
   const selectedAudio = selectedElements(s).find((e) => e.type === "audio" || e.type === "video");
   return (
     <>
-      <input placeholder={t("Search audio")} value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: "100%", marginBottom: 8 }} />
-      {["Music", "Sound effects"].map((group) => (
-        <div key={group}>
-          <div className="section-title">{group}</div>
-          {library.filter((l) => l.group === group && (!query || l.name.toLowerCase().includes(query.toLowerCase()))).length === 0 && (
-            <div className="muted small">Add files to {path.join(WORKSPACE, "brand", group === "Music" ? "music" : "sfx")}.</div>
-          )}
-          {library
-            .filter((l) => l.group === group && (!query || l.name.toLowerCase().includes(query.toLowerCase())))
-            .map((l) => (
-              <div key={l.path} className="list-row">
-                <button className="icon ghost" aria-label={playing === l.path ? t("Pause") : t("Play")} onClick={() => preview(l.path)}>
-                  <EditorIcon name={playing === l.path ? "pause" : "play"} size={14} filled />
-                </button>
-                <span className="grow">{l.name}</span>
-                <button className="icon ghost" title={t("Add at the playhead")} aria-label={t("Add at the playhead")} onClick={() => void live.run("addMedia", { path: l.path, start: ui.get().playhead, role: group === "Music" ? "music" : "sfx" })}>
-                  <EditorIcon name="plus" size={15} />
-                </button>
-              </div>
-            ))}
-        </div>
-      ))}
+      <Library
+        kind="sounds"
+        items={library}
+        actions={!library.length && <div className="muted small">{t("Add files to {folder}.", { folder: path.join(WORKSPACE, "brand", "music") })}</div>}
+      >
+        {(sounds) => sounds.map((l) => (
+          <div key={l.id} className="list-row">
+            <button className="icon ghost" aria-label={playing === l.path ? t("Pause") : t("Play")} onClick={() => preview(l.path)}>
+              <EditorIcon name={playing === l.path ? "pause" : "play"} size={14} filled />
+            </button>
+            <span className="grow">{l.name}</span>
+            <SaveButton kind="sounds" id={l.id} name={l.name} />
+            <button className="icon ghost" title={t("Add at the playhead")} aria-label={t("Add at the playhead")} onClick={() => void live.run("addMedia", { path: l.path, start: ui.get().playhead, role: l.category === "music" ? "music" : "sfx" })}>
+              <EditorIcon name="plus" size={15} />
+            </button>
+          </div>
+        ))}
+      </Library>
       <div className="section-title">{t("In this project")}</div>
       {imported.map((m) => (
         <div key={m.id} className="list-row">
@@ -299,11 +295,12 @@ function TextTab({ captions }: { captions: boolean }) {
           </button>
         )}
       </div>
-      {!captions && <div className="tiles text-style-grid">
-        {TEXT_PRESETS.map((p) => {
+      {!captions && <Library kind="textPresets" items={TEXT_PRESETS}>{(presets) => <div className="tiles text-style-grid">
+        {presets.map((p) => {
           const st = p.data.style;
   return (
-            <button key={p.id} className="tile text-style" onClick={() => add(p.id)} title={`Add "${p.name}" text at the playhead`}>
+            <div key={p.id} className="with-star">
+            <button className="tile text-style" onClick={() => add(p.id)} title={`Add "${p.name}" text at the playhead`}>
               <span
                 style={{
                   fontFamily: fontStack(st.fontFamily),
@@ -321,9 +318,11 @@ function TextTab({ captions }: { captions: boolean }) {
                 {p.name}
               </span>
             </button>
+            <SaveButton kind="textPresets" id={p.id} name={p.name} />
+            </div>
           );
         })}
-      </div>}
+      </div>}</Library>}
       {captions && <>
       <div className="muted small" style={{ marginBottom: 6 }}>
         {features && !features.transcription
@@ -332,10 +331,10 @@ function TextTab({ captions }: { captions: boolean }) {
             ? "Transcribes the main track (on-device) and adds captions in this style."
             : "Add a talking clip first."}
       </div>
-      <div className="tiles">
-        {CAPTION_STYLES.map((c) => (
+      <Library kind="captionStyles" items={CAPTION_STYLES}>{(styles) => <div className="tiles">
+        {styles.map((c) => (
+          <div key={c.id} className="with-star">
           <button
-            key={c.id}
             className="tile"
             onClick={() => {
               if (features && !features.transcription) return live.toast("info", "Captions need transcription (whisper.cpp or the built-in ONNX Whisper model). Run `jamcut doctor` for setup details.");
@@ -350,39 +349,86 @@ function TextTab({ captions }: { captions: boolean }) {
             </span>
             <span className="label">{c.name}</span>
           </button>
+          <SaveButton kind="captionStyles" id={c.id} name={c.name} />
+          </div>
         ))}
-      </div>
+      </div>}</Library>
       </>}
     </>
   );
 }
 
-function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" | "filters" | "luts" | "stickers"> }) {
+/** Default length of an adjustment layer added by picking a look with no clip selected. */
+const LOOK_LAYER_SECONDS = 5;
+
+function EffectsTab({ tab }: { tab: Extract<DockTab, LookTab> }) {
   const s = useLive();
-  const sel = selectedElements(s)[0];
-  const need = (what: string) => live.toast("info", `Select ${what} first`);
-  const items =
-    tab === "filters" ? FILTERS_CATALOG : tab === "effects" ? EFFECTS_CATALOG : tab === "transitions" ? TRANSITIONS_CATALOG : tab === "luts" ? LUTS_CATALOG : STICKERS_CATALOG;
-  const apply = (id: string) => {
-    const p = s.project!;
+  const project = s.project!;
+  const [picked, setPicked] = useState<string | null>(null);
+  const unlocked = (e: Element) => !project.tracks.find((tr) => tr.id === e.trackId)?.locked;
+  const selected = selectedElements(s);
+  const takes = (e: Element) => (tab === "effects" ? "effects" in e : "color" in e);
+  const targets = selected.filter(takes);
+  const sel = tab === "transitions" ? selected[0] : targets[0];
+  // Everything "Apply to all" reaches: the clips themselves, not the layers that grade what is below them.
+  const everyClip = allElements(project).filter((e) => "color" in e && e.type !== "adjustment" && unlocked(e));
+  const items = (tab === "filters" ? FILTERS_CATALOG : tab === "effects" ? EFFECTS_CATALOG : tab === "transitions" ? TRANSITIONS_CATALOG : tab === "luts" ? LUTS_CATALOG : STICKERS_CATALOG) as unknown as Look[];
+  const subject = (id: string) => items.find((i) => i.id === id)?.data.requiresSubjectMask === true;
+  const need = (text: string) => live.toast("info", text);
+  const apply = async (id: string) => {
     if (tab === "stickers") return void live.run("addSticker", { stickerId: id, start: ui.get().playhead, duration: 3 });
-    if (!sel) return need(tab === "transitions" ? "a main-track clip" : "a clip");
-    if (tab === "filters") return void live.run("applyFilter", { elementId: sel.id, filterId: id });
-    if (tab === "luts") {
-      if (id === "custom")
-        return void ipcRenderer.invoke("pick-files", { title: "Choose a .cube LUT", extensions: ["cube"], multi: false }).then((f: string[]) => {
-          if (f[0]) void live.run("applyLUT", { elementId: sel.id, lutId: "custom", cubePath: f[0] });
-        });
-      return void live.run("applyLUT", { elementId: sel.id, lutId: id });
-    }
     if (tab === "transitions") {
-      if (!mainTrack(p).elementIds.includes(sel.id)) return need("a main-track clip");
-      return void live.run("addTransition", { fromElementId: sel.id, type: id });
+      if (!sel || !mainTrack(project).elementIds.includes(sel.id)) return need(t("Select a main-track clip first"));
+      if (await live.run("addTransition", { fromElementId: sel.id, type: id })) setPicked(id);
+      return;
     }
-    const fx = EFFECTS_CATALOG.find((e) => e.id === id)!;
-    if (fx.data.requiresSubjectMask) return void live.run("applySubjectEffect", { elementId: sel.id, effectId: id, waitSeconds: 0 }).then((r) => r && live.toast("info", "Tracking the subject… the effect appears when it finishes"));
-    return void live.run("applyEffect", { elementId: sel.id, effectId: id });
+    if (subject(id)) {
+      if (!sel) return need(t("Select a video clip first"));
+      return void live.run("applySubjectEffect", { elementId: sel.id, effectId: id, waitSeconds: 0 }).then((r) => r && live.toast("info", "Tracking the subject… the effect appears when it finishes"));
+    }
+    if (tab === "luts" && id === "custom") {
+      if (!sel) return need(t("Select a clip first"));
+      const files = (await ipcRenderer.invoke("pick-files", { title: "Choose a .cube LUT", extensions: ["cube"], multi: false })) as string[];
+      if (files[0]) void live.run("applyLUT", { elementIds: targets.map((e) => e.id), lutId: "custom", cubePath: files[0] });
+      return;
+    }
+    const key = tab === "filters" ? "filterId" : tab === "luts" ? "lutId" : "effectId";
+    if (sel) {
+      if (await live.run(tab === "filters" ? "applyFilter" : tab === "luts" ? "applyLUT" : "applyEffect", { elementIds: targets.map((e) => e.id), [key]: id })) setPicked(id);
+      return;
+    }
+    if (selected.length) return need(t("Select a clip first"));
+    if (id === "none") return;
+    // Nothing selected: the look goes on a layer over everything at the playhead, and that layer is
+    // selected so the next pick changes it instead of stacking another one.
+    const start = ui.get().playhead;
+    const left = compositionDuration(project) - start;
+    const layer = await live.run<{ elementId: string }>("addAdjustmentLayer", { start, duration: left > 0.5 ? Math.min(LOOK_LAYER_SECONDS, left) : LOOK_LAYER_SECONDS, [key]: id });
+    if (!layer) return;
+    setPicked(id);
+    await live.run("setSelection", { elementIds: [layer.elementId] });
+    live.toast("info", t("Added on a layer over your clips"));
   };
+  const current = sel && "color" in sel ? (tab === "filters" ? sel.color.filter : tab === "luts" ? sel.color.lut : undefined) : undefined;
+  const look = tab === "filters" || tab === "luts" ? current?.id : tab === "transitions" ? project.transitions.find((x) => x.fromElementId === sel?.id)?.type : (picked ?? undefined);
+  const toAll = async () => {
+    if (!look) return;
+    if (tab === "transitions") {
+      const tr = project.transitions.find((x) => x.fromElementId === sel?.id);
+      return void live.run("addTransition", { everyCut: true, type: look, durationSeconds: tr?.durationSeconds, params: tr?.params, easing: tr?.easing });
+    }
+    if (tab === "effects") {
+      // Clips that have it already keep theirs.
+      const from = sel && "effects" in sel ? sel.effects.findLast((x) => x.effectId === look) : undefined;
+      const ids = everyClip.filter((e) => "effects" in e && !e.effects.some((x) => x.effectId === look)).map((e) => e.id);
+      if (!ids.length) return need(t("Every clip has it already"));
+      return void live.run("applyEffect", { elementIds: ids, effectId: look, intensity: from?.intensity, params: from?.params, timing: from?.timing });
+    }
+    const elementIds = everyClip.map((e) => e.id);
+    return void live.run(tab === "filters" ? "applyFilter" : "applyLUT", { elementIds, [tab === "filters" ? "filterId" : "lutId"]: look, intensity: current?.intensity, ...(current && "cubePath" in current && { cubePath: current.cubePath }) });
+  };
+  const hasCuts = mainTrack(project).elementIds.length > 1;
+  const canApplyAll = !!look && !subject(look) && (tab === "transitions" ? hasCuts : everyClip.length > 0);
   return (
     <>
       <div className="chips">
@@ -392,19 +438,6 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" |
           </button>
         ))}
       </div>
-      {tab !== "stickers" && <div className="muted small" style={{ marginBottom: 8 }}>{sel ? t("Applies to: {name}", { name: sel.name ?? sel.type }) : t("Select a clip to apply.")}</div>}
-      {(tab === "filters" || tab === "effects") && (
-        <div className="row" style={{ marginBottom: 8 }}>
-          <button
-            className="ghost icon-btn"
-            style={{ width: "100%", justifyContent: "center" }}
-            title={t("Add a layer that grades or applies effects to everything underneath it")}
-            onClick={() => void live.run("addAdjustmentLayer", { start: ui.get().playhead, duration: 5 })}
-          >
-            <EditorIcon name="adjust" size={14} /><span>{t("Add adjustment layer")}</span>
-          </button>
-        </div>
-      )}
       {tab === "stickers" && (
         <>
           <div className="section-title" style={{ marginTop: 4 }}>{t("Shapes")}</div>
@@ -429,39 +462,72 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, "effects" | "transitions" |
           <div className="section-title">{t("Stickers")}</div>
         </>
       )}
-      <div className="tiles">
-        {(items as { id: string; name: string; category: string; data: { svgPath?: string; requiresSubjectMask?: boolean } }[]).map((i) => {
-          if (tab === "stickers" || i.id === "custom") {
-  return (
-              <button key={i.id} className="tile" onClick={() => apply(i.id)} title={i.name}>
-                {i.data.svgPath ? (
-                  <svg viewBox="0 0 24 24" width="22" height="22">
-                    <path d={i.data.svgPath} fill="white" />
-                  </svg>
-                ) : (
-                  <span style={{ fontWeight: 600, fontSize: 12 }}>{i.name}…</span>
-                )}
-                <span className="label">{i.category}</span>
-              </button>
-            );
-          }
-          const kind = tab === "filters" ? "filter" : tab === "transitions" ? "transition" : tab === "luts" ? "lut" : i.data.requiresSubjectMask ? "subject" : "effect";
-          const active = sel && tab === "filters" && "color" in sel ? (sel.color.filter?.id ?? "none") === i.id : sel && tab === "luts" && "color" in sel ? (sel.color.lut?.id ?? "none") === i.id : false;
-  return (
-            <PreviewTile
-              key={i.id}
-              kind={kind}
-              id={i.id}
-              name={i.name}
-              label={i.category}
-              active={active}
-              title={kind === "subject" ? `${i.name} (follows the subject)` : i.name}
-              badge={kind === "subject" ? <span className="badge">subject</span> : undefined}
-              onPick={() => apply(i.id)}
-            />
-          );
-        })}
-      </div>
+      <Library
+        key={tab}
+        kind={tab}
+        items={items}
+        actions={tab !== "stickers" && (
+          <div className="library-target">
+            <div className="muted small">
+              {sel ? t("Applies to: {name}", { name: targets.length > 1 ? t("{n} clips", { n: targets.length }) : (sel.name ?? sel.type) }) : tab === "transitions" ? t("Select a clip to apply.") : t("Nothing selected: looks go on a layer over your clips.")}
+            </div>
+            <div className="row">
+              <button className="ghost" disabled={!sel} onClick={() => void apply("none")}>{t("None")}</button>
+              <button className="ghost" disabled={!canApplyAll} title={tab === "transitions" ? t("Put this transition on every cut") : t("Put this look on every clip")} onClick={() => void toAll()}>{t("Apply to all")}</button>
+              {(tab === "filters" || tab === "effects") && (
+                <button
+                  className="icon ghost"
+                  title={t("Add adjustment layer")}
+                  aria-label={t("Add adjustment layer")}
+                  onClick={() => void live.run("addAdjustmentLayer", { start: ui.get().playhead, duration: LOOK_LAYER_SECONDS })}
+                >
+                  <EditorIcon name="adjust" size={15} />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      >
+        {(shown) => (
+          <div className="tiles">
+            {shown.map((i) => {
+              const star = <SaveButton kind={tab} id={i.id} name={i.name} />;
+              if (tab === "stickers" || i.id === "custom") {
+                return (
+                  <div key={i.id} className="with-star">
+                    <button className="tile" onClick={() => void apply(i.id)} title={i.name}>
+                      {i.data.svgPath ? (
+                        <svg viewBox="0 0 24 24" width="22" height="22">
+                          <path d={i.data.svgPath} fill="white" />
+                        </svg>
+                      ) : (
+                        <span style={{ fontWeight: 600, fontSize: 12 }}>{i.name}…</span>
+                      )}
+                      <span className="label">{tab === "stickers" ? i.name : groupName(i.category)}</span>
+                    </button>
+                    {star}
+                  </div>
+                );
+              }
+              const kind = tab === "filters" ? "filter" : tab === "transitions" ? "transition" : tab === "luts" ? "lut" : i.data.requiresSubjectMask ? "subject" : "effect";
+              return (
+                <PreviewTile
+                  key={i.id}
+                  kind={kind}
+                  id={i.id}
+                  name={i.name}
+                  label={groupName(i.category)}
+                  active={tab === "effects" ? !!sel && "effects" in sel && sel.effects.some((x) => x.effectId === i.id) : look === i.id}
+                  title={kind === "subject" ? `${i.name} (follows the subject)` : i.name}
+                  badge={kind === "subject" ? <span className="badge">subject</span> : undefined}
+                  corner={star}
+                  onPick={() => void apply(i.id)}
+                />
+              );
+            })}
+          </div>
+        )}
+      </Library>
     </>
   );
 }

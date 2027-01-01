@@ -1110,6 +1110,54 @@ kbd {
   font-size: 12px;
   color: var(--muted);
 }
+/* Tiles out of view cost nothing to lay out or paint; the size keeps the scrollbar steady. */
+.library .tile.preview,
+.library .with-star { content-visibility: auto; contain-intrinsic-size: auto 92px; }
+.library-groups {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.library-groups button { flex: none; }
+.library-target {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+.library-target > .muted { flex: 1 1 110px; min-width: 0; }
+.with-star { position: relative; display: grid; }
+.save-item {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.save-item.on { color: #ffc940; }
+.tile .save-item,
+.with-star > .save-item {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: #fff;
+  opacity: 0;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .8));
+}
+.tile .save-item.on,
+.with-star > .save-item.on { color: #ffc940; }
+.tile:hover .save-item,
+.with-star:hover > .save-item,
+.tile .save-item.on,
+.with-star > .save-item.on,
+.save-item:focus-visible { opacity: 1; }
 .media-item {
   display: flex;
   gap: 8px;
@@ -2422,7 +2470,7 @@ button.inspector-selection-name {
 }
 .tile.preview .badge {
   position: absolute;
-  right: 6px;
+  left: 6px;
   top: 6px;
   font-size: 10px;
   padding: 1px 5px;
@@ -2663,6 +2711,12 @@ button.inspector-selection-name {
     min-height: 34px;
     padding: 4px 13px;
   }
+  /* No hover here: the star always shows, with room for a finger. */
+  .save-item { width: 44px; min-width: 44px; min-height: 44px; }
+  .tile .save-item,
+  .with-star > .save-item { opacity: .85; place-items: start end; padding: 6px; }
+  .library-groups button,
+  .library-target button { min-height: 44px; }
   .clip .trim {
     width: min(16px, 30%);
   }

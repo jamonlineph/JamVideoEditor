@@ -3,6 +3,7 @@ import { applyPatches, enablePatches, type Patch } from "immer";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { pathToFileURL } from "node:url";
 import type { Project } from "@jamcut/core";
+import type { LibraryItems } from "@jamcut/engine";
 
 enablePatches();
 
@@ -17,6 +18,9 @@ export interface AppState {
   homeSelection: string[];
   gridGuides: boolean;
   teleprompterOpen: boolean;
+  /** Saved and recently used looks and sounds: ids by kind, newest first. */
+  saved: LibraryItems;
+  recent: LibraryItems;
 }
 
 export interface Toast {

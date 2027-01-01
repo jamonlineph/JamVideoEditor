@@ -29,7 +29,7 @@ import {
 } from "@jamcut/core";
 import { expandHome, importUserFont, listUserFonts, removeUserFont, uniquePath } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
-import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, resolveElementIds, round } from "./common.js";
+import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, resolveElementIds, round, used } from "./common.js";
 
 const animRef = z.object({ id: z.string(), durationSeconds: z.number().positive().max(10).optional() });
 
@@ -297,6 +297,7 @@ export const textTools = [
       const style = getCatalogItem("captionStyles", a.styleId);
       const ids = captionIds(ctx, a.elementIds);
       if (!ids.length) throw new EditError("INVALID_ARGUMENT", "There are no captions to style");
+      used(ctx, "captionStyles", a.styleId);
       const highlight = a.usePresetHighlight ? (style.data as { highlightColor: string }).highlightColor : undefined;
       return mutate(ctx, `Caption style ${style.name}`, (c) => setCaptionStyle(c, ids, a.styleId, a.overrides as Partial<TextStyle> | undefined, highlight), { expectedVersion: a.expectedVersion }, () => ({ styled: ids.length }));
     },

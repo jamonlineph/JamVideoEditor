@@ -7,7 +7,7 @@ import { MultiPanel } from "./inspector/MultiPanel.js";
 import { PanelBody } from "./inspector/PanelBody.js";
 import { ProjectPanel } from "./inspector/ProjectPanel.js";
 import { openPanel, panelForType, propAt } from "./inspector/controls.js";
-import { selectedElements, useLive } from "./live.js";
+import { live, selectedElements, useLive } from "./live.js";
 import { ui, useUi } from "./uiStore.js";
 
 export function Inspector() {

@@ -161,6 +161,68 @@ describe("desktop app", () => {
     await shot("previews");
   }, 90_000);
 
+  it("saves looks, applies one to every clip, and puts looks on a layer when nothing is selected", async () => {
+    const before = await project();
+    const colored = Object.values(before.elements).filter((e) => "color" in e).map((e) => e.id as string);
+    const main = await mainIds();
+    expect(main.length).toBeGreaterThanOrEqual(2);
+    const filterOf = async (id: string) => ((await project()).elements[id].color as { filter?: { id: string; intensity: number } }).filter;
+    const version = () => app.eval<number>(`window.jamcut.live.state.version`);
+    const tile = (kind: string, id: string) => `.dock .tile.preview[data-preview="${kind}:${id}"]`;
+    const click = (sel: string) => app.eval(`document.querySelector('${sel}').click()`);
+    const shown = (kind: string) => app.eval<string[]>(`[...document.querySelectorAll('.dock .tile.preview[data-preview^="${kind}:"]')].map((x) => x.dataset.preview.split(":")[1])`);
+
+    await app.eval(clickButton("Filters", ".dock .chips"));
+    const [first, second] = (await shown("filter")).slice(0, 2);
+
+    // Saved: in the library, in the settings file, and for agents.
+    await click(`${tile("filter", second)} .save-item`);
+    await app.waitFor(`!!document.querySelector('${tile("filter", second)} .save-item.on')`);
+    expect(await app.eval(clickButton("Saved", ".library-groups"))).toBe(true);
+    await expect.poll(() => shown("filter")).toEqual([second]);
+    expect(JSON.parse(fs.readFileSync(path.join(ws, "settings.json"), "utf8")).saved.filters).toEqual([second]);
+    expect((await agent.call<{ saved: { filters: string[] } }>("appState")).saved.filters).toEqual([second]);
+    expect(await project()).toEqual(before);
+
+    // Apply to all copies the strength, and is one undo step.
+    await app.call("setSelection", { elementIds: [main[0]] });
+    await app.waitFor(`document.querySelector(".library-target")?.textContent.includes("Applies to")`);
+    await click(tile("filter", second));
+    await expect.poll(() => filterOf(main[0])).toMatchObject({ id: second });
+    await app.call("applyFilter", { elementId: main[0], filterId: second, intensity: 40 });
+    await app.waitFor(`!document.querySelector(".library-target button:nth-child(2)").disabled`);
+    const v = await version();
+    expect(await app.eval(clickButton("Apply to all", ".library-target"))).toBe(true);
+    await expect.poll(async () => Promise.all(colored.map(filterOf))).toEqual(colored.map(() => ({ id: second, intensity: 40 })));
+    expect(await version()).toBe(v + 1);
+    await app.call("undo");
+    await app.eval(clickButton("None", ".library-target"));
+    await expect.poll(() => filterOf(main[0])).toBeUndefined();
+
+    // Nothing selected: a layer at the playhead takes the look, and the next pick changes that layer.
+    await app.call("setSelection", { elementIds: [] });
+    await app.waitFor(`document.querySelector(".library-target")?.textContent.includes("Nothing selected")`);
+    await app.eval(clickButton("All", ".library-groups"));
+    await app.waitFor(`!!document.querySelector('${tile("filter", first)}')`);
+    const count = Object.keys((await project()).elements).length;
+    const layers = async () => Object.values((await project()).elements).filter((e) => e.type === "adjustment") as { id: string; color: { filter?: { id: string } } }[];
+    await click(tile("filter", first));
+    await expect.poll(async () => (await layers()).map((l) => l.color.filter?.id)).toEqual([first]);
+    await app.waitFor(`document.querySelector(".library-target")?.textContent.includes("Applies to")`);
+    await click(tile("filter", second));
+    await expect.poll(async () => (await layers()).map((l) => l.color.filter?.id)).toEqual([second]);
+    expect(Object.keys((await project()).elements)).toHaveLength(count + 1);
+
+    // Recent: newest first, without repeats.
+    expect(await app.eval(clickButton("Recent", ".library-groups"))).toBe(true);
+    await expect.poll(async () => (await shown("filter")).slice(0, 2)).toEqual([second, first]);
+
+    // Back to how the project was.
+    for (let i = 0; i < 12 && JSON.stringify((await project()).elements) !== JSON.stringify(before.elements); i++) await app.call("undo");
+    await expect.poll(project).toEqual(before);
+    await app.call("saveLibraryItem", { kind: "filters", id: second, saved: false });
+  });
+
   it("double-clicking a slider restores its default", async () => {
     const [first] = await mainIds();
     await app.call("setSelection", { elementIds: [first] });
@@ -323,6 +385,26 @@ describe("desktop app", () => {
     })()`);
     await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].style.fontSizeNorm === 0.1`);
     expect(await app.eval<number>("window.jamcut.live.state.version")).toBe(before + 1);
+
+    // A gradient on and off, from its switch.
+    const gradient = () => app.eval<{ colors: string[] } | undefined>(`window.jamcut.live.state.project.elements[${titleId}].style.gradient`);
+    const toggle = `[...document.querySelectorAll(".text-style-effect-toggle")].find((l) => l.textContent === "Color the letters with a gradient").querySelector("input").click()`;
+    await app.eval(toggle);
+    await expect.poll(async () => (await gradient())?.colors.length).toBe(2);
+    await app.eval(toggle);
+    await expect.poll(async () => (await gradient()) ?? null).toBe(null);
+
+    // Renaming the clip from the top of the inspector.
+    await app.eval(`document.querySelector(".inspector-selection-name").click()`);
+    await app.waitFor(`!!document.querySelector(".inspector-name-input")`);
+    await app.eval(`(() => {
+      const input = document.querySelector(".inspector-name-input");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Opening title");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    })()`);
+    await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].name === "Opening title"`);
   });
 
   it("cuts a multicam clip between angles from the inspector and the number keys", async () => {

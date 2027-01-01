@@ -30,7 +30,7 @@ import { AudioService } from "./audio/service.js";
 import { RenderService } from "./render/service.js";
 import { TranscriptService } from "./transcript/service.js";
 import { VisionService } from "./vision/service.js";
-import { ensureWorkspace, loadSettings, resolveWorkspace, saveSettings, type Settings, type WorkspacePaths } from "./workspace.js";
+import { ensureWorkspace, loadSettings, MAX_RECENT, resolveWorkspace, saveSettings, type LibraryItems, type LibraryKind, type Settings, type WorkspacePaths } from "./workspace.js";
 
 export type Screen = "home" | "editor" | "loading";
 
@@ -46,6 +46,9 @@ export interface AppState {
   homeSelection: string[];
   gridGuides: boolean;
   teleprompterOpen: boolean;
+  /** Saved and recently used looks and sounds, newest first (kept in the workspace settings). */
+  saved: LibraryItems;
+  recent: LibraryItems;
 }
 
 export interface EngineOptions {
@@ -110,6 +113,8 @@ export class EngineHost extends EventEmitter {
     homeSelection: [],
     gridGuides: false,
     teleprompterOpen: false,
+    saved: {},
+    recent: {},
   };
 
   private constructor(opts: EngineOptions) {
@@ -117,6 +122,7 @@ export class EngineHost extends EventEmitter {
     this.paths = resolveWorkspace(opts.workspaceRoot);
     ensureWorkspace(this.paths);
     this.settings = loadSettings(this.paths);
+    this._appState = { ...this._appState, saved: this.settings.saved, recent: this.settings.recent };
     this.library = new Library(this.paths.libraryDb);
     this.ids = opts.ids ?? randomIds;
     this.now = opts.now ?? Date.now;
@@ -495,6 +501,24 @@ export class EngineHost extends EventEmitter {
     this.settings = { ...this.settings, ...patch };
     saveSettings(this.paths, this.settings);
     return this.settings;
+  }
+
+  /** Save a look or sound for later, or take it off the list. */
+  setSaved(kind: LibraryKind, id: string, saved: boolean) {
+    this.keepItem("saved", kind, id, saved);
+  }
+
+  /** Note that a look or sound was just used. */
+  markUsed(kind: LibraryKind, id: string) {
+    if (id !== "none" && this.settings.recent[kind]?.[0] !== id) this.keepItem("recent", kind, id, true);
+  }
+
+  private keepItem(list: "saved" | "recent", kind: LibraryKind, id: string, keep: boolean) {
+    const others = (this.settings[list][kind] ?? []).filter((x) => x !== id);
+    const ids = keep ? [id, ...others] : others;
+    const items = { ...this.settings[list], [kind]: list === "recent" ? ids.slice(0, MAX_RECENT) : ids };
+    this.updateSettings({ [list]: items });
+    this.setAppState({ [list]: items });
   }
 
   private readonly thumbnailTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>();

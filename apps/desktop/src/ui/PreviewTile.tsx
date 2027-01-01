@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { THUMB_H, THUMB_W, drawHoverFrame, thumbnail, type PreviewKind } from "./thumbs.js";
 
+/** How long a tile plays after a tap, where there is no pointer to hover with. */
+const TAP_PLAY_MS = 2600;
+
 /**
  * A catalog tile with a rendered preview of what it does: a still, which animates while the pointer
  * is over it. Falls back to the name alone when previews cannot be drawn.
  */
-export function PreviewTile(props: { kind: PreviewKind; id: string; name: string; label?: string; active?: boolean; title?: string; onPick: () => void; badge?: ReactNode }) {
+export function PreviewTile(props: { kind: PreviewKind; id: string; name: string; label?: string; active?: boolean; title?: string; onPick: () => void; badge?: ReactNode; /** A button in the corner, such as the star. */ corner?: ReactNode }) {
   const { kind, id } = props;
   const [still, setStill] = useState<string | null | undefined>(undefined);
   const [hover, setHover] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const tile = useRef<HTMLDivElement>(null);
 
-  // Render the still once the tile scrolls into view (catalogs are long).
+  // Only tiles that scroll into view (or nearly) are drawn: catalogs are long.
   useEffect(() => {
     let alive = true;
     const el = tile.current;
@@ -29,19 +32,23 @@ export function PreviewTile(props: { kind: PreviewKind; id: string; name: string
       if (started) return;
       started = true;
       io.disconnect();
-      clearTimeout(fallback);
       load();
     };
     const io = new IntersectionObserver((entries) => entries.some((x) => x.isIntersecting) && start(), { rootMargin: "200px" });
     io.observe(el);
-    // Visible tiles go first; the rest follow shortly after so scrolling finds them ready.
-    const fallback = setTimeout(start, 2500);
     return () => {
       alive = false;
       io.disconnect();
-      clearTimeout(fallback);
     };
   }, [kind, id]);
+
+  const tapped = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(tapped.current), []);
+  const playOnce = () => {
+    setHover(true);
+    clearTimeout(tapped.current);
+    tapped.current = setTimeout(() => setHover(false), TAP_PLAY_MS);
+  };
 
   useEffect(() => {
     if (!hover || still === null) return;
@@ -60,7 +67,18 @@ export function PreviewTile(props: { kind: PreviewKind; id: string; name: string
       ref={tile}
       className={`tile preview${props.active ? " active" : ""}`}
       data-preview={`${kind}:${id}`}
+      role="button"
+      tabIndex={0}
+      aria-pressed={props.active}
+      aria-label={props.name}
       onClick={props.onPick}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        e.stopPropagation();
+        props.onPick();
+      }}
+      onPointerUp={(e) => e.pointerType !== "mouse" && playOnce()}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       title={props.title ?? props.name}
@@ -68,6 +86,7 @@ export function PreviewTile(props: { kind: PreviewKind; id: string; name: string
       <div className="thumb">
         {hover && still ? <canvas ref={canvas} width={THUMB_W} height={THUMB_H} /> : still ? <img src={still} alt="" draggable={false} /> : <div className="ph" />}
         {props.badge}
+        {props.corner}
       </div>
       <div className="meta">
         <span className="name">{props.name}</span>

@@ -35,7 +35,7 @@ export function allTools(): ToolDef[] {
 
 /** Tools that work with no project open (the Home screen). Every other tool is about the open project. */
 const HOME_TOOLS = new Set([
-  "getCapabilities", "appState", "listCatalogKinds", "listCatalog", "getCatalogItem",
+  "getCapabilities", "appState", "listCatalogKinds", "listCatalog", "getCatalogItem", "saveLibraryItem",
   "projects", "newProject", "openProject", "create_project", "renameProject", "duplicateProject", "togglePin", "toggleFavorite", "deleteProject",
   "list_inbox", "workspaceSummary", "get_style_guide", "save_style_guide", "list_autopilot_jobs", "jobStatus",
   "getSettings", "updateSettings", "listUserFonts", "importFont", "removeFont", "ttsVoices",
