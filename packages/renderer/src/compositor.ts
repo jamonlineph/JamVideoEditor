@@ -1,4 +1,4 @@
-import type { AdjustmentLayer, DrawLayer, EffectInstance, GroupLayer, Mask, MediaLayer, ResolvedColor, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
+import type { AdjustmentLayer, DrawLayer, GroupLayer, Mask, MediaLayer, ResolvedColor, ResolvedEffect, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
 import {
   BLEND_FS,
   BLEND_MODES,
@@ -464,7 +464,7 @@ export class Compositor {
   }
 
   /** One subject effect: blur the background, or draw a glow/outline around the subject mask. */
-  private subjectPass(src: TextureInfo, mask: TextureInfo, fx: EffectInstance): Target | null {
+  private subjectPass(src: TextureInfo, mask: TextureInfo, fx: ResolvedEffect): Target | null {
     const gl = this.gl;
     const type = SUBJECT_TYPES[fx.effectId];
     if (!type) {
@@ -525,7 +525,7 @@ export class Compositor {
     return out;
   }
 
-  private effectPass(src: TextureInfo, fx: EffectInstance, time: number): Target | null {
+  private effectPass(src: TextureInfo, fx: ResolvedEffect, time: number): Target | null {
     const amount = fx.intensity / 100;
     const num = (name: string, fallback: number) => (typeof fx.params[name] === "number" ? (fx.params[name] as number) : fallback);
     if (amount <= 0) return null;
@@ -584,7 +584,7 @@ export class Compositor {
   }
 
   /** Runs color and effect passes over a source texture. Returns the result and the targets to release afterwards. */
-  private process(src: TextureInfo, color: ResolvedColor | null, effects: EffectInstance[], res: SceneResources, time: number): { tex: TextureInfo; owned: Target | null } {
+  private process(src: TextureInfo, color: ResolvedColor | null, effects: ResolvedEffect[], res: SceneResources, time: number): { tex: TextureInfo; owned: Target | null } {
     let cur: TextureInfo = src;
     let owned: Target | null = null;
     const advance = (next: Target | null) => {

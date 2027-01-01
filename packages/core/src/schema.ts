@@ -6,7 +6,7 @@ import { HexColor } from "./color.js";
  * Canvas positions are normalized (0..1, origin top-left, +y down) and refer to element centers.
  */
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const Id = z.string().min(1);
 
@@ -256,6 +256,20 @@ export const ColorSettingsSchema = z.object({
 });
 export type ColorSettings = z.infer<typeof ColorSettingsSchema>;
 
+/** When an effect acts within its clip (see render/recipes.ts). */
+export const EffectTimingModeSchema = z.enum(["in", "out", "through", "loop", "beat"]);
+export type EffectTimingMode = z.infer<typeof EffectTimingModeSchema>;
+/** `spring` swings past the end a few times, `overshoot` once. */
+export const EffectEasingSchema = z.enum(["linear", "easeIn", "easeOut", "easeInOut", "spring", "overshoot"]);
+export type EffectEasing = z.infer<typeof EffectEasingSchema>;
+export const EffectTimingSchema = z.object({
+  mode: EffectTimingModeSchema,
+  /** Length of the start, the end, one loop, or the fall after a beat. Not used by `through`. */
+  seconds: z.number().min(0.05).max(60).optional(),
+  easing: EffectEasingSchema.optional(),
+});
+export type EffectTiming = z.infer<typeof EffectTimingSchema>;
+
 export const EffectInstanceSchema = z.object({
   instanceId: Id,
   effectId: z.string(),
@@ -263,6 +277,8 @@ export const EffectInstanceSchema = z.object({
   params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
   /** For subject effects: id of a saved cutout mask (Phase 4). */
   subjectMaskId: z.string().optional(),
+  /** Without it the effect acts on the whole clip, or as its recipe says. */
+  timing: EffectTimingSchema.optional(),
 });
 export type EffectInstance = z.infer<typeof EffectInstanceSchema>;
 

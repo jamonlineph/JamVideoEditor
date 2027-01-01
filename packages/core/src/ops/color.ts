@@ -1,4 +1,4 @@
-import type { ColorGrade, ColorSettings, CurvePoint, Element, EffectInstance } from "../schema.js";
+import type { ColorGrade, ColorSettings, CurvePoint, Element, EffectInstance, EffectTiming } from "../schema.js";
 import { CURVE_CHANNELS, HSL_BANDS, WHEELS } from "../schema.js";
 import { EditError } from "../errors.js";
 import { assertUnlocked } from "../timeline/query.js";
@@ -65,7 +65,7 @@ type WithEffects = Extract<Element, { effects: EffectInstance[] }>;
 export function applyEffect(
   ctx: EditContext,
   el: Element,
-  opts: { effectId: string; intensity?: number; params?: Record<string, number | string | boolean>; instanceId?: string; remove?: boolean; subjectMaskId?: string },
+  opts: { effectId: string; intensity?: number; params?: Record<string, number | string | boolean>; instanceId?: string; remove?: boolean; subjectMaskId?: string; /** null goes back to the whole clip. */ timing?: EffectTiming | null },
 ): EffectInstance | null {
   if (!("effects" in el)) throw new EditError("INVALID_ELEMENT_TYPE", `Element ${el.id} (${el.type}) cannot have effects`);
   const target = el as WithEffects;
@@ -87,6 +87,8 @@ export function applyEffect(
     // Only what the caller passed changes: a parameter tweak keeps the intensity, and the other way round.
     if (opts.intensity !== undefined) existing.intensity = opts.intensity;
     if (opts.params) existing.params = { ...existing.params, ...opts.params };
+    if (opts.timing === null) delete existing.timing;
+    else if (opts.timing) existing.timing = opts.timing;
     const keyed = [...(opts.intensity !== undefined ? ["intensity"] : []), ...Object.keys(opts.params ?? {})].filter((p) => el.keyframes[`effect.${existing.instanceId}.${p}`]?.length);
     if (keyed.length) ctx.warn(`${keyed.join(", ")} of effect ${existing.instanceId} ${keyed.length === 1 ? "is" : "are"} keyframed; keyframes still drive ${keyed.length === 1 ? "it" : "them"} (use setKeyframe to change a keyframe)`);
     ctx.touch(el.id);
@@ -98,6 +100,7 @@ export function applyEffect(
     intensity: opts.intensity ?? 100,
     params: opts.params ?? {},
     ...(opts.subjectMaskId ? { subjectMaskId: opts.subjectMaskId } : {}),
+    ...(opts.timing ? { timing: opts.timing } : {}),
   };
   target.effects.push(inst);
   ctx.touch(el.id);

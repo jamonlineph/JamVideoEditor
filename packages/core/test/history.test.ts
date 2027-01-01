@@ -185,7 +185,7 @@ describe("catalog and migrations", () => {
     void teleprompter;
     void markers;
     const migrated = migrateProject(JSON.parse(JSON.stringify(v0)));
-    expect(migrated.schemaVersion).toBe(3);
+    expect(migrated.schemaVersion).toBe(4);
     expect(migrated.exportSettings.format).toBe("video");
     expect(migrated.brief).toBe("");
     expect(migrated.markers).toEqual([]);

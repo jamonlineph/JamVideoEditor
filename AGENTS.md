@@ -57,6 +57,18 @@ Run the parts you changed while working:
 npx vitest run packages/core packages/renderer
 ```
 
+Draw every look in the catalog on sheets in `release/gallery`, and see which ones differ from their approved pictures:
+
+```bash
+npm run gallery
+```
+
+If you meant to add or change a look, open its sheet, then approve just that one and commit the new picture. Never approve a picture you have not opened:
+
+```bash
+npm run gallery:approve -- circle_reveal
+```
+
 Run everything before opening the pull request (on Linux without a screen, as CI does):
 
 ```bash
@@ -69,7 +81,7 @@ Use the editor in a browser, which is close to what Android shows:
 node packages/mcp/dist/cli.js serve --web
 ```
 
-CI builds the Android app, installs it in an emulator, and makes and exports a video. The `.apk` is under **Artifacts** on the run's page.
+CI builds the Android app, installs it in an emulator, and makes and exports a video. The `.apk` is under **Artifacts** on the run's page, next to `look-gallery` (the sheets, and how long each look takes to draw).
 
 ## Where things are
 

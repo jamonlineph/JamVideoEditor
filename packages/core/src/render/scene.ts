@@ -24,7 +24,8 @@ import { evaluateProperty } from "../ops/visual.js";
 import { isAudioKind, mainTrack, mainTrackDuration, compositionDuration } from "../timeline/query.js";
 import { findCatalogItem } from "../catalog/index.js";
 import { defaultTextStyle } from "../defaults.js";
-import type { CaptionStyleData } from "../catalog/text.js";
+import type { CaptionStyleData } from "../catalog/captionStyles.js";
+import { resolveEffects, type ResolvedEffect } from "./recipes.js";
 import { sourceTimeAt } from "./timeMap.js";
 import { pictureMediaId } from "../ops/stabilize.js";
 import { MAX_NESTING, sequenceProject } from "../timeline/sequences.js";
@@ -53,9 +54,9 @@ interface LayerCommon {
   blendMode: string;
   mask: Mask;
   color: ResolvedColor | null;
-  effects: EffectInstance[];
+  effects: ResolvedEffect[];
   /** Effects limited to (or around) a tracked subject; drawn with the masks in MediaLayer.subjectMasks. */
-  subjectEffects: EffectInstance[];
+  subjectEffects: ResolvedEffect[];
 }
 
 export interface MediaLayer extends LayerCommon {
@@ -139,7 +140,7 @@ export interface AdjustmentLayer {
   elementId: string;
   opacity: number;
   color: ResolvedColor | null;
-  effects: EffectInstance[];
+  effects: ResolvedEffect[];
 }
 
 export interface TransitionLayer {
@@ -225,19 +226,20 @@ type Visual = Exclude<Element, { type: "audio" | "adjustment" }>;
 
 function common(el: Visual, t: number, size: RenderSize): LayerCommon & { scale: number } {
   const look = animatedLook(el, t);
+  const { effects, motion } = resolveEffects(look.effects, { localSeconds: t - el.start, durationSeconds: el.duration });
   return {
     elementId: el.id,
-    cx: evaluateProperty(el, "x", t) * size.width,
-    cy: evaluateProperty(el, "y", t) * size.height,
-    rotationDegrees: evaluateProperty(el, "rotationDegrees", t),
-    scale: evaluateProperty(el, "scale", t),
-    opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))),
+    cx: (evaluateProperty(el, "x", t) + motion.x) * size.width,
+    cy: (evaluateProperty(el, "y", t) + motion.y) * size.height,
+    rotationDegrees: evaluateProperty(el, "rotationDegrees", t) + motion.rotation,
+    scale: evaluateProperty(el, "scale", t) * motion.scale,
+    opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))) * motion.opacity,
     blendMode: el.blendMode,
     mask: resolveMask(el, t),
     color: resolveColor(look.color),
     // Subject effects run in their own pass with a mask (see MediaLayer.subjectMasks).
-    effects: look.effects.filter((fx) => !fx.subjectMaskId),
-    subjectEffects: look.effects.filter((fx) => !!fx.subjectMaskId),
+    effects: effects.filter((fx) => !fx.subjectMaskId),
+    subjectEffects: effects.filter((fx) => !!fx.subjectMaskId),
   };
 }
 
@@ -501,7 +503,9 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
     }
     case "adjustment": {
       const look = animatedLook(el, t);
-      return { kind: "adjustment", elementId: el.id, opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))), color: resolveColor(look.color), effects: look.effects };
+      // An adjustment layer has no picture of its own to move, so only the passes count.
+      const { effects } = resolveEffects(look.effects, { localSeconds: t - el.start, durationSeconds: el.duration });
+      return { kind: "adjustment", elementId: el.id, opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))), color: resolveColor(look.color), effects };
     }
     default:
       return null;

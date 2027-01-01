@@ -37,6 +37,9 @@ export function registerUserFonts(fonts: UserFont[], read: (file: string) => Uin
   }
 }
 
+/** Bundled faces that have been loaded, as CSS font strings. */
+const loaded = new Set<string>();
+
 const availability = new Map<string, boolean>();
 /** Whether a family resolves to a real face here: measured against two generic fallbacks. */
 function familyAvailable(family: string): boolean {
@@ -77,10 +80,12 @@ export async function loadSceneFonts(scene: Scene): Promise<string[]> {
     }
     for (const weight of weights) {
       const font = `${italic ? "italic" : "normal"} ${weight} 16px "${fontFamily}"`;
-      if (!document.fonts.check(font)) pending.add(font);
+      // Not document.fonts.check(): Chromium can answer true for a face it has not loaded, and the
+      // first text would then be drawn with a fallback font.
+      if (!loaded.has(font)) pending.add(font);
     }
   }
-  await Promise.all([...waits, ...[...pending].map((font) => document.fonts.load(font).catch(() => []))]);
+  await Promise.all([...waits, ...[...pending].map((font) => document.fonts.load(font).then(() => void loaded.add(font), () => {}))]);
   const warnings: string[] = [];
   for (const family of families) {
     if (catalog.has(family)) continue;

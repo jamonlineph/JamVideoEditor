@@ -9,7 +9,7 @@ import { reorderMain } from "../ops/arrange.js";
 import { addCaptions, addText } from "../ops/text.js";
 import { setBrief } from "../ops/project.js";
 import { findCatalogItem, getCatalogItem } from "../catalog/index.js";
-import type { CaptionStyleData } from "../catalog/text.js";
+import type { CaptionStyleData } from "../catalog/captionStyles.js";
 import { endsSentence, isFillerWord, normalizeWord, timelineWords, transcribedSpans, type TimelineWord, type TranscriptIndex } from "./words.js";
 
 export type TranscriptOp =

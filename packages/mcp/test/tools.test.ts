@@ -364,6 +364,9 @@ describe("MCP tool surface", () => {
     {
       const fx = (await call("applyEffect", { elementId: clipB, effectId: "vignette", intensity: 40 })).effect;
       expect(fx.effectId).toBe("vignette");
+      const timing = { mode: "out", seconds: 0.4, easing: "spring" };
+      expect((await call("applyEffect", { elementId: clipB, effectId: "vignette", instanceId: fx.instanceId, timing })).effect).toMatchObject({ intensity: 40, timing });
+      expect((await call("applyEffect", { elementId: clipB, effectId: "vignette", instanceId: fx.instanceId, timing: null })).effect.timing).toBeUndefined();
       // Color sliders and effect settings animate through the same keyframe tools.
       const start = host.project.elements[clipB].start;
       await call("setTransformKeyframes", {

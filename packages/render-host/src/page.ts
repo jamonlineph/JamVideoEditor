@@ -79,16 +79,24 @@ const handlers: Record<string, (params: any, progress: Progress, signal: AbortSi
   },
 
   /** Render composited frames to image files. Pixels are read back exactly and encoded by ffmpeg (no browser color management). */
-  async renderFrames(p: { ctx: RenderContext; times: number[]; width: number; height: number; outputs: string[]; format: "jpeg" | "png"; quality?: number }) {
+  async renderFrames(p: { ctx: RenderContext; times: number[]; width: number; height: number; outputs: string[]; format: "jpeg" | "png"; quality?: number; measure?: boolean }) {
     media.use(p.ctx);
     const warnings = new Set<string>();
     const pixels = new Uint8Array(p.width * p.height * 4);
+    let drawMs: number | undefined;
     for (let i = 0; i < p.times.length; i++) {
       for (const w of await renderScene(p.ctx, p.times[i], p.width, p.height)) warnings.add(w);
       compositor.readPixels(pixels);
+      // Everything is decoded and compiled by now, so drawing again times the drawing alone.
+      for (let n = 0; p.measure && n < 3; n++) {
+        const started = performance.now();
+        await renderScene(p.ctx, p.times[i], p.width, p.height);
+        compositor.readPixels(pixels);
+        drawMs = Math.min(drawMs ?? Infinity, performance.now() - started);
+      }
       await encodeImage(p.ctx.ffmpeg, pixels, p.width, p.height, p.outputs[i], p.format, p.quality ?? 0.85);
     }
-    return { width: p.width, height: p.height, warnings: [...warnings] };
+    return { width: p.width, height: p.height, warnings: [...warnings], ...(drawMs !== undefined && { drawMs }) };
   },
 
   /** Render composited frames into one labelled contact sheet. */
