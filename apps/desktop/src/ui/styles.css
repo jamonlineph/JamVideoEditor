@@ -1585,6 +1585,7 @@ kbd {
 
 /* ---------------------------------------------------------------- timeline */
 .timeline {
+  grid-row: 2;
   grid-column: 1 / -1;
   border-top: 1px solid var(--line);
   background: #161317;

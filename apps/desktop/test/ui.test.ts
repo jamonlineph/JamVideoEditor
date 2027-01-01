@@ -5,7 +5,7 @@ import { speakerFixtures, tempWorkspace, testMedia } from "../../../packages/eng
 import { AppHarness, clickButton, connectAgent, setSlider } from "./harness.js";
 
 // The speaker model and a two-person recording, cached in .test-media (null offline). The engine
-// the app starts inherits JAMCUT_MODEL_DIR, so it finds the model there instead of downloading.
+// the app starts inherits JAMCUT_MODEL_DIR, so it finds the model there.
 const speakers = await speakerFixtures();
 if (speakers) process.env.JAMCUT_MODEL_DIR = speakers.modelDir;
 
@@ -92,6 +92,12 @@ describe("desktop app", () => {
     const file = path.join(ws, "editor.png");
     await shot("editor");
     expect(fs.statSync(file).size).toBeGreaterThan(10_000);
+  });
+
+  it("leaves no gap between the preview and the timeline", async () => {
+    await app.waitFor(`!!document.querySelector(".editor > .timeline-resizer")`);
+    const gap = await app.eval<number>(`document.querySelector(".editor > .timeline").getBoundingClientRect().top - document.querySelector(".editor > .stage").getBoundingClientRect().bottom`);
+    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
   });
 
   it("edits through the inspector as one undo step per gesture", async () => {
