@@ -2701,14 +2701,14 @@ button.inspector-selection-name {
 /* ---------------------------------------------------------------- touch screens (Googlebooks, tablets) */
 @media (pointer: coarse) {
   :root {
-    --control-h: 38px;
+    --control-h: 44px;
   }
   button.icon {
-    min-width: 40px;
+    min-width: 44px;
   }
   .chips button,
   .panel-list button {
-    min-height: 34px;
+    min-height: 44px;
     padding: 4px 13px;
   }
   /* No hover here: the star always shows, with room for a finger. */
@@ -2721,7 +2721,9 @@ button.inspector-selection-name {
     width: min(16px, 30%);
   }
   .track-head button { min-height: 28px; }
-  .tool-rail button, .editor-tools .import-media, .editor-mcp, .back-projects { min-height: 38px; }
+  .tool-rail button, .editor-tools .import-media, .editor-mcp, .back-projects { min-width: 44px; min-height: 44px; justify-content: center; }
+  .segmented button { min-height: 44px; }
+  .transport .play { min-width: 44px; height: 44px; }
   .mcp-dialog button { min-height: 44px; }
   .mcp-dialog .mcp-forward summary { padding-block: 13px; }
   .gizmo .h {
@@ -2741,6 +2743,123 @@ button.inspector-selection-name {
     margin: 10px 0;
   }
 }
+
+/* Finger-sized trim handles for the selected clip. They replace the thin edges on touch screens. */
+.touch-trim { display: none; }
+.clip.held { box-shadow: 0 6px 18px rgb(0 0 0 / .6); z-index: 4; }
+@media (pointer: coarse) {
+  /* A swipe scrolls the timeline; holding a clip picks it up. */
+  .lanes { touch-action: pan-x pan-y; }
+  .clip { touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; }
+  .clip.selected .trim { display: none; }
+  .touch-trim {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 44px;
+    z-index: 4;
+    touch-action: none;
+    cursor: ew-resize;
+  }
+  .touch-trim::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    width: 12px;
+    background: linear-gradient(var(--bg), var(--bg)) center / 2px 16px no-repeat var(--select);
+  }
+  .touch-trim.l::after { right: 18px; border-radius: 6px 0 0 6px; }
+  .touch-trim.r::after { left: 18px; border-radius: 0 6px 6px 0; }
+}
+
+/* ---------------------------------------------------------------- phones and upright tablets
+   Preview on top, timeline in the middle, and a toolbar under the thumb. Panels rise over the
+   timeline, and the preview shrinks to stay in view. */
+.editor-shell.phone { grid-template-rows: var(--titlebar-h) minmax(0, 1fr) auto; --control-h: 44px; }
+.phone .editor-layout-actions { display: none; }
+.phone .editor-more summary { display: grid; place-items: center; min-width: 44px; }
+.phone .editor { grid-template-columns: minmax(0, 1fr); --timeline-height: clamp(210px, 36dvh, 460px); }
+.phone .editor.with-sheet { grid-template-rows: minmax(0, 1fr) var(--sheet-height); }
+.phone .editor.with-sheet .timeline { visibility: hidden; }
+.phone .editor-library, .phone .editor-inspector {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  background: var(--panel);
+  border-top: 1px solid var(--line-2);
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+}
+.phone .editor-library[hidden], .phone .editor-inspector[hidden] { display: none; }
+.phone .dock, .phone .inspector { flex: 1; height: auto; border: 0; border-radius: 0; }
+.phone .dock-heading, .phone .inspector-tabs, .phone .inspector-actions { display: none; }
+.phone .editor-inspector .inspector > .head { padding: 4px 12px; }
+.phone .inspector > .head button { min-height: 44px; }
+.sheet-header {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+  align-items: center;
+  height: 46px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--line);
+  touch-action: none;
+}
+.sheet-header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; white-space: nowrap; }
+.sheet-header h2 .editor-icon { color: var(--select); }
+.sheet-header .sheet-grip { height: 44px; padding: 0; border: 0; background: linear-gradient(var(--faint), var(--faint)) center / 42px 4px no-repeat; }
+.sheet-header .sheet-close { justify-self: end; width: 44px; height: 44px; }
+.phone-toolbar {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 6px max(5px, env(safe-area-inset-bottom));
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.phone-toolbar::-webkit-scrollbar { display: none; }
+.phone-toolbar button {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 62px;
+  max-width: 110px;
+  min-height: 52px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  font-size: 11px;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.phone-toolbar .selected-tool { color: var(--select); background: var(--select-bg); border-color: var(--select-line); }
+.phone .timeline .body { grid-template-columns: 46px minmax(0, 1fr); }
+.phone .track-head-caption { padding: 0; font-size: 0; }
+.phone .track-head { padding: 0; }
+.phone .track-head .track-button { flex: 1; height: 100%; min-height: 44px; border-radius: 0; color: var(--muted); }
+.phone .track-head .track-button .editor-icon { width: 18px; height: 18px; }
+.phone .track-head .track-button.flagged { color: var(--warn); }
+.phone .track-menu-name { padding: 4px 8px 2px; }
+.phone .timeline .bar { padding: 2px 4px; }
+.phone .timeline .bar button { min-width: 44px; min-height: 44px; justify-content: center; }
+.phone .timeline .bar .icon-btn > span, .phone .timeline-zoom .icon { display: none; }
+@media (max-width: 540px) {
+  /* Five formats do not fit beside the label. */
+  .field.wide:has(> .export-formats) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .export-formats button { gap: 0; min-width: 0; }
+  .export-formats button .editor-icon { display: none; }
+}
+.phone .clip-context-menu { max-height: calc(100dvh - 16px); overflow-y: auto; }
+.phone .clip-context-menu button, .phone .editor-menu button { min-height: 44px; }
 
 @media (prefers-reduced-motion: reduce) {
   button, .tile { transition: none; }

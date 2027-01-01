@@ -4,7 +4,7 @@ import { additiveClick, live, useLive } from "./live.js";
 import { droppedPaths } from "./Dock.js";
 import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { openPanel } from "./inspector/controls.js";
-import { formatClock, formatTime, openCompoundSequence, popSequenceTo, ui, useUi, capturePointer, seek } from "./uiStore.js";
+import { formatClock, formatTime, openCompoundSequence, popSequenceTo, showInspector, ui, useUi, capturePointer, seek } from "./uiStore.js";
 import { TimelineFilmstrip } from "./TimelineFilmstrip.js";
 import { t } from "./i18n.js";
 
@@ -21,6 +21,9 @@ const COLORS: Record<string, string> = {
   compound: "repeating-linear-gradient(135deg, var(--compound) 0 10px, #93294d 10px 20px)",
 };
 const SNAP_PX = 8;
+/** Holding a clip this long with a finger picks it up. A shorter touch selects, a swipe scrolls. */
+const HOLD_MS = 380;
+const HOLD_SLOP_PX = 9;
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 800;
 const OVERSCAN = 360;
@@ -32,8 +35,9 @@ export function laneOrder(project: Project): Track[] {
   return [...visual, mainTrack(project), ...audio];
 }
 
-export function laneHeight(t: Track) {
-  return t.kind === "main" ? LANE_H.main : isAudioKind(t.kind) ? LANE_H.audio : LANE_H.default;
+export function laneHeight(t: Track, phone = false) {
+  // Phone rows are never lower than a fingertip.
+  return t.kind === "main" ? LANE_H.main : isAudioKind(t.kind) || phone ? LANE_H.audio : LANE_H.default;
 }
 
 /** Ruler step (seconds) so labels are at least ~70 px apart. */
@@ -57,12 +61,12 @@ export function snapTime(t: number, targets: number[], pxPerSecond: number) {
 }
 
 type Drag =
-  | { kind: "move"; id: string; startX: number; startY: number; origStart: number; dx: number; laneId: string; moved: boolean }
+  | { kind: "move"; id: string; startX: number; startY: number; origStart: number; dx: number; laneId: string; moved: boolean; held?: boolean }
   | { kind: "slip"; id: string; startX: number; dx: number }
   | { kind: "trim"; id: string; side: "l" | "r"; startX: number; dx: number }
   | { kind: "scrub" };
 
-export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
+export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => void; phone?: boolean }) {
   const s = useLive();
   const sequenceStack = useUi("sequenceStack");
   const innerSelection = useUi("innerSelection");
@@ -91,6 +95,19 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   const [editingMarker, setEditingMarker] = useState<string | null>(null);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; elementId: string } | null>(null);
   const rs = project.rippleSettings;
+  const [trackMenu, setTrackMenu] = useState<{ trackId: string; top: number } | null>(null);
+  /** A finger on the timeline that has not yet become a tap, a swipe or a picked-up clip. */
+  const press = useRef<{ x: number; y: number; timer?: ReturnType<typeof setTimeout>; tap: () => void } | null>(null);
+  const cancelPress = () => {
+    clearTimeout(press.current?.timer);
+    press.current = null;
+  };
+  useEffect(() => cancelPress, []);
+  useEffect(() => {
+    const onMenu = (e: Event) => setCtxMenu((e as CustomEvent<{ x: number; y: number; elementId: string }>).detail);
+    window.addEventListener("jamcut-clip-menu", onMenu);
+    return () => window.removeEventListener("jamcut-clip-menu", onMenu);
+  }, []);
 
   const snapTargets = useMemo(() => {
     const t: number[] = [0];
@@ -150,11 +167,16 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     let pinchBasePps = 60;
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length === 2) {
+        cancelPress();
+        setDrag(null);
+        setSnapX(null);
         pinchDist = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
         pinchBasePps = ui.get().pxPerSecond;
       }
     };
     const onTouchMove = (e: TouchEvent) => {
+      // A picked-up clip follows the finger; the timeline must not scroll under it.
+      if (dragRef.current) e.preventDefault();
       if (e.touches.length !== 2 || pinchDist === null) return;
       e.preventDefault();
       const d = Math.hypot(e.touches[1].clientX - e.touches[0].clientX, e.touches[1].clientY - e.touches[0].clientY);
@@ -194,6 +216,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     activeCrumb ? void live.run("editCompoundClip", { sequenceId: activeCrumb.sequenceId, ...args }) : undefined;
 
   const onPointerMove = (e: React.PointerEvent) => {
+    if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > HOLD_SLOP_PX) cancelPress();
     const drag = dragRef.current;
     if (!drag) return;
     if (drag.kind === "scrub") return onSeek(timeAt(e.clientX));
@@ -235,6 +258,9 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
   };
 
   const onPointerUp = () => {
+    const tap = press.current?.tap;
+    cancelPress();
+    if (tap) return tap();
     const d = dragRef.current;
     setDrag(null);
     setSnapX(null);
@@ -255,7 +281,11 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
       else void live.run(d.side === "l" ? "trimStart" : "trimEnd", { elementId: el.id, time });
       return;
     }
-    if (!d.moved) return;
+    if (!d.moved) {
+      // Held and let go in place: the same menu as a right click.
+      if (d.held) setCtxMenu({ x: d.startX, y: d.startY, elementId: d.id });
+      return;
+    }
     const main = mainTrack(project);
     const raw = Math.max(0, d.origStart + d.dx / pps);
     const canSitOnMain = el.type === "video" || el.type === "image" || el.type === "compound";
@@ -335,6 +365,19 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
     if (media?.kind === "audio") return void live.run("addMedia", { mediaId, start: t, role: track.kind === "sfx" || track.kind === "voiceover" ? track.kind : "music" });
     void live.run("addMedia", { mediaId, start: t, asOverlay: true });
   };
+
+  const menuTrack = trackMenu && project.tracks.find((t) => t.id === trackMenu.trackId);
+  const trackName = (lane: Track) => lane.kind === "main" ? t("Main") : lane.name;
+  const trackButton = (lane: Track, icon: EditorIconName) => (
+    <button
+      className={`track-button${lane.locked || lane.muted || lane.hidden ? " flagged" : ""}`}
+      aria-label={trackName(lane)}
+      aria-haspopup="menu"
+      onClick={(e) => setTrackMenu({ trackId: lane.id, top: e.currentTarget.getBoundingClientRect().top })}
+    >
+      <EditorIcon name={lane.hidden ? "eyeOff" : lane.muted ? "muted" : lane.locked ? "lock" : icon} size={18} />
+    </button>
+  );
 
   const step = rulerStep(pps);
   const width = Math.max(duration, 10) * pps + 100;
@@ -437,7 +480,8 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
               {lanes.map((lane) => {
                 const trackIcon: EditorIconName = lane.kind === "main" ? "video" : isAudioKind(lane.kind) ? "audio" : lane.kind === "text" ? "text" : lane.kind === "caption" ? "captions" : "layers";
                 return (
-                <div key={lane.id} className="track-head" style={{ height: laneHeight(lane) }}>
+                <div key={lane.id} className="track-head" style={{ height: laneHeight(lane, phone) }}>
+                  {phone ? trackButton(lane, trackIcon) : <>
                   <EditorIcon name={trackIcon} size={13} />
                   <span className="grow" title={lane.name}>
                     {lane.kind === "main" ? t("Main") : lane.name}
@@ -455,13 +499,14 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                       <EditorIcon name={lane.hidden ? "eyeOff" : "eye"} size={14} />
                     </button>
                   )}
+                  </>}
                 </div>
                 );
               })}
             </div>
           </div>
         </div>
-        <div className="lanes" ref={scroller} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { setDrag(null); setSnapX(null); }}>
+        <div className="lanes" ref={scroller} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { cancelPress(); setDrag(null); setSnapX(null); }}>
           <div className="lanes-inner" style={{ width }}>
             <div
               className="ruler"
@@ -505,12 +550,16 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                 key={t.id}
                 data-track={t.id}
                 className={`lane${t.kind === "main" ? " main" : ""}${drag?.kind === "move" && drag.moved && drag.laneId === t.id ? " target" : ""}`}
-                style={{ height: laneHeight(t), opacity: t.hidden ? 0.45 : 1 }}
+                style={{ height: laneHeight(t, phone), opacity: t.hidden ? 0.45 : 1 }}
                 onPointerDown={(e) => {
-                  if (e.target === e.currentTarget) {
+                  if (e.target !== e.currentTarget) return;
+                  const pick = () => {
                     clearSelection();
                     onSeek(timeAt(e.clientX));
-                  }
+                  };
+                  // A finger may be starting a swipe, so wait for it to lift.
+                  if (e.pointerType !== "touch") pick();
+                  else if (e.isPrimary) press.current = { x: e.clientX, y: e.clientY, tap: pick };
                 }}
                 onDragOver={(e) => {
                   if (!e.dataTransfer.types.includes("application/x-jamcut-media") && !e.dataTransfer.types.includes("Files")) return;
@@ -526,11 +575,31 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                   return <Clip key={id} el={el} project={project} pps={pps} selected={selection.has(id)} drag={drag && "id" in drag && drag.id === id ? drag : null} onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    // Android also sends this while a finger is held; letting go opens the menu then.
+                    if (press.current || dragRef.current) return;
                     if (!selection.has(id)) select(id, false);
                     setCtxMenu({ x: e.clientX, y: e.clientY, elementId: id });
                   }} onPointerDown={(e, kind) => {
                     e.stopPropagation();
                     if (e.button !== 0 || dragRef.current) return;
+                    if (e.pointerType === "touch" && kind === "body") {
+                      if (!e.isPrimary) return;
+                      cancelPress();
+                      const { clientX, clientY, pointerId } = e;
+                      press.current = {
+                        x: clientX,
+                        y: clientY,
+                        tap: () => select(id, false),
+                        timer: t.locked ? undefined : setTimeout(() => {
+                          press.current = null;
+                          if (!selection.has(id)) select(id, false);
+                          navigator.vibrate?.(15);
+                          capturePointer(scroller.current!, pointerId);
+                          setDrag({ kind: "move", id, startX: clientX, startY: clientY, origStart: el.start, dx: 0, laneId: t.id, moved: false, held: true });
+                        }, HOLD_MS),
+                      };
+                      return;
+                    }
                     if (t.locked) return select(id, additiveClick(e));
                     if (!selection.has(id) || additiveClick(e)) select(id, additiveClick(e));
                     capturePointer(scroller.current!, e.pointerId);
@@ -558,6 +627,7 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
                         onClick={() => {
                           void live.call("setSelection", { elementIds: [from.id] }).catch(() => {});
                           openPanel(from.type, "transitions");
+                          showInspector();
                         }}
                       />
                     );
@@ -570,6 +640,12 @@ export function Timeline({ onSeek }: { onSeek: (t: number) => void }) {
           </div>
         </div>
       </div>
+      {phone && menuTrack && (
+        <TrackMenu track={menuTrack} top={trackMenu!.top} onClose={() => setTrackMenu(null)} onFlags={(flags) => {
+          if (inCompound) editInner({ op: "setTrackFlags", trackId: menuTrack.id, ...flags });
+          else void live.run("setTrackFlags", { trackId: menuTrack.id, ...flags });
+        }} />
+      )}
       {ctxMenu && project.elements[ctxMenu.elementId] && (
         <ClipContextMenu
           x={ctxMenu.x}
@@ -611,7 +687,6 @@ function TimelinePlayhead({ scroller, pps, fps }: { scroller: RefObject<HTMLDivE
 }
 
 function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }: { el: Element; project: Project; pps: number; selected: boolean; drag: Drag | null; onPointerDown: (e: React.PointerEvent, kind: "body" | "l" | "r") => void; onContextMenu: (e: React.MouseEvent) => void }) {
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   let left = el.start * pps;
   let width = el.duration * pps;
   if (drag?.kind === "move" && drag.moved) left += drag.dx;
@@ -628,24 +703,16 @@ function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }
   const isMuted = (el.type === "video" || el.type === "audio") && el.muted;
   const hasEffects = "effects" in el && el.effects.length > 0;
   const isMulticam = el.type === "video" && !!el.multicam;
+  // Finger-sized trim handles reach past the clip's ends, so a short clip still has a middle to hold.
+  const inner = Math.min(18, width / 3);
   return (
+    <>
     <div
-      className={`clip clip-${el.type}${selected ? " selected" : ""}${hasWaveform ? " has-waveform" : ""}`}
+      className={`clip clip-${el.type}${selected ? " selected" : ""}${drag?.kind === "move" && drag.held ? " held" : ""}${hasWaveform ? " has-waveform" : ""}`}
       data-id={el.id}
-      style={{ left, width: Math.max(2, width), background: COLORS[el.type], opacity: drag?.kind === "move" && drag.moved ? 0.8 : 1 }}
+      style={{ left, width: Math.max(2, width), background: COLORS[el.type], opacity: drag?.kind === "move" && (drag.moved || drag.held) ? 0.8 : 1 }}
       onPointerDown={(e) => onPointerDown(e, "body")}
       onContextMenu={onContextMenu}
-      onTouchStart={(e) => {
-        if (e.touches.length !== 1) return;
-        const { clientX, clientY } = e.touches[0];
-        if (longPressTimer.current) clearTimeout(longPressTimer.current);
-        longPressTimer.current = setTimeout(() => {
-          onContextMenu({ clientX, clientY, preventDefault() {}, stopPropagation() {} } as unknown as React.MouseEvent);
-        }, 450);
-      }}
-      onTouchMove={() => { if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
-      onTouchEnd={() => { if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
-      onTouchCancel={() => { if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null; } }}
       onDoubleClick={() => {
         if (el.type === "compound") {
           openCompoundSequence({ sequenceId: el.sequenceId, elementId: el.id, name: el.name ?? project.sequences?.[el.sequenceId]?.name ?? "Compound clip" });
@@ -654,6 +721,7 @@ function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }
         seek(el.start);
         if (el.type === "text") openPanel(el.type, "textEdit");
         if (el.type === "caption") openPanel(el.type, "captionsTranscript");
+        if (el.type === "text" || el.type === "caption") showInspector();
       }}
     >
       {(el.type === "video" || el.type === "image") && <TimelineFilmstrip el={el} project={project} pps={pps} />}
@@ -684,6 +752,9 @@ function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }
       <div className="trim l" onPointerDown={(e) => onPointerDown(e, "l")} />
       <div className="trim r" onPointerDown={(e) => onPointerDown(e, "r")} />
     </div>
+    {selected && <div className="touch-trim l" style={{ left: Math.max(0, left + inner - 44) }} onPointerDown={(e) => onPointerDown(e, "l")} />}
+    {selected && <div className="touch-trim r" style={{ left: left + width - inner }} onPointerDown={(e) => onPointerDown(e, "r")} />}
+    </>
   );
 }
 
@@ -776,7 +847,31 @@ function MarkerEditor({ marker, left, onClose }: { marker: Marker; left: number;
   );
 }
 
-/** Right-click context menu for timeline clips. */
+/** Lock, mute and hide for one track, opened from its button on a phone. */
+function TrackMenu({ track, top, onFlags, onClose }: { track: Track; top: number; onFlags: (flags: { locked?: boolean; muted?: boolean; hidden?: boolean }) => void; onClose: () => void }) {
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node)) onClose();
+    };
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, [onClose]);
+  const sound = isAudioKind(track.kind);
+  const item = (icon: EditorIconName, label: string, flags: Parameters<typeof onFlags>[0]) => (
+    <button role="menuitem" onClick={() => { onFlags(flags); onClose(); }}><EditorIcon name={icon} size={16} /><span>{label}</span></button>
+  );
+  return (
+    <div ref={menu} className="editor-menu clip-context-menu" role="menu" aria-label={track.name} style={{ left: 50, top: Math.min(top, window.innerHeight - 220) }}>
+      <div className="muted small track-menu-name">{track.kind === "main" ? t("Main") : track.name}</div>
+      {item(track.locked ? "lock" : "unlock", track.locked ? t("Unlock") : t("Lock"), { locked: !track.locked })}
+      {(sound || track.kind === "main") && item(track.muted ? "muted" : "sound", track.muted ? t("Unmute") : t("Mute"), { muted: !track.muted })}
+      {!sound && item(track.hidden ? "eyeOff" : "eye", track.hidden ? t("Show") : t("Hide"), { hidden: !track.hidden })}
+    </div>
+  );
+}
+
+/** Context menu for timeline clips: right click, or hold with a finger and let go. */
 function ClipContextMenu({ x, y, el, project, sequenceId, selectionIds, onClose }: {
   x: number;
   y: number;
@@ -810,7 +905,9 @@ function ClipContextMenu({ x, y, el, project, sequenceId, selectionIds, onClose 
     onClose();
   };
   const left = Math.min(x, Math.max(8, window.innerWidth - 220));
-  const top = Math.min(y, Math.max(8, window.innerHeight - 320));
+  const [height, setHeight] = useState(320);
+  useLayoutEffect(() => setHeight(menu.current!.offsetHeight + 8), []);
+  const top = Math.max(8, Math.min(y, window.innerHeight - height));
   return (
     <div ref={menu} className="editor-menu clip-context-menu" role="menu" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
       {el.type === "compound" && (

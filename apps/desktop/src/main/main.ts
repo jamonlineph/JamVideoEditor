@@ -242,7 +242,10 @@ async function createWindow(info: EngineInfo) {
   await win.loadFile(path.join(__dirname, "index.html"), { query: { port: String(info.port), token: info.token, workspace } });
 }
 
+/** What the next file picker returns in a test, where nobody can press its buttons. */
+let pickForTest: string[] | null = null;
 ipcMain.handle("pick-files", async (_e, opts: { title?: string; extensions?: string[]; multi?: boolean }) => {
+  if (TEST && pickForTest) return pickForTest.splice(0);
   const r = await dialog.showOpenDialog(win!, {
     title: opts?.title ?? "Import media",
     properties: ["openFile", ...(opts?.multi === false ? [] : (["multiSelections"] as const))],
@@ -274,7 +277,7 @@ ipcMain.handle("reveal", (_e, file: string) => shell.showItemInFolder(file));
 /** Test hook: the test runner drives the window over the Node IPC channel. */
 function testHarness() {
   if (!process.send) return;
-  process.on("message", async (msg: { id: number; op: string; code?: string; path?: string }) => {
+  process.on("message", async (msg: { id: number; op: string; code?: string; path?: string; params?: Record<string, unknown> }) => {
     try {
       let result: unknown;
       if (msg.op === "eval") result = await win!.webContents.executeJavaScript(msg.code!, true);
@@ -286,6 +289,18 @@ function testHarness() {
         const image = await win!.webContents.capturePage();
         fs.writeFileSync(msg.path!, image.toPNG());
         result = image.getSize();
+      } else if (msg.op === "cdp") {
+        // Screen size and real touch input, which page scripts cannot fake.
+        const { debugger: devtools } = win!.webContents;
+        if (!devtools.isAttached()) {
+          devtools.attach("1.3");
+          // Hidden windows draw about once a second, and a tap that waits for a frame becomes a long press.
+          win!.webContents.setBackgroundThrottling(false);
+          win!.showInactive();
+        }
+        result = await devtools.sendCommand(msg.code!, msg.params);
+      } else if (msg.op === "pick") {
+        pickForTest = msg.params!.files as string[];
       } else if (msg.op === "quit") {
         app.quit();
         result = true;
