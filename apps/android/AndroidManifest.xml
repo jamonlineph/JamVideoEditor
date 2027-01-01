@@ -53,6 +53,12 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+        <!-- The file being shared, for the app the person picks in the share sheet. -->
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="app.jamcut.studio.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <service
             android:name=".EngineService"
             android:exported="false"

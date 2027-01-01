@@ -117,6 +117,32 @@ describe("MCP tool surface", () => {
     expect(loadSettings(host.paths).saved.filters).toEqual(["moody"]);
   });
 
+  it("reaches what only the device can do through the open editor", async () => {
+    expect(await call("deviceFeatures")).toEqual({ device: null, features: [] });
+    const file = path.join(host.paths.root, "share me.txt");
+    fs.writeFileSync(file, "hello");
+    await callError("shareFile", { path: file });
+
+    const asked: { command: string; args: Record<string, unknown> }[] = [];
+    const detach = host.attachUi(({ id, command, args }) => {
+      asked.push({ command, args });
+      const answers: Record<string, unknown> = { deviceFeatures: { device: "android", features: ["share", "save"] }, checkDeviceLink: { result: { editor: true, other: false } }, shareFile: { result: true }, saveToDevice: { result: "Movies/JamCut Studio" } };
+      host.resolveUi(id, command in answers, answers[command]);
+    });
+    try {
+      expect(await call("deviceFeatures", { checkLink: true })).toEqual({ device: "android", features: ["share", "save"], link: { editor: true, other: false } });
+      await call("shareFile", { path: file });
+      expect(await call("saveToDevice", { path: file })).toEqual({ folder: "Movies/JamCut Studio" });
+      expect(asked.slice(2)).toEqual([{ command: "shareFile", args: { path: file } }, { command: "saveToDevice", args: { path: file } }]);
+      // Only files of the workspace leave it.
+      await callError("shareFile", { path: "/etc/hostname" });
+      await callError("saveToDevice", { path: path.join(host.paths.root, "missing.mp4") });
+      expect(asked).toHaveLength(4);
+    } finally {
+      detach();
+    }
+  });
+
   it("composes caption edits in scope and replaces or resets presets in one undo step", async () => {
     const { projectId } = await call("newProject", { name: "Styling" });
     const { elementId: title } = await call("addText", { text: "Title", start: 0, duration: 2, presetId: "label_black" });

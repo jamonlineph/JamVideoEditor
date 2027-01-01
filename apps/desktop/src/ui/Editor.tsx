@@ -1,3 +1,4 @@
+import { shareFile, useDeviceFeatures } from "./device.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { refreshUserFonts } from "./userFonts.js";
 import { compositionDuration, exactFps, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
@@ -616,6 +617,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
     void live.call<{ path: string; cues: number }>("exportSubtitles", { format })
       .then((r) => setSubtitles(r))
       .catch((error: Error) => live.toast("error", error.message));
+  const device = useDeviceFeatures();
   const reveal = (file: string) => void import("electron").then(({ ipcRenderer }) => ipcRenderer.invoke("reveal", file)).catch((error: Error) => live.toast("error", error.message));
   return (
     <dialog className="dialog export-dialog" ref={dialog} onClose={onClose} aria-labelledby="export-title">
@@ -768,6 +770,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         {working && <button className="danger" disabled={pending} onClick={() => void runJob("cancelRender", { jobId: job.jobId })}>{t("Cancel export")}</button>}
         {!working && <button className={job?.status === "done" ? "" : "primary"} disabled={pending} onClick={() => void runJob("export", preset === "custom" || format !== "video" ? {} : { preset })}>{t("Export")}</button>}
         {job?.status === "done" && job.output && <button className="primary" onClick={() => reveal(job.output!.path)}>{WEB ? "Download" : `Show in ${FILE_MANAGER}`}</button>}
+        {job?.status === "done" && job.output && device.includes("share") && <button className="primary" onClick={() => void shareFile(job.output!.path)}>{t("Share")}</button>}
       </div>
     </dialog>
   );

@@ -38,7 +38,7 @@ const HOME_TOOLS = new Set([
   "getCapabilities", "appState", "listCatalogKinds", "listCatalog", "getCatalogItem", "saveLibraryItem",
   "projects", "newProject", "openProject", "create_project", "renameProject", "duplicateProject", "togglePin", "toggleFavorite", "deleteProject",
   "list_inbox", "workspaceSummary", "get_style_guide", "save_style_guide", "list_autopilot_jobs", "jobStatus",
-  "getSettings", "updateSettings", "listUserFonts", "importFont", "removeFont", "ttsVoices",
+  "getSettings", "updateSettings", "listUserFonts", "importFont", "removeFont", "ttsVoices", "deviceFeatures", "shareFile", "saveToDevice",
 ]);
 export const toolScreen = (name: string): "home" | "editor" => (HOME_TOOLS.has(name) ? "home" : "editor");
 

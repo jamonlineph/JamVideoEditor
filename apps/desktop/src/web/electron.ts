@@ -1,9 +1,11 @@
 // "electron" for the browser build: what the desktop shell did for the page (file dialogs, showing
 // an exported file, the engine's address), done with what a browser has.
+import { nativeBridge, type NativeFeature, type NativeMethods } from "./nativeBridge.js";
+
 const MEDIA = ["mp4", "mov", "m4v", "mkv", "webm", "mp3", "m4a", "wav", "aif", "aiff", "flac", "png", "jpg", "jpeg", "heic", "webp", "gif"];
 
 let banner: HTMLDivElement | null = null;
-function progress(text: string | null) {
+function progress(text: string | null, cancel?: () => void) {
   if (!text) {
     banner?.remove();
     banner = null;
@@ -15,6 +17,11 @@ function progress(text: string | null) {
     document.body.appendChild(banner);
   }
   banner.textContent = text;
+  if (!cancel) return;
+  const button = document.createElement("button");
+  button.textContent = "Cancel";
+  button.onclick = cancel;
+  banner.append(button);
 }
 
 function upload(file: File, label: string): Promise<string> {
@@ -68,6 +75,26 @@ function pickFiles(opts: { extensions?: string[]; multi?: boolean } = {}): Promi
   });
 }
 
+/** Save a file to this device: the app's own copy when it can (with progress and cancel), else the browser's download. */
+async function saveFile(file: string): Promise<string | null> {
+  if (!nativeBridge.features().includes("save")) return download(file), null;
+  const name = file.split("/").pop() ?? "export";
+  const stop = new AbortController();
+  const show = (text: string) => progress(text, () => stop.abort());
+  show(`Saving ${name}…`);
+  try {
+    const where = await nativeBridge.request("save", { path: file }, { signal: stop.signal, onProgress: (v) => show(`Saving ${name}… ${Math.round(v * 100)}%`) });
+    progress(`Saved ${name} to ${where}`);
+    return where;
+  } catch (e) {
+    progress(stop.signal.aborted ? "Cancelled" : (e as Error).message);
+    if (stop.signal.aborted) return null;
+    throw e;
+  } finally {
+    setTimeout(() => progress(null), 4000);
+  }
+}
+
 function download(file: string) {
   const a = document.createElement("a");
   a.href = `/web/file?download=1&path=${encodeURIComponent(file)}`;
@@ -77,17 +104,29 @@ function download(file: string) {
   a.remove();
 }
 
+nativeBridge.listen(window);
+
 export const ipcRenderer = {
   async invoke(channel: string, arg?: unknown): Promise<unknown> {
     if (channel === "pick-files") return pickFiles(arg as { extensions?: string[]; multi?: boolean });
     if (channel === "upload-files") return uploadFiles(arg as File[]);
     if (channel === "mic-access") return true;
-    if (channel === "reveal") return download(String(arg));
+    if (channel === "reveal") return saveFile(String(arg));
+    if (channel === "native-features") return nativeBridge.features();
+    if (channel === "native") {
+      const { method, params } = arg as { method: NativeFeature; params: NativeMethods[NativeFeature]["params"] };
+      return nativeBridge.request(method, params as never);
+    }
     // "ensure-engine": the page was served by the engine, so its address never changes.
     throw new Error(`Not available in the browser: ${channel}`);
   },
-  on() {},
-  off() {},
+  /** "received-files" (another app sent files here) comes from the Android app. */
+  on(channel: string, run: (event: unknown, data: unknown) => void) {
+    if (channel === "received-files") nativeBridge.on("received", (paths) => run(null, paths));
+  },
+  off(channel: string, _run?: unknown) {
+    if (channel === "received-files") nativeBridge.off("received");
+  },
   send() {},
 };
 

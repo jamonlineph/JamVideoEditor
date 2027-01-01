@@ -4,7 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { buildAudioPlan, compositionDuration, EditError } from "@jamcut/core";
 import { decodePcm, MIX_SAMPLE_RATE, renderAudioMix, speechAvailable, visionAvailable, whisperAvailable, writeWav } from "@jamcut/engine";
-import { defineTool } from "../defineTool.js";
+import { defineTool, type ToolContext } from "../defineTool.js";
 import { round } from "./common.js";
 
 const playbackMixes = new Map<string, Promise<void>>();
@@ -100,7 +100,46 @@ export const uiTools = [
   }),
 ];
 
+function workspaceFile(ctx: ToolContext, file: string): string {
+  const inside = path.relative(ctx.host.paths.root, file);
+  if (!inside || inside.startsWith("..") || path.isAbsolute(inside) || !fs.existsSync(file)) throw new EditError("INVALID_ARGUMENT", `No such file in the workspace: ${file}`);
+  return file;
+}
+
 export const voiceoverTools = [
+  defineTool({
+    name: "deviceFeatures",
+    title: "Device features",
+    category: "discovery",
+    description: "Where the editor is open (android, browser or desktop) and what that device offers through its app: share (the Android share sheet), save (copy to the device's shared folders). Empty when no editor is open. checkLink also tries the link between the editor and the app, from the editor's page and from a page of another site, and reports which got through (only the editor should).",
+    input: z.object({ checkLink: z.boolean().optional() }),
+    readOnly: true,
+    handler: async (a, ctx) => {
+      if (!ctx.host.uiConnected) return { device: null, features: [] };
+      const found = (await ctx.host.requestUi("deviceFeatures", {})) as { device: string; features: string[] };
+      if (!a.checkLink) return found;
+      return { ...found, link: ((await ctx.host.requestUi("checkDeviceLink", {})) as { result: { editor: boolean; other: boolean } }).result };
+    },
+  }),
+  defineTool({
+    name: "shareFile",
+    title: "Share file",
+    category: "export",
+    description: "Open Android's share sheet with a file from the workspace, such as a finished export; the person picks the app. Needs the JamCut app for Android (deviceFeatures lists share).",
+    input: z.object({ path: z.string() }),
+    handler: async (a, ctx) => {
+      await ctx.host.requestUi("shareFile", { path: workspaceFile(ctx, a.path) });
+      return { ok: true };
+    },
+  }),
+  defineTool({
+    name: "saveToDevice",
+    title: "Save to device",
+    category: "export",
+    description: "Copy a file from the workspace to the device's Movies, Music, Pictures or Downloads folder. Needs the JamCut app for Android (deviceFeatures lists save).",
+    input: z.object({ path: z.string() }),
+    handler: async (a, ctx) => ({ folder: ((await ctx.host.requestUi("saveToDevice", { path: workspaceFile(ctx, a.path) }, 900_000)) as { result: string }).result }),
+  }),
   defineTool({
     name: "startVoiceoverRecording",
     title: "Start voiceover recording",
