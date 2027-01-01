@@ -15,7 +15,6 @@
     "dist"
   ],
   "dependencies": {
-    "@anthropic-ai/sdk": "1.16.0",
     "@jamcut/core": "0.1.0",
     "@jamcut/render-host": "0.1.0",
     "onnxruntime-web": "1.31.1"

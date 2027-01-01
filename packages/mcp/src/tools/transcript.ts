@@ -10,7 +10,7 @@ const wordId = z.number().int().positive();
 const opSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("remove_silences"), minSilenceSeconds: z.number().min(0.05).max(10).optional(), paddingSeconds: pad }),
   z.object({ op: z.literal("remove_fillers"), paddingSeconds: pad }),
-  z.object({ op: z.literal("remove_retakes"), paddingSeconds: pad, method: z.enum(["auto", "heuristic", "ai"]).optional().describe("auto (default): Claude when enabled, else the local heuristic") }),
+  z.object({ op: z.literal("remove_retakes"), paddingSeconds: pad }),
   z.object({ op: z.literal("cut"), from: wordId, to: wordId, paddingSeconds: pad }),
   z.object({ op: z.literal("move_to_start"), from: wordId, to: wordId }),
   z.object({ op: z.literal("auto_zoom"), scale: z.number().min(1.01).max(1.5).optional() }),

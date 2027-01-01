@@ -15,7 +15,7 @@ import { endsSentence, isFillerWord, normalizeWord, timelineWords, transcribedSp
 export type TranscriptOp =
   | { op: "remove_silences"; minSilenceSeconds?: number; paddingSeconds?: number }
   | { op: "remove_fillers"; paddingSeconds?: number }
-  | { op: "remove_retakes"; paddingSeconds?: number; method?: "auto" | "heuristic" | "ai"; wordRanges?: [number, number][] }
+  | { op: "remove_retakes"; paddingSeconds?: number }
   | { op: "cut"; from: number; to: number; paddingSeconds?: number }
   | { op: "move_to_start"; from: number; to: number }
   | { op: "auto_zoom"; scale?: number }
@@ -323,17 +323,6 @@ export function applyTranscriptOps(ctx: EditContext, ops: TranscriptOp[], transc
         break;
       }
       case "remove_retakes": {
-        if (op.wordRanges) {
-          // Ranges chosen upstream (e.g. by a model) as word ids; ids that were already cut are skipped.
-          const rs = op.wordRanges.flatMap(([from, to]) => {
-            const idx = words.map((w, i) => (w.id >= from && w.id <= to ? i : -1)).filter((i) => i >= 0);
-            return runs(idx);
-          });
-          result = removeRuns(rs, op.op);
-          result.retakes = rs.map(([i, j]) => ({ removed: words.slice(i, j + 1).map((w) => w.text).join(" ") }));
-          result.method = "ai";
-          break;
-        }
         const takes = findRetakes(words);
         result = removeRuns(takes.map((t) => [t.from, t.to] as [number, number]), op.op);
         result.retakes = takes.map((t) => ({ removed: words.slice(t.from, t.to + 1).map((w) => w.text).join(" "), keptStartsAt: `#${words[t.keptFrom].id}` }));

@@ -9,22 +9,6 @@ import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
 import { MEDIA_DIR, canSpeak, haveWhisper, transcriptionReady, rgbAt, speakerFixtures, speechClip, tempWorkspace, testMedia, visionFixtures } from "../../engine/test/media.js";
 import { execFileSync } from "node:child_process";
-import { FakeAi } from "../../engine/test/fakeAi.js";
-
-/** Canned model answers so describeClip, AI retakes and prompt tracking run without the real API. */
-const fakeAi = new FakeAi((req) => {
-  if (req.system.includes("assistant editor"))
-    return { summary: "An orange square slides across a blue screen.", setting: "graphic", peopleCount: 0, shotType: "other", topics: ["motion"], vibes: ["simple"], suggestedCaption: "Slide", hookIdeas: ["Watch it move"], aestheticScore: 5, aestheticNotes: "flat" };
-  if (req.system.includes("spoken-word")) {
-    const transcript = (req.content[0] as { text: string }).text;
-    const ids = [...transcript.matchAll(/#(\d+) (\S+)/g)];
-    const second = ids.filter((x) => /^second/i.test(x[2])).map((x) => Number(x[1]));
-    const silences = ids.find((x) => /^silences/i.test(x[2]));
-    return { retakes: second.length > 1 && silences ? [{ fromId: second[0], toId: Number(silences[1]), reason: "repeated take" }] : [] };
-  }
-  // At the first frame the square is at x 80..200, y 120..240 of 640x360.
-  return { found: true, label: "orange square", box: { x: 0.125, y: 0.333, w: 0.1875, h: 0.333 } };
-});
 
 /** Transcription needs whisper.cpp and its model; subject detection needs the Apple Vision helper (macOS). */
 // Apple Vision on a Mac with the helper built, else the ONNX models (cached in .test-media; null offline).
@@ -35,7 +19,7 @@ const haveVision = visionBackend() === "apple" || !!visionModels;
 const canTranscribe = await transcriptionReady();
 const fullStack = canTranscribe && canSpeak && haveVision;
 const NEEDS_FULL_STACK = ["transcribeClip", "get_transcript", "edit", "auto_edit", "generateCaptions"];
-const NEEDS_VISION = ["detectSubjects", "trackObject", "addStickerFromCutout", "applySubjectEffect", "autoReframe", "describeClip"];
+const NEEDS_VISION = ["detectSubjects", "trackObject", "addStickerFromCutout", "applySubjectEffect", "autoReframe"];
 
 let host: EngineHost;
 let client: Client;
@@ -61,7 +45,7 @@ async function callError(name: string, args: Json = {}): Promise<Json> {
 }
 
 beforeAll(async () => {
-  host = EngineHost.create({ workspaceRoot: tempWorkspace("mcp"), validate: true, ai: fakeAi });
+  host = EngineHost.create({ workspaceRoot: tempWorkspace("mcp"), validate: true });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await createMcpServer(host).connect(b);
   client = new Client({ name: "vitest", version: "1" });
@@ -493,8 +477,7 @@ describe("MCP tool surface", () => {
     expect((await call("detectCuts", { mediaId: medObject })).cuts).toEqual([]);
     const subjects = await call("detectSubjects", { elementId: obj, perSecond: 1 });
     expect(subjects.frames.every((f: Json) => f.primary?.kind === "salient")).toBe(true);
-    const tracked = await call("trackObject", { elementId: obj, prompt: "the orange square", perSecond: 10 });
-    expect(tracked.located).toBe("orange square");
+    const tracked = await call("trackObject", { elementId: obj, box: { x: 0.125, y: 0.333, w: 0.1875, h: 0.333 }, perSecond: 10 });
     expect(tracked.lost).toBe(false);
     const sticker = await call("addStickerFromCutout", { elementId: obj, kind: "subject" });
     expect(host.project.elements[sticker.elementId].type).toBe("sticker");
@@ -503,9 +486,6 @@ describe("MCP tool surface", () => {
     const reframed = await call("autoReframe", { elementIds: [obj], mode: "static", aspectRatio: "9:16" });
     expect(reframed.clips[0].result).toBe("static");
     expect(reframed.canvas.aspectRatio).toBe("9:16");
-    const described = await call("describeClip", { elementId: obj });
-    expect(described.summary).toBe("An orange square slides across a blue screen.");
-
   });
 
   it.runIf(fullStack)("drives the transcript, speech and autopilot tools", { timeout: 300_000 }, async () => {

@@ -29,8 +29,6 @@ export interface Settings {
   defaultCaptionStyle: string;
   httpPort: number;
   shortcutMap: "edits" | "capcut" | "premiere" | "finalcut" | "resolve";
-  /** Optional Claude features (describeClip, AI retake detection, text-prompted tracking). */
-  claude: { model: string; apiKeyEnv: string; enabled?: boolean };
 }
 
 /**
@@ -95,7 +93,6 @@ export function defaultSettings(paths: WorkspacePaths): Settings {
     defaultCaptionStyle: "bold",
     httpPort: 4417,
     shortcutMap: "edits",
-    claude: { model: "claude-opus-5-5", apiKeyEnv: "ANTHROPIC_API_KEY" },
   };
 }
 
@@ -146,7 +143,9 @@ export function loadSettings(paths: WorkspacePaths): Settings {
   const defaults = defaultSettings(paths);
   try {
     const raw = JSON.parse(fs.readFileSync(paths.settingsFile, "utf8"));
-    return { ...defaults, ...raw, claude: { ...defaults.claude, ...(raw.claude ?? {}) } };
+    // Settings files from before the Claude API support was removed still have its section.
+    delete raw.claude;
+    return { ...defaults, ...raw };
   } catch {
     return defaults;
   }
