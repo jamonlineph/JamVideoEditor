@@ -536,7 +536,10 @@ describe("MCP tool surface", () => {
     expect(text.transcript).toMatch(/#1 Here/);
     expect(text.fillers.length).toBe(haveWhisper ? 2 : 1); // the ONNX base model drops the "uh"
     const edited = await call("edit", { ops: [{ op: "remove_retakes" }, { op: "remove_fillers" }, { op: "remove_silences" }] });
-    expect(edited.notes.join(" ")).toMatch(/chosen by fake-model/);
+    // One repeated take is found on the device, and the later one is kept.
+    expect(edited.results[0]).toMatchObject({ op: "remove_retakes", method: "heuristic" });
+    expect(edited.results[0].retakes).toHaveLength(1);
+    expect(edited.results[0].retakes[0].removed).toMatch(/^second/i);
     expect(edited.revisionBefore).toBeGreaterThan(0);
     const caps = await call("generateCaptions", { style: "bold", maxWords: 3 });
     expect(caps.captions).toBeGreaterThan(5);
