@@ -1,25 +1,36 @@
 import { EditError } from "../errors.js";
 import { SPEED_CURVE_PRESETS } from "../speed.js";
-import { CAPTION_STYLES, FONTS, TEXT_ANIMATIONS, TEXT_PRESETS } from "./text.js";
-import {
-  ADJUST_PRESETS,
-  BEAT_DENSITIES,
-  BLEND_MODES,
-  EFFECTS_CATALOG,
-  FILTERS_CATALOG,
-  LUTS_CATALOG,
-  MASK_TYPES_CATALOG,
-  SHAPES_CATALOG,
-  SPLIT_SCREEN_LAYOUTS,
-  STICKERS_CATALOG,
-  TOOL_PANELS,
-  TRANSITIONS_CATALOG,
-} from "./visual.js";
+import { ADJUST_PRESETS } from "./adjust.js";
+import { BEAT_DENSITIES } from "./beats.js";
+import { CAPTION_STYLES } from "./captionStyles.js";
+import { EFFECTS_CATALOG } from "./effects.js";
+import { FILTERS_CATALOG } from "./filters.js";
+import { FONTS } from "./fonts.js";
+import { BLEND_MODES, MASK_TYPES_CATALOG, SPLIT_SCREEN_LAYOUTS } from "./layout.js";
+import { LUTS_CATALOG } from "./luts.js";
+import { TOOL_PANELS } from "./panels.js";
+import { SHAPES_CATALOG } from "./shapes.js";
+import { STICKERS_CATALOG } from "./stickers.js";
+import { TEXT_ANIMATIONS } from "./textAnimations.js";
+import { TEXT_PRESETS } from "./textPresets.js";
+import { TRANSITIONS_CATALOG } from "./transitions.js";
 import type { CatalogItem } from "./types.js";
 
 export * from "./types.js";
-export * from "./text.js";
-export * from "./visual.js";
+export * from "./adjust.js";
+export * from "./beats.js";
+export * from "./captionStyles.js";
+export * from "./effects.js";
+export * from "./filters.js";
+export * from "./fonts.js";
+export * from "./layout.js";
+export * from "./luts.js";
+export * from "./panels.js";
+export * from "./shapes.js";
+export * from "./stickers.js";
+export * from "./textAnimations.js";
+export * from "./textPresets.js";
+export * from "./transitions.js";
 
 const SPEED_PRESETS_CATALOG: CatalogItem<{ points: { position: number; rate: number }[] }>[] = Object.entries(SPEED_CURVE_PRESETS).map(([id, p]) => ({
   id,
@@ -84,12 +95,23 @@ export function assertCatalogId(kind: CatalogKind, id: string) {
   getCatalogItem(kind, id);
 }
 
+/** Whether an item's id, names, category, group, description or search words contain `query`. */
+export function matchesSearch(item: CatalogItem<unknown>, query: string): boolean {
+  // One per line, so a query never matches across two of them.
+  const text = [item.id, item.name, item.category, item.group, item.description, ...(item.aliases ?? []), ...(item.tags ?? [])].join("\n");
+  return text.toLowerCase().includes(query.toLowerCase());
+}
+
+/** What a list shows of an item: everything but its data. */
+function summary({ id, name, category, description, group, aliases, tags, needs }: CatalogItem<unknown>) {
+  return { id, name, category, ...(description && { description }), ...(group && { group }), ...(aliases && { aliases }), ...(tags && { tags }), ...(needs && { needs }) };
+}
+
 export function listCatalog(kind: CatalogKind, opts: { query?: string; category?: string; offset?: number; limit?: number; includeData?: boolean } = {}) {
-  const q = opts.query?.toLowerCase();
+  const q = opts.query?.trim();
   let items = (CATALOG[kind].items as CatalogItem<unknown>[]).filter((i) => {
-    if (opts.category && i.category !== opts.category) return false;
-    if (q && !`${i.id} ${i.name} ${i.category} ${i.description ?? ""}`.toLowerCase().includes(q)) return false;
-    return true;
+    if (opts.category && i.category !== opts.category && i.group !== opts.category) return false;
+    return !q || matchesSearch(i, q);
   });
   const total = items.length;
   const offset = opts.offset ?? 0;
@@ -100,6 +122,6 @@ export function listCatalog(kind: CatalogKind, opts: { query?: string; category?
     total,
     offset,
     nextOffset: offset + items.length < total ? offset + items.length : null,
-    items: items.map((i) => (opts.includeData ? i : { id: i.id, name: i.name, category: i.category, ...(i.description ? { description: i.description } : {}) })),
+    items: items.map((i) => (opts.includeData ? i : summary(i))),
   };
 }

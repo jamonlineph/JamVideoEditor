@@ -266,7 +266,7 @@ export const discoveryTools = [
     name: "listCatalog",
     title: "List catalog",
     category: "discovery",
-    description: "Items of one catalog kind, with optional search and category filter.",
+    description: "Items of one catalog kind, with optional search (names, other names, search words) and a category or group filter.",
     input: z.object({ kind: z.string(), query: z.string().optional(), category: z.string().optional(), includeData: z.boolean().optional(), ...pageInput }),
     readOnly: true,
     handler: (a) => listCatalog(requireCatalogKind(a.kind), a),

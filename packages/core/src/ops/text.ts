@@ -18,7 +18,8 @@ import { attachToTrack, findOrCreateLane } from "../timeline/tracks.js";
 import type { EditContext } from "./context.js";
 import { placeFreeElement } from "./arrange.js";
 import { plainClone } from "./elements.js";
-import { CAPTION_STYLES, TEXT_PRESETS } from "../catalog/text.js";
+import { CAPTION_STYLES } from "../catalog/captionStyles.js";
+import { TEXT_PRESETS } from "../catalog/textPresets.js";
 
 export interface AddTextOptions {
   text: string;

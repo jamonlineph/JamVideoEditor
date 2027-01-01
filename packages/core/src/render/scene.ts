@@ -24,7 +24,7 @@ import { evaluateProperty } from "../ops/visual.js";
 import { isAudioKind, mainTrack, mainTrackDuration, compositionDuration } from "../timeline/query.js";
 import { findCatalogItem } from "../catalog/index.js";
 import { defaultTextStyle } from "../defaults.js";
-import type { CaptionStyleData } from "../catalog/text.js";
+import type { CaptionStyleData } from "../catalog/captionStyles.js";
 import { sourceTimeAt } from "./timeMap.js";
 import { pictureMediaId } from "../ops/stabilize.js";
 import { MAX_NESTING, sequenceProject } from "../timeline/sequences.js";
