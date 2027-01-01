@@ -41,6 +41,14 @@ export function resolveElementId(ctx: ToolContext, id?: string): string {
   return sel[0];
 }
 
+export const elementIdsOpt = z.array(z.string()).min(1).optional().describe("Several elements changed together, as one undo step. Pass this or elementId.");
+
+/** The elements a tool works on: `elementIds` (without repeats), else one element as in resolveElementId. */
+export function resolveElementIds(ctx: ToolContext, a: { elementId?: string; elementIds?: string[] }): string[] {
+  if (a.elementId && a.elementIds) throw new EditError("INVALID_ARGUMENT", "Pass elementId or elementIds");
+  return a.elementIds ? [...new Set(a.elementIds)] : [resolveElementId(ctx, a.elementId)];
+}
+
 export function element(ctx: ToolContext, id?: string): Element {
   const resolved = resolveElementId(ctx, id);
   const el = ctx.host.project.elements[resolved];

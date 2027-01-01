@@ -112,6 +112,39 @@ describe("MCP tool surface", () => {
     await call("deleteProject", { projectId });
   });
 
+  it("changes opacity and sound of several clips in one undo step", async () => {
+    const { projectId } = await call("newProject", { name: "Batch" });
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push((await call("addMedia", { path: testMedia().clipA })).elementId);
+    await call("setOpacity", { elementId: ids[1], opacity: 0.9 });
+    const field = (key: string) => ids.map((id) => (host.project.elements[id] as unknown as Json)[key]);
+    const before = host.project;
+    const version = host.session.version;
+
+    // A repeated id counts once.
+    await call("setOpacity", { elementIds: [...ids, ids[0]], opacity: 0.4 });
+    expect(field("opacity")).toEqual([0.4, 0.4, 0.4]);
+    expect(host.session.version).toBe(version + 1);
+    await call("undo");
+    expect(field("opacity")).toEqual([1, 0.9, 1]);
+    expect(host.project).toEqual(before);
+
+    const sound = await call("setSound", { elementIds: ids, muted: true, volume: 0.5 });
+    expect(sound.elements).toEqual(ids.map((elementId) => ({ elementId, volume: 0.5, volumeDb: -6.021, muted: true })));
+    await call("undo");
+    expect(host.project).toEqual(before);
+
+    // All or nothing: one unknown clip leaves the others alone.
+    for (const [tool, args] of [["setOpacity", { opacity: 0.2 }], ["setSound", { muted: true }]] as const) {
+      expect((await callError(tool, { ...args, elementIds: [ids[0], "nope"] })).error.code).toBe("ELEMENT_NOT_FOUND");
+      expect((await callError(tool, { ...args, elementId: ids[0], elementIds: ids })).error.code).toBe("INVALID_ARGUMENT");
+    }
+    expect(host.project).toEqual(before);
+    // The full session below counts the projects it made itself.
+    await call("closeProject");
+    await call("deleteProject", { projectId });
+  });
+
   it("drives every tool through a full editing session", { timeout: 300_000 }, async () => {
     const m = testMedia();
     fs.copyFileSync(m.clipA, path.join(host.paths.inbox, "talk.mp4"));

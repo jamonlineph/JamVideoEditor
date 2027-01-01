@@ -159,6 +159,39 @@ describe("desktop app", () => {
     await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].transform.scale === 1`);
   });
 
+  it("changes several selected clips as one undo step", async () => {
+    const before = await project();
+    const ids = Object.values(before.elements).filter((e) => "opacity" in e).map((e) => e.id as string);
+    expect(ids.length).toBeGreaterThanOrEqual(3);
+    const field = async (key: string) => Object.values((await project()).elements).filter((e) => key in e).map((e) => e[key]);
+    const version = () => app.eval<number>(`window.jamcut.live.state.version`);
+    await app.call("setSelection", { elementIds: Object.keys(before.elements) });
+    await app.waitFor(`[...document.querySelectorAll(".inspector button")].some((b) => b.textContent === "Mute all")`);
+
+    const v = await version();
+    expect(await app.eval(setSlider("Opacity", 0.5))).toBe(true);
+    await expect.poll(() => field("opacity")).toEqual(ids.map(() => 0.5));
+    expect(await version()).toBe(v + 1);
+    await app.call("undo");
+    await expect.poll(project).toEqual(before);
+
+    expect(await app.eval(clickButton("Mute all", ".inspector"))).toBe(true);
+    await expect.poll(async () => (await field("muted")).every((m) => m === true)).toBe(true);
+    await app.call("undo");
+    await expect.poll(project).toEqual(before);
+
+    // A locked track keeps its clips, and does not stop the rest.
+    const main = (await app.eval<{ id: string; kind: string }[]>("window.jamcut.live.state.project.tracks")).find((t) => t.kind === "main")!.id;
+    await app.call("setTrackFlags", { trackId: main, locked: true });
+    await app.waitFor(`window.jamcut.live.state.project.tracks.find((t) => t.kind === "main").locked`);
+    expect(await app.eval(setSlider("Opacity", 0.5))).toBe(true);
+    const onMain = new Set(await mainIds());
+    await expect.poll(async () => { const p = await project(); return ids.map((id) => p.elements[id].opacity); }).toEqual(ids.map((id) => (onMain.has(id) ? before.elements[id].opacity : 0.5)));
+    await app.call("undo");
+    await app.call("undo");
+    await expect.poll(project).toEqual(before);
+  });
+
   it("trims a clip by dragging its edge on the timeline", async () => {
     const [first] = await mainIds();
     const before = (await project()).elements[first].duration as number;

@@ -22,7 +22,7 @@ import {
   splitScreen,
 } from "@jamcut/core";
 import { defineTool } from "../defineTool.js";
-import { easingInput, element, expectedVersion, hexColor, keyframeProperty, mutate, resolveElementId, round, transformInput } from "./common.js";
+import { easingInput, element, elementIdsOpt, expectedVersion, hexColor, keyframeProperty, mutate, resolveElementId, resolveElementIds, round, transformInput } from "./common.js";
 
 const keyframeItem = z.object({
   elementId: z.string().optional(),
@@ -174,11 +174,13 @@ export const transformTools = [
     name: "setOpacity",
     title: "Set opacity",
     category: "transform",
-    description: "Set static opacity 0..1 (use setTransformKeyframe with property opacity to animate).",
-    input: z.object({ elementId: z.string().optional(), opacity: z.number().min(0).max(1), expectedVersion }),
+    description: "Set static opacity 0..1 of one element, or of several with elementIds as one undo step (use setTransformKeyframe with property opacity to animate).",
+    input: z.object({ elementId: z.string().optional(), elementIds: elementIdsOpt, opacity: z.number().min(0).max(1), expectedVersion }),
     handler: (a, ctx) => {
-      const id = resolveElementId(ctx, a.elementId);
-      return mutate(ctx, "Opacity", (c) => setOpacity(c, requireElement(c.draft, id), a.opacity), { expectedVersion: a.expectedVersion });
+      const ids = resolveElementIds(ctx, a);
+      return mutate(ctx, "Opacity", (c) => {
+        for (const id of ids) setOpacity(c, requireElement(c.draft, id), a.opacity);
+      }, { expectedVersion: a.expectedVersion });
     },
   }),
   defineTool({
