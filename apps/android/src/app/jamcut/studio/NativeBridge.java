@@ -1,6 +1,8 @@
 package app.jamcut.studio;
 
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.webkit.WebMessage;
 import android.webkit.WebMessagePort;
@@ -188,6 +190,8 @@ final class NativeBridge {
      */
     static void checkOrigins(android.content.Context context, String origin, Request request) {
         final JSONObject seen = new JSONObject();
+        // The test pages are never shown, and a view that is not in a window holds on to what is posted to it.
+        final Handler main = new Handler(Looper.getMainLooper());
         final String[][] pages = {{"editor", origin}, {"other", "https://example.com/"}};
         for (String[] page : pages) {
             final WebView probe = new WebView(context);
@@ -201,7 +205,7 @@ final class NativeBridge {
                     if (offered) return;
                     offered = true;
                     final WebMessagePort[] ends = offer(v, origin);
-                    v.postDelayed(() -> v.evaluateJavascript("String(location.origin)+' '+window.got", value -> {
+                    main.postDelayed(() -> v.evaluateJavascript("String(location.origin)+' '+window.got", value -> {
                         try {
                             seen.put(page[0], value.contains(" true"));
                             seen.put(page[0] + "Page", value);

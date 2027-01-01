@@ -77,7 +77,7 @@ describe("MCP tool surface", () => {
   });
 
   it("applies looks to several clips at once, remembers what was used, and saves items", async () => {
-    await call("newProject", { name: "Looks" });
+    const { projectId } = await call("newProject", { name: "Looks" });
     const media = testMedia();
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) ids.push((await call("addMedia", { path: media.clipA })).elementId);
@@ -115,6 +115,8 @@ describe("MCP tool surface", () => {
     expect(host.session.version).toBe(v);
     // Kept in the workspace, so they are there after a restart.
     expect(loadSettings(host.paths).saved.filters).toEqual(["moody"]);
+    await call("closeProject");
+    await call("deleteProject", { projectId });
   });
 
   it("reaches what only the device can do through the open editor", async () => {
