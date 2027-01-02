@@ -264,6 +264,8 @@ export const es: Record<string, string> = {
   "Show a second outline": "Mostrar un segundo contorno",
   "Slide": "Deslizar",
   "Slows down": "Frena",
+  "Shake": "Temblor",
+  "Ripple": "Ondas",
   "Softness": "Suavidad",
   "Sound effects": "Efectos de sonido",
   "Speeds up": "Acelera",

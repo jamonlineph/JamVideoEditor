@@ -262,7 +262,7 @@ All presets are original to JamCut; no assets are copied from other apps. `npm r
 - 22 text animations
 - 24 filters and 12 adjust presets
 - 16 camera log → Rec.709 LUT entries, plus custom `.cube` files
-- 25 effects and 18 transitions
+- 25 effects and 31 transitions
 - 20 vector stickers and 4 shapes
 - 8 speed-ramp presets
 - 43 inspector tool panels

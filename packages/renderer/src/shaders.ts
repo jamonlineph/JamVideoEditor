@@ -578,6 +578,8 @@ uniform float uProgress;
 uniform float uAspect;
 uniform float uEased;    // progress with the easing applied; spring and overshoot pass 1
 uniform vec4 uParams;    // the transition's settings
+uniform float uSpeed;    // how fast uEased changes, per transition length: what motion blur follows
+uniform float uSettle;   // the easing over the second half only, 0 before the cut
 in vec2 vUv;
 out vec4 outColor;
 
@@ -585,6 +587,8 @@ bool inFrame(vec2 q) { return q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1
 vec2 mirrored(vec2 q) { return 1.0 - abs(1.0 - mod(q, 2.0)); }
 // Direction of an angle (radians, 0 right, a quarter turn down), exact for the four straight ones.
 vec2 direction(float a) { vec2 d = vec2(cos(a), sin(a)); return mix(d, vec2(0.0), lessThan(abs(d), vec2(1e-5))); }
+// Fixed per pixel, 0..1: shifts blur samples between pixels so a wide blur shows no stripes.
+float dither() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
 // How far a picture moves, in uv, to leave the frame in a direction.
 vec2 travel(float a) {
   vec2 d = direction(a);
@@ -631,6 +635,43 @@ void main() {
   vec2 q = uv + v * (1.0 - e);
   vec2 r = uv - v * e;
   c = inFrame(q) ? texture(uTo, q) : inFrame(r) ? texture(uFrom, r) : e > 1.0 ? texture(uTo, mirrored(q)) : texture(uFrom, mirrored(r));
+#elif TRANSITION_TYPE == 4 // smooth push: both clips are one strip that moves, blurred by its own speed
+  vec2 v = travel(uParams.x);
+  vec4 s = vec4(0.0);
+  float shift = dither();
+  for (int i = 0; i < 20; i++) {
+    float at = e + ((float(i) + shift) / 20.0 - 0.5) * uSpeed * uParams.y;
+    vec2 q = uv + v * (1.0 - at);
+    vec2 r = uv - v * at;
+    s += inFrame(q) ? texture(uTo, q) : inFrame(r) ? texture(uFrom, r) : at > 1.0 ? texture(uTo, mirrored(q)) : texture(uFrom, mirrored(r));
+  }
+  c = s / 20.0;
+#elif TRANSITION_TYPE == 5 || TRANSITION_TYPE == 6 || TRANSITION_TYPE == 8 // zoom through the cut; 6 adds shake, 8 a ripple
+  // This clip speeds up into the cut and the next one settles out of it.
+  float before = min(p * 2.0, 1.0);
+  float rush = before * before * before;
+  float peak = 1.0 - abs(2.0 * p - 1.0);
+  vec2 square = vec2(uAspect, 1.0);
+  vec2 m = (uv - 0.5) * square;
+#if TRANSITION_TYPE == 6
+  m += vec2(sin(p * 43.0) + 0.5 * sin(p * 71.0 + 1.0), cos(p * 37.0) + 0.5 * sin(p * 83.0)) * uParams.w * peak;
+#elif TRANSITION_TYPE == 8
+  float d = length(m);
+  m += m / max(d, 1e-4) * sin(d * 38.0 - p * 22.0) * uParams.w * peak * smoothstep(0.0, 0.1, d);
+#endif
+  float fromScale = 1.0 + uParams.x * rush;
+  float toScale = max(mix(uParams.z, 1.0, uSettle), 0.05);
+  float blur = uParams.y * peak * peak;
+  float mixed = smoothstep(0.42, 0.58, p);
+  float shift = dither();
+  vec4 sa = vec4(0.0);
+  vec4 sb = vec4(0.0);
+  for (int i = 0; i < 16; i++) {
+    vec2 w = m * (1.0 - blur * (float(i) + shift) / 16.0) / square;
+    if (mixed < 1.0) sa += texture(uFrom, mirrored(w / fromScale + 0.5));
+    if (mixed > 0.0) sb += texture(uTo, mirrored(w / toScale + 0.5));
+  }
+  c = mix(sa, sb, mixed) / 16.0;
 #elif TRANSITION_TYPE == 9
   c = mix(texture(uFrom, (uv - 0.5) / max(1.0 + e * uParams.x, 0.01) + 0.5), b, smoothstep(0.2, 0.8, p));             // zoom_in
 #elif TRANSITION_TYPE == 10
@@ -723,6 +764,19 @@ export const TRANSITION_TYPES: Record<string, number> = {
   zoom_out: 10,
   wipe_left: 11,
   circle_reveal: 12,
+  smooth_slide_up: 4,
+  smooth_slide_down: 4,
+  smooth_slide_left: 4,
+  smooth_slide_right: 4,
+  slide_bounce: 4,
+  pan_left: 4,
+  pan_right: 4,
+  pan_up: 4,
+  pan_down: 4,
+  zoom_bounce: 5,
+  in_and_out: 5,
+  zoom_shake: 6,
+  zoom_ripple: 8,
   "pass.cube": 20,
   // Its clips are smeared by core/render/effectRecipes.ts; here they only dissolve.
   "pass.smear": 0,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMediaToTimeline, addTransition, evaluateScene, listCatalog, type TransitionLayer } from "../src/index.js";
+import { RENDER_SUPPORT, addMediaToTimeline, addTransition, effectEase, evaluateScene, listCatalog, type EffectEasing, type TransitionLayer } from "../src/index.js";
 import { makeSession } from "./fixtures.js";
 
 describe("transition settings", () => {
@@ -32,5 +32,19 @@ describe("transition settings", () => {
 
   it("lists the settings in the catalog", () => {
     expect(listCatalog("transitions", { query: "wipe" }).items[0]).toMatchObject({ id: "wipe_left", settings: [{ name: "angle", default: 180 }, { name: "softness" }] });
+  });
+
+  it("finds the Edits zoom and slide transitions by name, and each one starts and ends still", () => {
+    const names = { "Zoom bounce": "zoom_bounce", "In and out": "in_and_out", "Zoom shake": "zoom_shake", "Zoom ripple": "zoom_ripple", "Slide up": "smooth_slide_up", "Slide down": "smooth_slide_down", "Slide left": "smooth_slide_left", "Slide right": "smooth_slide_right", "Slide bounce": "slide_bounce", "Pan left": "pan_left", "Pan right": "pan_right", "Pan up": "pan_up", "Pan down": "pan_down" };
+    for (const [query, id] of Object.entries(names)) {
+      const item = listCatalog("transitions", { query, includeData: true }).items.find((i) => i.id === id);
+      expect(item, query).toBeDefined();
+      const { easing } = item!.data as { easing: EffectEasing };
+      expect([effectEase(easing, 0), effectEase(easing, 1)], id).toEqual([0, 1]);
+    }
+  });
+
+  it("names every transition the catalog offers in RENDER_SUPPORT", () => {
+    expect([...RENDER_SUPPORT.transitions].sort()).toEqual(listCatalog("transitions", { limit: 500 }).items.map((i) => i.id).filter((id) => id !== "none").sort());
   });
 });

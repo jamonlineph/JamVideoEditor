@@ -10,16 +10,16 @@ These are original recreations from the written descriptions. Statuses come from
 
 ## Totals
 
-| Catalog | In Edits | Named | Have | Tune | New | Unnamed |
-|---|---:|---:|---:|---:|---:|---:|
-| Caption styles | 39 | 39 | 3 | 6 | 30 | 0 |
-| Text presets | 35 | 34 | 0 | 2 | 32 | 1 |
-| Text animations | 77 | 36 | 8 | 6 | 22 | 41 |
-| Video effects | 148 | 61 | 5 | 7 | 49 | 87 |
-| Cutout effects | 13 | 13 | 2 | 0 | 11 | 0 |
-| Transitions | 51 | 49 | 9 | 4 | 36 | 2 |
-| Filters | 80 | 41 | 6 | 8 | 27 | 39 |
-| **Total** | **443** | **273** | **33** | **33** | **207** | **170** |
+| Catalog | In Edits | Named | Done | Have | Tune | New | Unnamed |
+|---| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Caption styles | 39 | 39 | 0 | 3 | 6 | 30 | 0 |
+| Text presets | 35 | 34 | 0 | 0 | 2 | 32 | 1 |
+| Text animations | 77 | 36 | 0 | 8 | 6 | 22 | 41 |
+| Video effects | 148 | 61 | 0 | 5 | 7 | 49 | 87 |
+| Cutout effects | 13 | 13 | 0 | 2 | 0 | 11 | 0 |
+| Transitions | 51 | 49 | 16 | 6 | 1 | 26 | 2 |
+| Filters | 80 | 41 | 0 | 6 | 8 | 27 | 39 |
+| **Total** | **443** | **273** | **16** | **30** | **30** | **197** | **170** |
 
 ## Caption styles
 
@@ -422,12 +422,12 @@ Task: [T101](tasks/T101-transitions-zoom-and-slide-pan-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Zoom | Have | `zoom_in` | As is |
-| Zoom out | Have | `zoom_out` | As is |
-| Zoom bounce | New |  | Zoom with overshoot |
-| In and out | New |  | Zoom into A, out of B |
-| Zoom shake | New |  | Zoom with shake |
-| Zoom ripple | New |  | Zoom with ripple warp |
+| Zoom | Done | `zoom_in` | As is |
+| Zoom out | Done | `zoom_out` | As is |
+| Zoom bounce | Done | `zoom_bounce` | Zoom with overshoot |
+| In and out | Done | `in_and_out` | Zoom into A, out of B |
+| Zoom shake | Done | `zoom_shake` | Zoom with shake |
+| Zoom ripple | Done | `zoom_ripple` | Zoom with ripple warp |
 
 ### Slide & Pan
 
@@ -435,16 +435,16 @@ Task: [T101](tasks/T101-transitions-zoom-and-slide-pan-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Slide up | Tune | `push_up` | Same push; adds easing |
-| Slide down | New |  | Push down |
-| Slide left | Tune | `push_left` | Same push; adds easing |
-| Slide right | New |  | Push right |
-| Slide bounce | New |  | Push with settle |
-| Quick pan | Have | `whip_pan` | As is |
-| Pan left | Tune | `whip_pan` | Direction parameter, smoother |
-| Pan right | New |  | Same, right |
-| Pan up | New |  | Same, up |
-| Pan down | New |  | Same, down |
+| Slide up | Done | `smooth_slide_up` | Push with easing and motion blur |
+| Slide down | Done | `smooth_slide_down` | Push down |
+| Slide left | Done | `smooth_slide_left` | Push with easing and motion blur |
+| Slide right | Done | `smooth_slide_right` | Push right |
+| Slide bounce | Done | `slide_bounce` | Push with settle |
+| Quick pan | Done | `whip_pan` | As is |
+| Pan left | Done | `pan_left` | Direction parameter, smoother |
+| Pan right | Done | `pan_right` | Same, right |
+| Pan up | Done | `pan_up` | Same, up |
+| Pan down | Done | `pan_down` | Same, down |
 
 ### Flash
 

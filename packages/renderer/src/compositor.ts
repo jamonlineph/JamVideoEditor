@@ -1,6 +1,6 @@
 import { effectEase, findCatalogItem, motionReach, pieceState } from "@jamcut/core";
 import type { TextAtlas } from "./textPaint.js";
-import type { AdjustmentLayer, CaptionLayer, TextLayer, DrawLayer, GroupLayer, Mask, MediaLayer, ResolvedColor, ResolvedEffect, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
+import type { AdjustmentLayer, CaptionLayer, EffectEasing, TextLayer, DrawLayer, GroupLayer, Mask, MediaLayer, ResolvedColor, ResolvedEffect, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
 import {
   BLEND_FS,
   BLEND_MODES,
@@ -168,6 +168,23 @@ function transitionUniforms(layer: TransitionLayer): [number, number, number, nu
     case "whip_pan":
       // 50 is the blur it always had: an eighth of the move.
       return [angle, pct("blur") * 0.24, 0, 0];
+    case "smooth_slide_up":
+    case "smooth_slide_down":
+    case "smooth_slide_left":
+    case "smooth_slide_right":
+    case "slide_bounce":
+    case "pan_left":
+    case "pan_right":
+    case "pan_up":
+    case "pan_down":
+      return [angle, pct("blur") * 0.12, 0, 0];
+    case "zoom_bounce":
+    case "zoom_shake":
+    case "zoom_ripple":
+      // The next clip comes from a little further away, so the zoom keeps its direction.
+      return [pct("amount"), pct("blur") * 0.5, 0.6, pct(layer.type === "zoom_shake" ? "shake" : "ripple") * 0.06];
+    case "in_and_out":
+      return [pct("amount"), pct("blur") * 0.5, 1 + pct("amount"), 0];
     default:
       return [angle, get("direction"), 0, 0];
   }
@@ -916,7 +933,13 @@ export class Compositor {
       gl.uniform1i(p.loc("uTo"), 1);
       gl.uniform1f(p.loc("uProgress"), layer.progress);
       const t = layer.progress;
-      gl.uniform1f(p.loc("uEased"), layer.easing ? effectEase(layer.easing, t) : t * t * (3 - 2 * t));
+      const easing = layer.easing ?? (findCatalogItem("transitions", layer.type)?.data as { easing?: EffectEasing } | undefined)?.easing;
+      const ease = (x: number) => (easing ? effectEase(easing, x) : x * x * (3 - 2 * x));
+      const [earlier, later] = [Math.max(0, t - 0.01), Math.min(1, t + 0.01)];
+      gl.uniform1f(p.loc("uEased"), ease(t));
+      // An easing that starts at full speed would blur the very first frame, so blur fades in and out at the ends.
+      gl.uniform1f(p.loc("uSpeed"), ((ease(later) - ease(earlier)) / (later - earlier)) * Math.min(1, t * 10, (1 - t) * 10));
+      gl.uniform1f(p.loc("uSettle"), t > 0.5 ? ease(t * 2 - 1) : 0);
       gl.uniform4f(p.loc("uParams"), ...transitionUniforms(layer));
       gl.uniform1f(p.loc("uAspect"), this.width / this.height);
     });
