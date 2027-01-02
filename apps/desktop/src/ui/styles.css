@@ -2842,6 +2842,8 @@ button.inspector-selection-name {
   color: var(--muted);
 }
 .phone-toolbar .selected-tool { color: var(--select); background: var(--select-bg); border-color: var(--select-line); }
+.phone .panel-list { flex-wrap: nowrap; max-height: none; overflow-x: auto; scrollbar-width: none; }
+.phone .panel-list button { flex: none; }
 .phone .timeline .body { grid-template-columns: 46px minmax(0, 1fr); }
 .phone .track-head-caption { padding: 0; font-size: 0; }
 .phone .track-head { padding: 0; }
@@ -2853,6 +2855,11 @@ button.inspector-selection-name {
 .phone .timeline .bar button { min-width: 44px; min-height: 44px; justify-content: center; }
 .phone .timeline .bar .icon-btn > span, .phone .timeline-zoom .icon { display: none; }
 @media (max-width: 540px) {
+  /* No room for words beside a job's progress; the Export button already counts its own. */
+  .phone .job-pill { min-width: 0; padding-inline: 8px; }
+  .phone .job-pill > span:not(.job-dot):not(.job-count) { display: none; }
+  .phone .editor-titlebar .project-heading { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  .phone .editor-titlebar .project-heading > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Five formats do not fit beside the label. */
   .field.wide:has(> .export-formats) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .export-formats button { gap: 0; min-width: 0; }

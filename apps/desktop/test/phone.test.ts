@@ -118,7 +118,12 @@ describe("screen sizes", () => {
     expect(fs.statSync(done.output.path).size).toBeGreaterThan(10_000);
     await app.capture(path.join(ws, "phone.png"));
     await app.eval(`document.querySelector("dialog[open]").close()`);
+    // Nor does the progress of running jobs push the title bar over the edge.
+    await app.eval(`window.jamcut.ui.set({ activeJobs: { a: { label: "Export", progress: 0.45, kind: "export" }, b: { label: "Proxies", progress: 0.1, kind: "proxies" } } }); 0`);
+    await app.waitFor(`!!document.querySelector(".job-pill")`);
     expect(await sideways()).toBe(0);
+    expect(await app.eval(`document.querySelector(".editor-export").getBoundingClientRect().right <= innerWidth`)).toBe(true);
+    await app.eval(`window.jamcut.ui.set({ activeJobs: {} }); 0`);
   });
 
   it("scrolls, zooms and moves clips with fingers on an upright tablet (800×1280)", { timeout: 60_000 }, async () => {
