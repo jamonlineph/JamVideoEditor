@@ -34,6 +34,7 @@ const paths = {
   check: "M5 12l4 4L19 6",
   copy: "M8 8h12v12H8z M16 8V4H4v12h4",
   overlay: "M4 10h10v10H4z M10 4h10v10",
+  warning: "M12 4L2.5 20h19L12 4z M12 10v5 M12 17.5v.01",
   close: "M6 6l12 12 M18 6L6 18",
   edit: "M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z M13.5 6.5l4 4",
   toTop: "M5 4h14 M12 20V8 M7 13l5-5 5 5",

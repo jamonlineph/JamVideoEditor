@@ -2,6 +2,10 @@ import type { CatalogExtras, CatalogItem, EffectParamDef } from "./types.js";
 
 const P = (name: string, min: number, max: number, def: number): EffectParamDef => ({ name, type: "number", min, max, default: def });
 
+const COLOR = (def: string): EffectParamDef => ({ name: "color", type: "color", default: def });
+/** Seconds an effect at an edge of the clip takes. Both edges together are shortened to fit a short clip. */
+const LENGTH = (def = 0.6) => P("length", 0.1, 3, def);
+
 const EFFECTS: [string, string, string, EffectParamDef[], CatalogExtras?][] = [
   ["blur", "Blur", "blur", [P("radius", 0, 100, 20)]],
   ["motion_blur", "Motion Blur", "blur", [P("angle", 0, 360, 0), P("amount", 0, 100, 30)]],
@@ -21,14 +25,74 @@ const EFFECTS: [string, string, string, EffectParamDef[], CatalogExtras?][] = [
   ["mirror", "Mirror", "distort", [{ name: "axis", type: "number", min: 0, max: 1, default: 0 }]],
   ["kaleidoscope", "Kaleidoscope", "distort", [P("segments", 2, 16, 6)]],
   ["fisheye", "Fisheye", "distort", [P("amount", 0, 100, 40)]],
-  ["shake", "Camera Shake", "motion", [P("amount", 0, 100, 30), P("frequency", 0, 30, 8)]],
-  ["zoom_pulse", "Zoom Pulse", "motion", [P("amount", 0, 100, 15), P("frequency", 0, 10, 2)]],
+  ["shake", "Camera Shake", "motion", [P("amount", 0, 100, 30), P("frequency", 0, 30, 8)], { group: "camera" }],
+  ["zoom_pulse", "Zoom Pulse", "motion", [P("amount", 0, 100, 15), P("frequency", 0, 10, 2)], { group: "zoom", aliases: ["Pulse zoom"] }],
   ["sharpen", "Sharpen", "detail", [P("amount", 0, 100, 40)]],
   ["denoise", "Denoise", "detail", [P("amount", 0, 100, 40)]],
   ["chroma_key", "Green Screen", "key", [{ name: "keyColor", type: "color", default: "#00B140" }, P("similarity", 0, 100, 40), P("smoothness", 0, 100, 10), P("spill", 0, 100, 50)], { tags: ["chroma key"] }],
   ["outline", "Subject Outline", "subject", [{ name: "color", type: "color", default: "#FFFFFF" }, P("width", 0, 50, 8)]],
   ["subject_glow", "Subject Glow", "subject", [{ name: "color", type: "color", default: "#FFFFFF" }, P("radius", 0, 100, 30)], { aliases: ["Outer Glow"] }],
   ["background_blur", "Background Blur", "subject", [P("radius", 0, 100, 40)]],
+
+  // The ones below are drawn by a recipe of the same id (render/effectRecipes.ts).
+  ["zoom", "Zoom", "zoom", [P("zoom", 0, 300, 100), LENGTH(0.5)], { tags: ["punch in"] }],
+  ["push_zoom", "Push Zoom", "zoom", [P("zoom", 0, 300, 100)], { tags: ["punch in"] }],
+  ["super_zoom", "Super Zoom", "zoom", [P("zoom", 0, 200, 100)], { tags: ["punch in", "dramatic"] }],
+  ["zoom_bounce", "Zoom Bounce", "zoom", [P("zoom", 0, 300, 100), LENGTH(0.8)], { tags: ["punch in", "spring"] }],
+  ["cinema_zoom", "Cinema Zoom", "zoom", [P("zoom", 0, 300, 100)], { tags: ["slow", "dolly"] }],
+  ["handheld", "Handheld", "camera", [P("sway", 0, 200, 100)], { tags: ["sway"] }],
+  ["handheld_zoom", "Handheld Zoom", "camera", [P("sway", 0, 200, 100), P("zoom", 0, 300, 100)], { tags: ["sway"] }],
+  ["camera_pan", "Camera Pan", "camera", [P("travel", -100, 100, 100)]],
+  ["drift_up", "Drift Up", "camera", [P("travel", 0, 100, 100)], { tags: ["b-roll"] }],
+  ["drift_down", "Drift Down", "camera", [P("travel", 0, 100, 100)], { tags: ["b-roll"] }],
+
+  ["blur_in", "Blur In", "entrance", [LENGTH()]],
+  ["glitch_in", "Glitch In", "entrance", [LENGTH()]],
+  ["spin_in", "Spin In", "entrance", [LENGTH(0.7)]],
+  ["soft_mask_in", "Soft Mask In", "entrance", [LENGTH(0.8)]],
+  ["pixel_in", "Pixel In", "entrance", [LENGTH()]],
+  ["particles_in", "Particles In", "entrance", [LENGTH(1)]],
+  ["fade_in", "Fade In", "entrance", [LENGTH()]],
+  ["bounce_in", "Bounce In", "entrance", [LENGTH(0.9)]],
+  ["shutter", "Shutter", "entrance", [LENGTH(0.4)], { tags: ["iris", "camera"] }],
+  ["blur_out", "Blur Out", "exit", [LENGTH()]],
+  ["glitch_out", "Glitch Out", "exit", [LENGTH()]],
+  ["soft_mask_out", "Soft Mask Out", "exit", [LENGTH(0.8)]],
+  ["pixel_out", "Pixel Out", "exit", [LENGTH()]],
+  ["particles_out", "Particles Out", "exit", [LENGTH(1)]],
+  ["fade_out", "Fade Out", "exit", [LENGTH()]],
+  ["bw_fade", "B&W Fade", "exit", [LENGTH(1.2)], { tags: ["black and white"] }],
+
+  ["flash_pop", "Flash Pop", "light", [LENGTH(0.4)], { aliases: ["Flash"] }],
+  ["exposure_pulse", "Exposure Pulse", "light", [P("strength", 0, 200, 100), P("frequency", 0, 10, 1)]],
+  ["light_pulse", "Light Pulse", "light", [COLOR("#FFC98A"), P("frequency", 0, 10, 0.5)]],
+  ["flare", "Flare", "light", [COLOR("#FFC07A"), P("size", 0.3, 2, 1)], { tags: ["lens flare"] }],
+  ["light_ray", "Light Ray", "light", [COLOR("#FFE3A8"), P("speed", 0, 5, 1)], { tags: ["sunlight", "beams"] }],
+  ["sparkle", "Sparkle", "light", [COLOR("#FFF6D8"), P("density", 4, 24, 9), P("size", 0.1, 1, 0.55), P("speed", 0, 3, 0.7)], { tags: ["glitter"] }],
+  ["bling", "Bling", "light", [COLOR("#FFFFFF"), P("density", 4, 30, 16), P("size", 0.1, 1, 1), P("speed", 0, 3, 0.8)], { tags: ["glint", "star"] }],
+  ["film", "Film", "texture", [P("grain", 0, 300, 100), P("dust", 0, 300, 100)], { tags: ["vintage"] }],
+  ["low_res", "Low Res", "texture", [P("size", 1, 40, 9)], { tags: ["lo-fi", "retro"] }],
+  ["washed_out", "Washed Out", "texture", [], { tags: ["faded"] }],
+  ["color_pulse", "Color Pulse", "motion", [P("strength", 0, 200, 100), P("frequency", 0, 10, 1)]],
+  ["bounce", "Bounce", "motion", [P("height", 0, 200, 100), P("frequency", 0, 6, 1.5)]],
+  ["blackout", "Blackout", "motion", [P("frequency", 0, 10, 0.5)], { tags: ["dip to black"] }],
+  ["flicker", "Flicker", "motion", [P("strength", 0, 100, 100), P("frequency", 0, 30, 3)]],
+  ["strobe", "Strobe", "motion", [P("frequency", 0, 15, 3)]],
+
+  ["white_frame", "White Frame", "frame", [COLOR("#FFFFFF"), P("size", 0.5, 1, 0.9), P("radius", 0, 0.5, 0.02)], { tags: ["border", "card"] }],
+  ["blur_frame", "Blur Frame", "frame", [P("size", 0.4, 1, 0.76), P("radius", 0, 0.5, 0.04)]],
+  ["tall_frame", "Tall Frame", "frame", [COLOR("#000000"), P("size", 0.4, 1, 0.94), P("radius", 0, 0.5, 0)], { tags: ["vertical", "crop"] }],
+  ["short_frame", "Short Frame", "frame", [COLOR("#000000"), P("size", 0.4, 1, 1), P("radius", 0, 0.5, 0)], { tags: ["letterbox"] }],
+  ["film_matte", "Film Matte", "frame", [], { tags: ["film strip"] }],
+  ["mirror_frames", "Mirror Frames", "frame", [P("gap", 0, 0.1, 0)]],
+  ["grid_collage", "Grid Collage", "collage", [P("columns", 1, 4, 3), P("rows", 1, 4, 3), P("gap", 0, 0.2, 0.03)], { tags: ["tiles"] }],
+  ["grid_zoom", "Grid Zoom", "collage", [P("columns", 1, 4, 3), P("rows", 1, 4, 3), P("gap", 0, 0.2, 0.03)], { tags: ["tiles"] }],
+  ["grid_expand", "Grid Expand", "collage", [LENGTH(1), P("columns", 1, 4, 3), P("rows", 1, 4, 3), P("gap", 0, 0.2, 0.03)], { tags: ["tiles"] }],
+  ["stack", "Stack", "collage", [COLOR("#FFFFFF"), LENGTH(0.5)], { tags: ["cards"] }],
+  ["stack_collapse", "Stack Collapse", "collage", [COLOR("#FFFFFF"), LENGTH(1)], { tags: ["cards"] }],
+  ["popups", "Popups", "collage", [COLOR("#FFFFFF"), LENGTH(1.6)], { tags: ["cards", "inset"] }],
+  ["clones", "Clones", "collage", [LENGTH(0.6)], { tags: ["copies"] }],
+  ["tunnel_vision", "Tunnel Vision", "distort", [P("strength", 0, 150, 100)], { tags: ["tunnel", "focus"] }],
 ];
 
 export const EFFECTS_CATALOG: CatalogItem<{ params: EffectParamDef[]; requiresSubjectMask: boolean }>[] = EFFECTS.map(([id, name, category, params, extras]) => ({

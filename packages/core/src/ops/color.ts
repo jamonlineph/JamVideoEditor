@@ -3,6 +3,7 @@ import { CURVE_CHANNELS, HSL_BANDS, WHEELS } from "../schema.js";
 import { filterIntensity } from "../catalog/filters.js";
 import { EditError } from "../errors.js";
 import { assertUnlocked } from "../timeline/query.js";
+import { SAFE_FLASH_RATE, flashRate } from "../render/effectRecipes.js";
 import type { EditContext } from "./context.js";
 
 type Colorable = Extract<Element, { color: ColorSettings }>;
@@ -101,6 +102,7 @@ export function applyEffect(
     if (opts.timing === null) delete existing.timing;
     else if (opts.timing) existing.timing = opts.timing;
     const keyed = [...(opts.intensity !== undefined ? ["intensity"] : []), ...Object.keys(opts.params ?? {})].filter((p) => el.keyframes[`effect.${existing.instanceId}.${p}`]?.length);
+    warnAboutFlashes(ctx, existing);
     if (keyed.length) ctx.warn(`${keyed.join(", ")} of effect ${existing.instanceId} ${keyed.length === 1 ? "is" : "are"} keyframed; keyframes still drive ${keyed.length === 1 ? "it" : "them"} (use setKeyframe to change a keyframe)`);
     ctx.touch(el.id);
     return existing;
@@ -114,6 +116,12 @@ export function applyEffect(
     ...(opts.timing ? { timing: opts.timing } : {}),
   };
   target.effects.push(inst);
+  warnAboutFlashes(ctx, inst);
   ctx.touch(el.id);
   return inst;
+}
+
+function warnAboutFlashes(ctx: EditContext, fx: EffectInstance) {
+  const rate = flashRate(fx);
+  if (rate !== null && rate > SAFE_FLASH_RATE) ctx.warn(`${fx.effectId} flashes ${rate} times a second; more than ${SAFE_FLASH_RATE} can trigger seizures in people with photosensitive epilepsy`);
 }

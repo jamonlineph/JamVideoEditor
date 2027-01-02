@@ -26,6 +26,8 @@ const GROUP_NAMES: Record<string, () => string> = {
   arrows: () => t("Arrows"), shapes: () => t("Shapes"), marks: () => t("Marks"), callouts: () => t("Callouts"), doodles: () => t("Doodles"), ui: () => t("Buttons"),
   label: () => t("Labels"), title: () => t("Titles"), elegant: () => t("Elegant"), neon: () => t("Neon"), fun: () => t("Fun"),
   essential: () => t("Essential"), highlight: () => t("Highlight"), animated: () => t("Animated"), glow: () => t("Glow"), "Word Highlight": () => t("Word Highlight"), Pop: () => t("Pop"), Clean: () => t("Clean"), Soft: () => t("Soft"), Typewriter: () => t("Typewriter"), Bold: () => t("Bold"), Playful: () => t("Playful"),
+  camera: () => t("Camera feel"), entrance: () => t("Entrance"), exit: () => t("Exit"), frame: () => t("Frame"), collage: () => t("Collage"),
+  Mood: () => t("Mood"), Seasonal: () => t("Seasonal"), Promo: () => t("Promo"),
   In: () => t("In"), Out: () => t("Out"), Emphasis: () => t("Emphasis"), "Word by Word": () => t("Word by Word"), minimal: () => t("Minimal"), talking: () => t("Talking"), energetic: () => t("Energetic"),
 };
 export const groupName = (id: string) => GROUP_NAMES[id]?.() ?? id[0].toUpperCase() + id.slice(1);

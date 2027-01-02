@@ -112,8 +112,15 @@ const SOURCES = { "effects/chroma_key": "green", "effects/denoise": "noisy", "ef
 /** Looks that come and go need their own moments, or their picture shows nothing. */
 const TIMES = {
   "effects/glitch": [0.04, 0.62, 1.2],
+  ...Object.fromEntries(core.EFFECTS_CATALOG.filter((e) => ["entrance", "exit"].includes(e.category)).map((e) => [`effects/${e.id}`, (e.category === "exit" ? [1.5, 1.65, 1.85] : [0.1, 0.3, 0.5])])),
+  "effects/super_zoom": [0.1, 0.5, 1.9],
+  "effects/zoom_bounce": [0.05, 0.25, 1.9],
+  "effects/flash_pop": [0.02, 0.15, 0.5],
+  "effects/grid_expand": [0.2, 0.5, 0.8],
+  "effects/stack_collapse": [0.2, 0.5, 0.8],
+  "effects/strobe": [0.1, 0.2, 0.5],
   // Presets that may come with an animation: on the way in, or going round.
-  ...Object.fromEntries(core.TEXT_PRESETS.filter((p) => ["Bold", "Clean", "Playful"].includes(p.category)).map((p) => [`textPresets/${p.id}`, [0.15, 0.6, 1.3]])),
+  ...Object.fromEntries(core.TEXT_PRESETS.filter((p) => ["Bold", "Clean", "Playful", "Mood", "Seasonal", "Promo"].includes(p.category)).map((p) => [`textPresets/${p.id}`, [0.15, 0.6, 1.3]])),
 };
 
 /** The building blocks of effect recipes (core/render/effectRecipes.ts): not in the catalog, but drawn and checked like looks. */

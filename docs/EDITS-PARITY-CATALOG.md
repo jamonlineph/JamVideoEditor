@@ -13,13 +13,13 @@ These are original recreations from the written descriptions. Statuses come from
 | Catalog | In Edits | Named | Done | Have | Tune | New | Unnamed |
 |---| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Caption styles | 39 | 39 | 36 | 3 | 0 | 0 | 0 |
-| Text presets | 35 | 34 | 19 | 0 | 1 | 14 | 1 |
+| Text presets | 35 | 34 | 34 | 0 | 0 | 0 | 1 |
 | Text animations | 77 | 36 | 28 | 8 | 0 | 0 | 41 |
-| Video effects | 148 | 61 | 0 | 5 | 7 | 49 | 87 |
+| Video effects | 148 | 61 | 56 | 5 | 0 | 0 | 87 |
 | Cutout effects | 13 | 13 | 0 | 2 | 0 | 11 | 0 |
 | Transitions | 51 | 49 | 49 | 0 | 0 | 0 | 2 |
 | Filters | 80 | 41 | 41 | 0 | 0 | 0 | 39 |
-| **Total** | **443** | **273** | **173** | **18** | **8** | **74** | **170** |
+| **Total** | **443** | **273** | **244** | **18** | **0** | **11** | **170** |
 
 ## Caption styles
 
@@ -149,14 +149,14 @@ Task: [T113](tasks/T113-text-presets-mood-seasonal-and-movie-poster.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| GALA | New |  | High-contrast serif, gold sheen sweep |
-| Jazz club | New |  | Art deco face, low warm glow |
-| Starry nights | New |  | Twinkling specks inside the letters |
-| EPIC FABLE | New |  | Engraved serif caps, slow push-in |
-| Retro future | New |  | Chrome horizon gradient, scan lines |
-| SUNDAY MORNING | New |  | Soft cream serif, warm haze |
-| LATE NIGHT JAM | Tune | `neon_pink` | Neon tube with flicker |
-| Screen flicker | New |  | Phosphor glow, scan-line flicker |
+| GALA | Done | `gala` | High-contrast serif, gold sheen sweep |
+| Jazz club | Done | `jazz_club` | Art deco face, low warm glow |
+| Starry nights | Done | `starry_nights` | Twinkling specks inside the letters |
+| EPIC FABLE | Done | `epic_fable` | Engraved serif caps, slow push-in |
+| Retro future | Done | `retro_future` | Chrome horizon gradient, scan lines |
+| SUNDAY MORNING | Done | `sunday_morning` | Soft cream serif, warm haze |
+| LATE NIGHT JAM | Done | `late_night_jam` | Neon tube with flicker |
+| Screen flicker | Done | `screen_flicker` | Phosphor glow, scan-line flicker |
 
 ### Seasonal
 
@@ -164,12 +164,12 @@ Task: [T113](tasks/T113-text-presets-mood-seasonal-and-movie-poster.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Valentine's day | New |  | Pink script, small heart accents |
-| Princess treatment | New |  | Pastel satin gradient, sparkles |
-| Glowing heart | New |  | Red glow pulse, heart accent |
-| Flower power | New |  | 70s rounded face, petal accents |
-| SPOOKY NIGHTS | New |  | Ragged caps, fog, orange |
-| Bronze medal | New |  | Metal gradient with bevel |
+| Valentine's day | Done | `valentines_day` | Pink script, small heart accents |
+| Princess treatment | Done | `princess_treatment` | Pastel satin gradient, sparkles |
+| Glowing heart | Done | `glowing_heart` | Red glow pulse, heart accent |
+| Flower power | Done | `flower_power` | 70s rounded face, petal accents |
+| SPOOKY NIGHTS | Done | `spooky_nights` | Ragged caps, fog, orange |
+| Bronze medal | Done | `bronze_medal` | Metal gradient with bevel |
 
 ### Promo
 
@@ -177,7 +177,7 @@ Task: [T113](tasks/T113-text-presets-mood-seasonal-and-movie-poster.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| KING | New |  | **Not copied:** it promotes a specific film. We ship our own "Movie Poster" preset in this slot |
+| KING | Done | `movie_poster` | **Not copied:** it promotes a specific film. We ship our own "Movie Poster" preset in this slot |
 
 **1 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
 
@@ -261,12 +261,12 @@ Task: [T114](tasks/T114-video-effects-punch-in-zoom-and-camera-feel-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Zoom | New |  | Straight scale ramp |
-| Push zoom | New |  | Eased scale across the whole clip |
-| Pulse zoom | Tune | `zoom_pulse` | Add beat sync |
-| Super Zoom | New |  | Three stepped punches with shake |
-| Zoom bounce | New |  | Scale with spring settle |
-| Cinema zoom | New |  | Very slow push with slight vignette |
+| Zoom | Done | `zoom` | Straight scale ramp |
+| Push zoom | Done | `push_zoom` | Eased scale across the whole clip |
+| Pulse zoom | Done | `zoom_pulse` | As is; following the beat comes with T118 |
+| Super Zoom | Done | `super_zoom` | Three stepped punches with shake |
+| Zoom bounce | Done | `zoom_bounce` | Scale with spring settle |
+| Cinema zoom | Done | `cinema_zoom` | Very slow push with slight vignette |
 
 ### Camera Feel
 
@@ -274,12 +274,12 @@ Task: [T114](tasks/T114-video-effects-punch-in-zoom-and-camera-feel-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Handheld | New |  | Low-frequency noise on position and rotation |
-| Handheld zoom | New |  | Handheld plus push |
+| Handheld | Done | `handheld` | Low-frequency noise on position and rotation |
+| Handheld zoom | Done | `handheld_zoom` | Handheld plus push |
 | Shake | Have | `shake` | As is |
-| Camera pan | New |  | Horizontal travel over an overscaled frame |
-| Drift up | New |  | Slow upward travel |
-| Drift down | New |  | Slow downward travel |
+| Camera pan | Done | `camera_pan` | Horizontal travel over an overscaled frame |
+| Drift up | Done | `drift_up` | Slow upward travel |
+| Drift down | Done | `drift_down` | Slow downward travel |
 
 ### Entrance
 
@@ -287,15 +287,15 @@ Task: [T115](tasks/T115-video-effects-entrance-and-exit-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Blur in | New |  | Blur envelope |
-| Glitch in | Tune | `glitch` | Envelope on the existing shader |
-| Spin in | New |  | Rotation and scale with motion blur |
-| Soft mask in | New |  | Feathered radial mask |
-| Pixel in | Tune | `pixelate` | Envelope on block size |
-| Particles in | New |  | Particle dissolve pass, forward |
-| Fade in | New |  | Opacity envelope |
-| Bounce in | New |  | Spring position |
-| Shutter | New |  | Shutter mask opens |
+| Blur in | Done | `blur_in` | Blur envelope |
+| Glitch in | Done | `glitch_in` | Envelope on the existing shader |
+| Spin in | Done | `spin_in` | Rotation and scale with motion blur |
+| Soft mask in | Done | `soft_mask_in` | Feathered radial mask |
+| Pixel in | Done | `pixel_in` | Envelope on block size |
+| Particles in | Done | `particles_in` | Particle dissolve pass, forward |
+| Fade in | Done | `fade_in` | Opacity envelope |
+| Bounce in | Done | `bounce_in` | Spring position |
+| Shutter | Done | `shutter` | Shutter mask opens |
 
 ### Exit
 
@@ -303,13 +303,13 @@ Task: [T115](tasks/T115-video-effects-entrance-and-exit-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Blur out | New |  | Blur in reversed |
-| Glitch out | Tune | `glitch` | Envelope, reversed |
-| Soft mask out | New |  | Soft mask in reversed |
-| Pixel out | Tune | `pixelate` | Envelope, reversed |
-| Particles out | New |  | Particle dissolve, backward |
-| Fade out | New |  | Opacity envelope |
-| B&W fade | New |  | Saturation to zero, then opacity |
+| Blur out | Done | `blur_out` | Blur in reversed |
+| Glitch out | Done | `glitch_out` | Envelope, reversed |
+| Soft mask out | Done | `soft_mask_out` | Soft mask in reversed |
+| Pixel out | Done | `pixel_out` | Envelope, reversed |
+| Particles out | Done | `particles_out` | Particle dissolve, backward |
+| Fade out | Done | `fade_out` | Opacity envelope |
+| B&W fade | Done | `bw_fade` | Saturation to zero, then opacity |
 
 ### Light
 
@@ -317,14 +317,14 @@ Task: [T116](tasks/T116-video-effects-light-texture-and-other-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Flash | Tune | `flash` | One-shot version |
+| Flash | Done | `flash_pop` | One-shot version |
 | Flash pulse | Have | `flash` | Repeating version, beat sync |
-| Exposure pulse | New |  | Exposure envelope, beat sync |
-| Light pulse | New |  | Soft additive wash |
-| Flare | New |  | Procedural lens flare |
-| Light ray | New |  | Radial light shafts |
-| Sparkle | New |  | Procedural sparkles on a noise field |
-| Bling | New |  | Star glints on detected highlights |
+| Exposure pulse | Done | `exposure_pulse` | Exposure envelope, beat sync |
+| Light pulse | Done | `light_pulse` | Soft additive wash |
+| Flare | Done | `flare` | Procedural lens flare |
+| Light ray | Done | `light_ray` | Radial light shafts |
+| Sparkle | Done | `sparkle` | Procedural sparkles on a noise field |
+| Bling | Done | `bling` | Star glints on detected highlights |
 
 ### Frame
 
@@ -332,12 +332,12 @@ Task: [T117](tasks/T117-video-effects-frame-collage-and-tunnel-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| White frame | New |  | Inset clip, white border |
-| Blur frame | New |  | Inset clip over a blurred copy |
-| Tall frame | New |  | Vertical crop border |
-| Short frame | New |  | Letterbox border |
-| Film matte | New |  | Original film-gate overlay |
-| Mirror frames | Tune | `mirror` | Three mirrored panels |
+| White frame | Done | `white_frame` | Inset clip, white border |
+| Blur frame | Done | `blur_frame` | Inset clip over a blurred copy |
+| Tall frame | Done | `tall_frame` | Vertical crop border |
+| Short frame | Done | `short_frame` | Letterbox border |
+| Film matte | Done | `film_matte` | Original film-gate overlay |
+| Mirror frames | Done | `mirror_frames` | Three mirrored panels |
 
 ### Collage
 
@@ -345,13 +345,13 @@ Task: [T117](tasks/T117-video-effects-frame-collage-and-tunnel-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Grid collage | New |  | Tiling pass, 2x2 to 4x4 |
-| Grid zoom | New |  | Tiling with scale envelope |
-| Grid expand | New |  | One tile grows to full frame |
-| Stack | New |  | Offset rotated copies with shadow |
-| Stack collapse | New |  | Stack envelope to one copy |
-| Popups | New |  | Timed inset copies |
-| Clones | New |  | Offset copies, needs the cutout mask for best result |
+| Grid collage | Done | `grid_collage` | Tiling pass, 2x2 to 4x4 |
+| Grid zoom | Done | `grid_zoom` | Tiling with scale envelope |
+| Grid expand | Done | `grid_expand` | One tile grows to full frame |
+| Stack | Done | `stack` | Offset rotated copies with shadow |
+| Stack collapse | Done | `stack_collapse` | Stack envelope to one copy |
+| Popups | Done | `popups` | Timed inset copies |
+| Clones | Done | `clones` | Offset copies, needs the cutout mask for best result |
 
 ### Texture
 
@@ -360,9 +360,9 @@ Task: [T116](tasks/T116-video-effects-light-texture-and-other-groups.md)
 | Item | Status | From | How |
 |---|---|---|---|
 | Film grain | Have | `film_grain` | As is |
-| Film | New |  | Grain, tone curve, dust, gate weave |
-| Low res | New |  | Downscale, compress look, upscale |
-| Washed out | New |  | Grade recipe: lifted blacks, low contrast |
+| Film | Done | `film` | Grain, tone curve, dust, gate weave |
+| Low res | Done | `low_res` | Downscale, compress look, upscale |
+| Washed out | Done | `washed_out` | Grade recipe: lifted blacks, low contrast |
 
 ### Tunnel
 
@@ -370,7 +370,7 @@ Task: [T117](tasks/T117-video-effects-frame-collage-and-tunnel-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Tunnel vision | New |  | Radial blur with vignette |
+| Tunnel vision | Done | `tunnel_vision` | Radial blur with vignette |
 
 ### Other documented
 
@@ -378,13 +378,13 @@ Task: [T116](tasks/T116-video-effects-light-texture-and-other-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Color pulse | New |  | Hue and saturation envelope, beat sync |
-| Bounce | New |  | Vertical bounce, beat sync |
+| Color pulse | Done | `color_pulse` | Hue and saturation envelope, beat sync |
+| Bounce | Done | `bounce` | Vertical bounce, beat sync |
 | Fisheye | Have | `fisheye` | As is |
-| Blackout | New |  | Dip to black |
-| Flicker | New |  | Random brightness per frame |
+| Blackout | Done | `blackout` | Dip to black |
+| Flicker | Done | `flicker` | Random brightness per frame |
 | Pixelation | Have | `pixelate` | As is |
-| Strobe | New |  | Hard on/off light (ships with a photosensitivity warning) |
+| Strobe | Done | `strobe` | Hard on/off light (ships with a photosensitivity warning) |
 
 **87 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
 

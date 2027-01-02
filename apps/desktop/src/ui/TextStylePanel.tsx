@@ -3,6 +3,7 @@ import {
   CAPTION_STYLES,
   FONTS,
   TEXT_PRESETS,
+  TEXT_ACCENTS,
   TEXT_TEXTURES,
   captionText,
   defaultTextStyle,
@@ -312,7 +313,8 @@ function RichStyle({ style, title, preview, setStyle, cancel }: { style: TextSty
   const shadows = style.extraShadows ?? [];
   const withShadow = (index: number, patch: Partial<(typeof shadows)[number]>) => ({ extraShadows: shadows.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
   const withColor = (index: number, color: string) => ({ gradient: gradient && { ...gradient, colors: gradient.colors.map((c, i) => (i === index ? color : c)) } });
-  const textures: Record<(typeof TEXT_TEXTURES)[number], string> = { grain: t("Grain"), fuzzy: t("Fuzzy"), drip: t("Drips"), metal: t("Metal"), scanlines: t("Scan lines"), ripple: t("Water"), gloss: t("Gloss") };
+  const textures: Record<(typeof TEXT_TEXTURES)[number], string> = { grain: t("Grain"), fuzzy: t("Fuzzy"), drip: t("Drips"), metal: t("Metal"), scanlines: t("Scan lines"), ripple: t("Water"), gloss: t("Gloss"), stars: t("Stars"), bevel: t("Raised edges") };
+  const accents: Record<(typeof TEXT_ACCENTS)[number], string> = { hearts: t("Hearts"), flowers: t("Flowers"), sparkles: t("Sparkles") };
   const leaning = !!(style.letterTilt || style.letterOffset);
   return (
     <>
@@ -356,6 +358,16 @@ function RichStyle({ style, title, preview, setStyle, cancel }: { style: TextSty
           </select>
         </div>
         {texture && <PrecisionControl {...control(t("Strength (%)"), texture.amount, (amount) => ({ texture: { ...texture, amount } }))} min={0} max={100} step={1} />}
+      </StyleSection>
+      <StyleSection label={t("Small drawings")} status={style.accents ? accents[style.accents.type] : t("Off")}>
+        <div className="text-style-control text-style-select">
+          <label htmlFor="text-style-accents">{t("Drawings at the corners")}</label>
+          <select id="text-style-accents" value={style.accents?.type ?? ""} onChange={(event) => setStyle({ accents: event.currentTarget.value ? { type: event.currentTarget.value as (typeof TEXT_ACCENTS)[number], color: style.accents?.color ?? "#FF3B6F" } : null })}>
+            <option value="">{t("None")}</option>
+            {TEXT_ACCENTS.map((type) => <option key={type} value={type}>{accents[type]}</option>)}
+          </select>
+        </div>
+        {style.accents && <ColorControl {...control(t("Color"), style.accents.color, (color) => ({ accents: style.accents && { ...style.accents, color } }))} />}
       </StyleSection>
       <StyleSection label={t("Playful letters")} status={leaning ? t("On") : t("Off")}>
         <PrecisionControl {...control(t("Tilt (°)"), style.letterTilt ?? 0, (v) => ({ letterTilt: v || null }))} min={-45} max={45} step={1} />

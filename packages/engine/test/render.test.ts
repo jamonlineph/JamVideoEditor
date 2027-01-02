@@ -192,12 +192,17 @@ describe("frame server", () => {
     const effects = EFFECTS_CATALOG.filter((e) => !e.data.requiresSubjectMask).map((e) => e.id);
     for (const effectId of effects) {
       // Pulsing effects peak on whole seconds at 1 Hz.
-      const pulsing = effectId === "flash" || effectId === "zoom_pulse";
+      const pulsing = ["flash", "zoom_pulse", "bounce", "exposure_pulse", "light_pulse", "color_pulse"].includes(effectId);
+      // Entrances, exits and short hits are looked at while they happen.
+      const category = EFFECTS_CATALOG.find((e) => e.id === effectId)!.category;
+      const length = host.project.elements[busy].duration;
+      const moment = category === "entrance" ? 0.2 : category === "exit" ? length - 0.2 : ({ flash_pop: 0.1, grid_expand: 0.2, stack_collapse: 0.2, strobe: 0.25, blackout: 1 } as Record<string, number>)[effectId];
       host.mutate(effectId, "t", (c) => applyEffect(c, c.draft.elements[busy], { effectId, intensity: 100, params: pulsing ? { frequency: 1 } : {} }));
-      const f = await host.render.captureFrame({ timeSeconds: pulsing ? 1 : 1.3, shortSide: 180, format: "png" });
+      const f = await host.render.captureFrame({ timeSeconds: moment ?? (pulsing ? 1 : 1.3), shortSide: 180, format: "png" });
       expect(f.warnings, effectId).toEqual([]);
-      expect(differs(f.path, pulsing), `${effectId} changed the picture`).toBe(true);
-      host.undo("t");
+      const still = moment === undefined ? undefined : await (host.undo("t"), host.render.captureFrame({ timeSeconds: moment, shortSide: 180, format: "png" }));
+      expect(still ? !fs.readFileSync(still.path).equals(fs.readFileSync(f.path)) : differs(f.path, pulsing), `${effectId} changed the picture`).toBe(true);
+      if (!still) host.undo("t");
     }
     for (const t of TRANSITIONS_CATALOG.filter((x) => x.id !== "none")) {
       host.mutate(t.id, "t", (c) => addTransition(c, { fromElementId: busy, type: t.id, durationSeconds: 1 }));

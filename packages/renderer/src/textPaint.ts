@@ -66,6 +66,8 @@ interface Box {
   word: number | null;
   /** Drawn as a marker stroke, this far. */
   mark?: number;
+  /** A small drawing that fills the box, turned by this many degrees. */
+  accent?: { type: NonNullable<TextStyle["accents"]>["type"]; turn: number };
 }
 
 export interface TextLayout {
@@ -167,7 +169,7 @@ export function layoutText(segments: Segment[], style: TextStyle, fontPx: number
   const moved = (Math.abs(style.letterOffset ?? 0) + Math.abs(style.letterTilt ?? 0) / 90) * fontPx * maxScale;
   const added = more + outer + textured + moved;
   const ruled = style.rule && visible(style.rule.color) ? style.rule : undefined;
-  const around = (ruled ? 0.12 + ruled.width : 0) + (extras.box ? Math.max(0, extras.box.padX - 0.1) : 0) + (extras.marks ? 0.1 : 0) + (extras.cursor ? 0.15 : 0);
+  const around = (ruled ? 0.12 + ruled.width : 0) + (extras.box ? Math.max(0, extras.box.padX - 0.1) : 0) + (extras.marks ? 0.1 : 0) + (extras.cursor ? 0.15 : 0) + (style.accents ? 0.6 : 0);
   const margin = Math.ceil(bgPad + strokePx + shadowPx + fontPx * 0.2 + 2 + extraMargin + added + around * fontPx);
   const blockWidth = Math.max(1, ...lines.map((l) => l.width));
 
@@ -219,6 +221,19 @@ export function layoutText(segments: Segment[], style: TextStyle, fontPx: number
     boxes.push({ x: at.x - pad, y: at.top + lineHeight / 2 - fontPx * 0.52, width: at.width + pad * 2, height: fontPx * 1.04, radius: 0, color: extras.marks!.color, line: at.line, word, mark: amount });
   }
   if (ruled) boxes.push({ x: margin, y: margin + lines.length * lineHeight + fontPx * 0.06, width: blockWidth, height: Math.max(1, ruled.width * fontPx), radius: 0, color: ruled.color, line: lines.length - 1, word: null });
+  const accents = style.accents && visible(style.accents.color) && runs.length ? style.accents : undefined;
+  if (accents) {
+    const edges = (i: number) => ({ left: Math.min(...runs.filter((r) => r.line === i).map((r) => r.x)), right: Math.max(...runs.filter((r) => r.line === i).map((r) => r.x + r.width)) });
+    const end = Math.max(...runs.map((r) => r.line));
+    const [first, final] = [edges(Math.min(...runs.map((r) => r.line))), edges(end)];
+    // Above the start, below the end, and a small one beside each. In font sizes.
+    for (const [x, y, size, turn, line] of [
+      [first.left - 0.14 * fontPx, margin + lineHeight / 2 - 0.5 * fontPx, 0.4, -18, 0],
+      [first.left - 0.4 * fontPx, margin + lineHeight / 2 - 0.16 * fontPx, 0.2, 12, 0],
+      [final.right + 0.16 * fontPx, margin + (end + 0.5) * lineHeight + 0.4 * fontPx, 0.36, 16, end],
+      [final.right + 0.4 * fontPx, margin + (end + 0.5) * lineHeight + 0.06 * fontPx, 0.18, -14, end],
+    ]) boxes.push({ x: x - (size * fontPx) / 2, y: y - (size * fontPx) / 2, width: size * fontPx, height: size * fontPx, radius: 0, color: accents.color, line, word: null, accent: { type: accents.type, turn } });
+  }
   const last = runs.at(-1);
   if (extras.cursor && last) boxes.push({ x: last.x + last.width + fontPx * 0.06, y: last.y - fontPx * 0.45, width: Math.max(1, fontPx * 0.07), height: fontPx * 0.9, radius: 0, color: style.color, line: last.line, word: last.word });
   const filled = extras.fill && places[extras.fill.word];
@@ -363,8 +378,11 @@ function fillOf(ctx: Ctx, layout: TextLayout, run: Run): string | CanvasGradient
   return g;
 }
 
-/** Light on the letters: a shine along their upper edges, or the net of light at the bottom of a pool. */
-function paintLight(ctx: Ctx, layout: TextLayout, run: Run, type: "gloss" | "ripple", amount: number) {
+/**
+ * Light on the letters: a shine along their upper edges, the net of light at the bottom of a pool, specks
+ * of starlight, or the lit and the shaded edges of raised metal.
+ */
+function paintLight(ctx: Ctx, layout: TextLayout, run: Run, type: "gloss" | "ripple" | "stars" | "bevel", amount: number, seed = 0) {
   const px = layout.fontPx * run.seg.scale;
   const pad = Math.ceil(px * 0.4);
   const [width, height] = [Math.ceil(run.width) + pad * 2, Math.ceil(px * 1.6)];
@@ -377,7 +395,44 @@ function paintLight(ctx: Ctx, layout: TextLayout, run: Run, type: "gloss" | "rip
   c.translate(pad, height / 2);
   c.fillStyle = "#FFFFFF";
   c.strokeStyle = "#FFFFFF";
-  if (type === "gloss") {
+  if (type === "bevel") {
+    const depth = px * 0.022;
+    for (const [color, side_, alpha] of [["#000000", -1, 0.6], ["#FFFFFF", 1, 0.85]] as const) {
+      c.save();
+      c.resetTransform();
+      c.globalCompositeOperation = "source-over";
+      c.clearRect(0, 0, width, height);
+      c.restore();
+      c.globalCompositeOperation = "source-over";
+      c.fillStyle = color;
+      c.fillText(run.text, 0, 0);
+      c.globalCompositeOperation = "destination-out";
+      c.fillText(run.text, side_ * depth, side_ * depth);
+      ctx.save();
+      ctx.globalAlpha = amount * alpha;
+      ctx.drawImage(side, -pad, -height / 2);
+      ctx.restore();
+    }
+    return;
+  }
+  if (type === "stars") {
+    const count = Math.max(6, Math.round((run.width / px) * 26));
+    for (let i = 0; i < count; i++) {
+      const at = run.start * 53 + i * 5 + seed * 977;
+      const [x, y] = [random(at) * run.width, (random(at + 1) - 0.5) * px * 0.95];
+      const big = random(at + 2);
+      const r = px * (0.007 + 0.014 * big ** 3);
+      c.globalAlpha = 0.45 + 0.55 * random(at + 3);
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+      if (big > 0.72) {
+        star(c, x, y, r * 4.5);
+        c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+  } else if (type === "gloss") {
     // The letters, minus themselves a little lower: what is left lies along every upper edge.
     c.fillText(run.text, 0, 0);
     c.globalCompositeOperation = "destination-out";
@@ -402,13 +457,24 @@ function paintLight(ctx: Ctx, layout: TextLayout, run: Run, type: "gloss" | "rip
   c.globalCompositeOperation = "destination-in";
   c.fillText(run.text, 0, 0);
   ctx.save();
-  ctx.globalAlpha = amount * (type === "gloss" ? 0.95 : 0.7);
+  ctx.globalAlpha = amount * (type === "ripple" ? 0.7 : type === "gloss" ? 0.95 : 1);
   ctx.drawImage(side, -pad, -height / 2);
   ctx.restore();
 }
 
-/** The letters themselves, with their texture. */
-function paintOver(ctx: Ctx, layout: TextLayout, run: Run) {
+/** A star with four thin points, as a path. */
+function star(ctx: Ctx, x: number, y: number, r: number) {
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 - Math.PI / 2;
+    const d = i % 2 ? r * 0.2 : r;
+    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d);
+  }
+  ctx.closePath();
+}
+
+/** The letters themselves, with their texture. `seed`: another arrangement of its stars. */
+function paintOver(ctx: Ctx, layout: TextLayout, run: Run, seed = 0) {
   const { style, fontPx } = layout;
   const texture = style.texture && style.texture.amount > 0 ? style.texture : undefined;
   const px = fontPx * run.seg.scale;
@@ -451,7 +517,7 @@ function paintOver(ctx: Ctx, layout: TextLayout, run: Run) {
       }
     }
     ctx.fillText(run.text, 0, 0);
-    if (texture?.type === "gloss" || texture?.type === "ripple") paintLight(ctx, layout, run, texture.type, amount);
+    if (texture?.type === "gloss" || texture?.type === "ripple" || texture?.type === "stars" || texture?.type === "bevel") paintLight(ctx, layout, run, texture.type, amount, seed);
     if (texture?.type === "grain" || texture?.type === "scanlines") {
       const tile = patternTile(texture.type);
       const pattern = ctx.createPattern(tile, "repeat")!;
@@ -494,7 +560,8 @@ function paintFill(ctx: Ctx, layout: TextLayout, run: Run) {
 /** The second look of a piece (TextRecipe.alt). `index`: which piece it is. */
 function paintAlt(ctx: Ctx, layout: TextLayout, run: Run, alt: AltLook, index: number) {
   const { style, fontPx } = layout;
-  if ("colors" in alt) {
+  if ("stars" in alt) paintOver(ctx, { ...layout, style: { ...style, texture: { type: "stars", amount: style.texture?.type === "stars" ? style.texture.amount : 100 } } }, run, 1);
+  else if ("colors" in alt) {
     const color = alt.colors[index % alt.colors.length];
     paintOver(ctx, { ...layout, style: { ...style, texture: style.texture?.type === "drip" ? style.texture : null } }, { ...run, seg: { ...run.seg, color: color === "highlight" ? alt.highlight : color, ownColor: true } });
   } else
@@ -550,8 +617,44 @@ function prepare(ctx: Ctx) {
   ctx.miterLimit = 2;
 }
 
+/** A heart, a flower or a star, with a thin dark edge so it also shows on a bright picture. */
+function paintAccent(ctx: Ctx, box: Box, { type, turn }: NonNullable<Box["accent"]>) {
+  const r = box.width / 2;
+  ctx.save();
+  ctx.translate(box.x + r, box.y + r);
+  ctx.rotate((turn * Math.PI) / 180);
+  ctx.shadowColor = "#00000066";
+  ctx.shadowBlur = r * 0.25;
+  if (type === "sparkles") {
+    star(ctx, 0, 0, r);
+    ctx.fill();
+  } else if (type === "hearts") {
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.85);
+    ctx.bezierCurveTo(-r * 1.25, r * 0.05, -r * 0.95, -r * 0.95, 0, -r * 0.35);
+    ctx.bezierCurveTo(r * 0.95, -r * 0.95, r * 1.25, r * 0.05, 0, r * 0.85);
+    ctx.fill();
+  } else {
+    const petals = new Path2D();
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+      const [x, y] = [Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55];
+      petals.moveTo(x + r * 0.42, y);
+      petals.arc(x, y, r * 0.42, 0, Math.PI * 2);
+    }
+    ctx.fill(petals);
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#FFB81F";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function paintBox(ctx: Ctx, box: Box) {
   ctx.fillStyle = box.color;
+  if (box.accent) return paintAccent(ctx, box, box.accent);
   if (box.mark !== undefined) {
     // A felt-tip stroke: uneven edges, slanted ends, drawn from left to right.
     const { x, y, width, height } = box;
@@ -659,7 +762,9 @@ export function paintPieces(layout: TextLayout, unit: TextRecipe["unit"], alt?: 
     const own = groups.flatMap((g, i) => (g.some((r) => r.line === box.line && (box.word === null || r.word === box.word)) ? [i] : []));
     if (!own.length) continue;
     const [x, y] = own.length === 1 ? center(own[0]) : [0, 0];
-    add(box.x - 1, box.y - 1, box.x + box.width + 1, box.y + box.height + 1, x, y, own.length === 1 ? own[0] : null, own[0], own.at(-1)!, (ctx) => paintBox(ctx, box));
+    // An accent's turned corners and soft edge reach past its box.
+    const room = box.accent ? box.width * 0.3 : 1;
+    add(box.x - room, box.y - room, box.x + box.width + room, box.y + box.height + room, x, y, own.length === 1 ? own[0] : null, own[0], own.at(-1)!, (ctx) => paintBox(ctx, box));
   }
   for (const paint of hasUnder ? [paintUnder, paintOver] : [paintOver])
     groups.forEach((g, i) => {
@@ -667,7 +772,7 @@ export function paintPieces(layout: TextLayout, unit: TextRecipe["unit"], alt?: 
       add(b.left - bleed, b.y - b.height * 0.6 - bleed, b.right + bleed, b.y + b.height * 0.6 + bleed, ...center(i), i, i, i, (ctx) => g.forEach((run) => {
         paint(ctx, layout, run);
         if (paint === paintOver) paintFill(ctx, layout, run);
-      }), alt && !("colors" in alt) ? "out" : undefined);
+      }), alt && !("colors" in alt) && !("stars" in alt) ? "out" : undefined);
     });
   if (alt) {
     const room = bleed + ("blur" in alt ? alt.blur * fontPx * 2.5 : 0);

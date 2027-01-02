@@ -166,10 +166,10 @@ describe("property: invariants under random edits", () => {
 
 describe("catalog and migrations", () => {
   it("has the required catalog sizes", () => {
-    expect(TEXT_PRESETS.length).toBe(53);
+    expect(TEXT_PRESETS.length).toBe(68);
     expect(CAPTION_STYLES.length).toBe(75);
     expect(TOOL_PANELS.length).toBe(43);
-    expect(new Set(TEXT_PRESETS.map((p) => p.id)).size).toBe(53);
+    expect(new Set(TEXT_PRESETS.map((p) => p.id)).size).toBe(68);
     expect(new Set(CAPTION_STYLES.map((p) => p.id)).size).toBe(75);
     expect(new Set(TOOL_PANELS.map((p) => p.id)).size).toBe(43);
     const kinds = listCatalogKinds();
@@ -185,7 +185,7 @@ describe("catalog and migrations", () => {
     void teleprompter;
     void markers;
     const migrated = migrateProject(JSON.parse(JSON.stringify(v0)));
-    expect(migrated.schemaVersion).toBe(6);
+    expect(migrated.schemaVersion).toBe(7);
     expect(migrated.exportSettings.format).toBe("video");
     expect(migrated.brief).toBe("");
     expect(migrated.markers).toEqual([]);

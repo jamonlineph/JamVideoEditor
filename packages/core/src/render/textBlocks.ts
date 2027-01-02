@@ -104,6 +104,14 @@ export const TEXT_BLOCK_LOOPS: Record<string, (turns: number) => Partial<BlockSt
     const s = Math.sin(TAU * turns);
     return { rotation: 8 * Math.sign(s) * Math.abs(s) ** 0.6 };
   },
+  // Keeps moving closer, always a little slower: a title can stay on screen for as long as it likes.
+  slow_push: (turns) => even(1 + 0.16 * (1 - Math.exp(-turns * 0.8))),
+  neon_flicker: (turns) => {
+    // A tube with a loose contact: lit, with a few short dips, never more than two in a row.
+    const p = ((turns % 1) + 1) % 1;
+    const dips: [number, number, number][] = [[0.1, 0.13, 0.25], [0.17, 0.19, 0.5], [0.63, 0.66, 0.35]];
+    return { opacity: dips.find(([from, to]) => p >= from && p < to)?.[2] ?? 0.94 + 0.06 * steady(Math.floor(turns * 40 + 1e-6), 3) };
+  },
   glitchy: (turns) => {
     // Short bursts between calm moments.
     const n = Math.floor(turns * 12 + 1e-6);

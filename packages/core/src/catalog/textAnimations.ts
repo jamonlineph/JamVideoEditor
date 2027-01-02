@@ -62,6 +62,10 @@ const ANIMS: [string, string, Slot, number, CatalogExtras?][] = [
   ["boil", "Boil", "loop", 1, { tags: ["doodle", "hand-drawn"] }],
   ["heat", "Heat Wobble", "loop", 1.2],
   ["dance", "Dance", "loop", 1.4],
+  ["shine", "Shine", "loop", 3, { tags: ["gold", "sweep"] }],
+  ["twinkle", "Twinkle", "loop", 1.8, { tags: ["stars"] }],
+  ["neon_flicker", "Neon Flicker", "loop", 2.5, { tags: ["tube", "screen"] }],
+  ["slow_push", "Slow Push", "loop", 3, { tags: ["cinematic"] }],
 ];
 
 export const TEXT_ANIMATIONS: CatalogItem<{ slot: Slot; defaultDurationSeconds: number }>[] = ANIMS.map(([id, name, slot, seconds, extras]) => ({
