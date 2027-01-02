@@ -97,7 +97,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
   const rs = project.rippleSettings;
   const [trackMenu, setTrackMenu] = useState<{ trackId: string; top: number } | null>(null);
   /** A finger on the timeline that has not yet become a tap, a swipe or a picked-up clip. */
-  const press = useRef<{ x: number; y: number; timer?: ReturnType<typeof setTimeout>; tap: () => void } | null>(null);
+  const press = useRef<{ x: number; y: number; at: number; timer?: ReturnType<typeof setTimeout>; tap: () => void; hold?: () => void } | null>(null);
   const cancelPress = () => {
     clearTimeout(press.current?.timer);
     press.current = null;
@@ -216,7 +216,17 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     activeCrumb ? void live.run("editCompoundClip", { sequenceId: activeCrumb.sequenceId, ...args }) : undefined;
 
   const onPointerMove = (e: React.PointerEvent) => {
-    if (press.current && Math.hypot(e.clientX - press.current.x, e.clientY - press.current.y) > HOLD_SLOP_PX) cancelPress();
+    const held = press.current;
+    if (held) {
+      // When the page is busy the hold's timer runs late, and several moves arrive as one. What counts
+      // is how long the finger had waited when it set off.
+      const moves = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      const off = (moves.length ? moves : [e.nativeEvent]).find((m) => Math.hypot(m.clientX - held.x, m.clientY - held.y) > HOLD_SLOP_PX);
+      if (off) {
+        cancelPress();
+        if (off.timeStamp - held.at >= HOLD_MS) held.hold?.();
+      }
+    }
     const drag = dragRef.current;
     if (!drag) return;
     if (drag.kind === "scrub") return onSeek(timeAt(e.clientX));
@@ -257,10 +267,11 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     return undefined;
   };
 
-  const onPointerUp = () => {
-    const tap = press.current?.tap;
+  const onPointerUp = (e: React.PointerEvent) => {
+    const touched = press.current;
     cancelPress();
-    if (tap) return tap();
+    if (touched?.hold && e.timeStamp - touched.at >= HOLD_MS) touched.hold();
+    else if (touched) return touched.tap();
     const d = dragRef.current;
     setDrag(null);
     setSnapX(null);
@@ -559,7 +570,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                   };
                   // A finger may be starting a swipe, so wait for it to lift.
                   if (e.pointerType !== "touch") pick();
-                  else if (e.isPrimary) press.current = { x: e.clientX, y: e.clientY, tap: pick };
+                  else if (e.isPrimary) press.current = { x: e.clientX, y: e.clientY, at: e.timeStamp, tap: pick };
                 }}
                 onDragOver={(e) => {
                   if (!e.dataTransfer.types.includes("application/x-jamcut-media") && !e.dataTransfer.types.includes("Files")) return;
@@ -586,18 +597,14 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                       if (!e.isPrimary) return;
                       cancelPress();
                       const { clientX, clientY, pointerId } = e;
-                      press.current = {
-                        x: clientX,
-                        y: clientY,
-                        tap: () => select(id, false),
-                        timer: t.locked ? undefined : setTimeout(() => {
-                          press.current = null;
-                          if (!selection.has(id)) select(id, false);
-                          navigator.vibrate?.(15);
-                          capturePointer(scroller.current!, pointerId);
-                          setDrag({ kind: "move", id, startX: clientX, startY: clientY, origStart: el.start, dx: 0, laneId: t.id, moved: false, held: true });
-                        }, HOLD_MS),
+                      const hold = t.locked ? undefined : () => {
+                        press.current = null;
+                        if (!selection.has(id)) select(id, false);
+                        navigator.vibrate?.(15);
+                        capturePointer(scroller.current!, pointerId);
+                        setDrag({ kind: "move", id, startX: clientX, startY: clientY, origStart: el.start, dx: 0, laneId: t.id, moved: false, held: true });
                       };
+                      press.current = { x: clientX, y: clientY, at: e.timeStamp, tap: () => select(id, false), hold, timer: hold && setTimeout(hold, HOLD_MS) };
                       return;
                     }
                     if (t.locked) return select(id, additiveClick(e));

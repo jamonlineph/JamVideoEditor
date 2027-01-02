@@ -159,6 +159,13 @@ describe("screen sizes", () => {
     const title = await app.box(".clip.clip-text");
     await app.touch([{ from: [title.cx, title.cy], to: [title.cx + 90, title.cy] }], 600);
     await until("the move", async () => (await text()).start > from + 0.2);
+    // Also when the page is busy through the hold, so its timer is late: the finger did wait.
+    const again = (await text()).start;
+    const late = await app.box(".clip.clip-text");
+    const busy = new Promise((r) => setTimeout(r, 100)).then(() => app.eval(`(() => { for (const end = performance.now() + 900; performance.now() < end;); })()`));
+    await app.touch([{ from: [late.cx, late.cy], to: [late.cx + 90, late.cy] }], 600);
+    await busy;
+    await until("the move on a busy page", async () => (await text()).start > again + 0.2);
     const moved = await app.box(".clip.clip-text");
     await app.touch([{ from: [moved.cx, moved.cy] }], 600);
     await app.waitFor(`!!document.querySelector(".clip-context-menu")`);
