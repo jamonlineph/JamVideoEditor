@@ -1,6 +1,7 @@
-import { EFFECTS_CATALOG, SAFE_FLASH_RATE, flashRate, type EffectInstance, type Element } from "@jamcut/core";
+import { EFFECTS_CATALOG, SAFE_FLASH_RATE, beatRate, flashRate, followsBeat, type EffectInstance, type Element, type Project } from "@jamcut/core";
 import { EditorIcon } from "../EditorIcon.js";
 import { t } from "../i18n.js";
+import { live, useLive } from "../live.js";
 import { ui, useUi } from "../uiStore.js";
 import { type Args, run, Slider, PreviewTiles, Title, propAt } from "./controls.js";
 
@@ -17,8 +18,35 @@ const paramName = (name: string) => PARAM_NAMES[name]?.() ?? name;
 /** Whole numbers for counts, fine steps for small ranges. */
 const stepOf = (p: { name: string; min?: number; max?: number }) => (p.name === "columns" || p.name === "rows" ? 1 : p.name === "length" ? 0.05 : (p.max ?? 100) - (p.min ?? 0) <= 2 ? 0.01 : undefined);
 
+/** Off, every second beat, or every beat; and the way to get beats when there are none. */
+function BeatChoice({ el, fx, project }: { el: Element; fx: EffectInstance; project: Project }) {
+  const now = fx.timing?.mode !== "beat" ? "off" : (fx.timing.every ?? 1) > 1 ? "less" : "more";
+  const choose = (timing: EffectInstance["timing"] | null) => run("applyEffect", { elementId: el.id, effectId: fx.effectId, instanceId: fx.instanceId, timing });
+  const sounds = Object.values(project.elements).filter((e) => e.type === "audio");
+  const music = sounds.find((e) => project.tracks.find((track) => track.id === e.trackId)?.kind === "music") ?? sounds[0];
+  return (
+    <div className="beat-choice">
+      <div className="row">
+        <span className="grow">{t("Follow the beat")}</span>
+        <div className="segmented" role="radiogroup" aria-label={t("Follow the beat")}>
+          <button role="radio" aria-checked={now === "off"} onClick={() => now !== "off" && choose(null)}>{t("Off")}</button>
+          <button role="radio" aria-checked={now === "less"} title={t("On every second beat")} onClick={() => choose({ mode: "beat", every: 2 })}>{t("Less")}</button>
+          <button role="radio" aria-checked={now === "more"} title={t("On every beat")} onClick={() => choose({ mode: "beat", every: 1 })}>{t("More")}</button>
+        </div>
+      </div>
+      {now !== "off" && project.beatMarkers.length === 0 && (
+        <div className="beat-missing">
+          <span>{music ? t("There are no beats yet, so the effect does nothing.") : t("Add music first. Then its beats can be found here.")}</span>
+          {music && <button className="primary" onClick={() => void live.run<{ markersAdded?: number }>("audioOnsets", { elementId: music.id, addBeatMarkers: true, maxOnsets: 1 }).then((r) => r && !r.markersAdded && live.toast("info", t("No steady beat was found in this music.")))}>{t("Detect beats")}</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function EffectsPanel({ el, call, playhead }: { el: Extract<Element, { effects: unknown }>; call: (tool: string, args: Args) => void; playhead: number }) {
   const eyedropper = useUi("eyedropper");
+  const project = useLive().project!;
   /** Slider props for an effect setting that can change over time (◆ adds a keyframe at the playhead). */
   const animated = (fx: EffectInstance, param: string, stored: number, set: (v: number) => void) => {
     const prop = `effect.${fx.instanceId}.${param}` as const;
@@ -75,11 +103,13 @@ export function EffectsPanel({ el, call, playhead }: { el: Extract<Element, { ef
                 );
               })}
             {def?.data.params
-              .filter((p) => p.type === "number")
+              // The beats take the place of its own rate.
+              .filter((p) => p.type === "number" && !(p.name === "frequency" && fx.timing?.mode === "beat"))
               .map((p) => (
                 <Slider key={p.name} reset={Number(p.default)} label={paramName(p.name)} min={p.min ?? 0} max={p.max ?? 100} step={stepOf(p)} {...animated(fx, p.name, Number(fx.params[p.name] ?? p.default), (v) => call("applyEffect", { effectId: fx.effectId, instanceId: fx.instanceId, params: { [p.name]: v } }))} />
               ))}
-            {(flashRate(fx) ?? 0) > SAFE_FLASH_RATE && (
+            {followsBeat(fx.effectId) && <BeatChoice el={el} fx={fx} project={project} />}
+            {(flashRate(fx, beatRate(project.beatMarkers)) ?? 0) > SAFE_FLASH_RATE && (
               <div className="flash-warning" role="alert">
                 <EditorIcon name="warning" size={16} />
                 <span>{t("Fast flashing can trigger seizures in people with photosensitive epilepsy. Keep it at 3 times per second or less, or warn your viewers.")}</span>

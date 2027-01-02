@@ -20,7 +20,6 @@ import { ui } from "../uiStore.js";
 import { useState } from "react";
 import { EditorIcon } from "../EditorIcon.js";
 import { HslPanel, CurvesPanel, ColorWheel } from "./ColorPanels.js";
-import { TextAnimationSettings } from "./TextAnimationSettings.js";
 import { TransitionSettings } from "./TransitionSettings.js";
 import { EffectsPanel } from "./EffectsPanel.js";
 import { KeyframesPanel } from "./KeyframesPanel.js";
@@ -392,19 +391,10 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       return <TextEdit key={el.id} text={el.text} onCommit={(text) => call("editText", { text })} />;
     case "textStyle":
       if (el.type !== "text" && el.type !== "caption") return null;
-      return <TextStylePanel element={el} captionIds={el.type === "caption" ? Object.values(project.elements).filter((item) => item.type === "caption").map((item) => item.id) : []} />;
-    case "textAnimation": {
-      if (el.type !== "text") return null;
-      return <TextAnimationSettings el={el} />;
-    }
-    case "textToSpeech":
-      if (el.type !== "text") return null;
-      return (
-        <>
-          <Unavailable features={features} need="speech" />
-          {(!features || features.speech) && <TtsPanel onSpeak={(voice, rate) => call("applyTextToSpeech", { ...(voice ? { voice } : {}), rate })} />}
-        </>
-      );
+      return <TextStylePanel element={el} speech={<>
+        <Unavailable features={features} need="speech" />
+        {(!features || features.speech) && <TtsPanel onSpeak={(voice, rate) => call("applyTextToSpeech", { ...(voice ? { voice } : {}), rate })} />}
+      </>} captionIds={el.type === "caption" ? Object.values(project.elements).filter((item) => item.type === "caption").map((item) => item.id) : []} />;
     case "captionsTranscript":
       if (el.type !== "caption") return null;
       return <CaptionWords el={el} />;

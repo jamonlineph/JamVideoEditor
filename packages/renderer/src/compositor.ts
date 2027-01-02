@@ -16,8 +16,13 @@ import {
   PIECES_FS,
   PIECES_PER_DRAW,
   PIECES_VS,
+  CUTOUT_CENTER,
+  CUTOUT_HOLE,
+  CUTOUT_MOVED_MASK,
+  ECHOES,
   SUBJECT_FS,
   SUBJECT_TYPES,
+  cutoutShader,
   TRANSITION_TYPES,
   effectShader,
   transitionShader,
@@ -42,7 +47,7 @@ export interface SceneResources {
   /** The clip at another moment (one of MediaLayer.sourceFrames); null when a slow preview left it out. */
   frame?(layer: MediaLayer, offset: number): TextureInfo | null;
   /** The subject mask frame for one subject effect of a layer (red channel = subject). */
-  mask?(layer: MediaLayer, instanceId: string): TextureInfo | null;
+  mask?(layer: MediaLayer, instanceId: string, offset?: number): TextureInfo | null;
 }
 
 interface Target extends TextureInfo {
@@ -239,6 +244,7 @@ export class Compositor {
   /** Framebuffers of textures that passes render into (HDR frames), so they can be reused and freed. */
   private ownedFbos = new WeakMap<WebGLTexture, WebGLFramebuffer>();
   private effectPrograms = new Map<number, Program>();
+  private cutoutPrograms = new Map<number, Program>();
   private transitionPrograms = new Map<number, Program>();
   private vao: WebGLVertexArrayObject;
   private pool = new Map<string, Target[]>();
@@ -568,9 +574,10 @@ export class Compositor {
   }
 
   /** One subject effect: blur the background, or draw a glow/outline around the subject mask. */
-  private subjectPass(src: TextureInfo, mask: TextureInfo, fx: ResolvedEffect): Target | null {
+  private subjectPass(src: TextureInfo, mask: TextureInfo, fx: ResolvedEffect, echo: (offset: number) => TextureInfo | null): Target | null {
     const gl = this.gl;
     const type = SUBJECT_TYPES[fx.effectId];
+    if (type > 3) return this.cutoutPass(src, mask, fx, type, echo);
     if (!type) {
       this.warnings.add(`Subject effect "${fx.effectId}" is not rendered yet; it was skipped`);
       return null;
@@ -597,6 +604,71 @@ export class Compositor {
     if (blurred) this.release(blurred);
     if (maskBlur) this.release(maskBlur);
     return out;
+  }
+
+  /** A pass of a cutout recipe. */
+  private cutoutPass(src: TextureInfo, mask: TextureInfo, fx: ResolvedEffect, type: number, echo: (offset: number) => TextureInfo | null): Target {
+    const num = (name: string, fallback: number) => (typeof fx.params[name] === "number" ? (fx.params[name] as number) : fallback);
+    const maskShort = Math.min(mask.width, mask.height);
+    /** How far the mask is softened, in short sides of the picture. */
+    const soft: Record<number, number> = { 4: 0.01 + num("radius", 40) * 0.0012, 6: 0.055, 7: 0.05, 8: 0.006 };
+    const values: Record<number, number[]> = {
+      5: [Math.min(0.95, num("length", 70) / 105), num("phase", 0)],
+      6: [num("density", 16), num("size", 50) / 38, num("phase", 0)],
+      7: [num("width", 30) * 0.00016, Math.floor(num("phase", 0) + 1e-6)],
+      9: [num("progress", 0)],
+      12: [num("strength", 100) / 100],
+    };
+    const maskBlur = soft[type] ? this.blurTexture(mask, soft[type] * maskShort) : null;
+    const center = [5, 8, 10].includes(type) ? this.maskCenter(mask) : null;
+    let hole: Target | null = null;
+    let fill: Target | null = null;
+    if (type === 8) {
+      // Only a band beside the subject shows, so a small picture of the background is enough.
+      hole = this.acquire(src.width / 4, src.height / 4);
+      this.cutoutDraw(CUTOUT_HOLE, hole, { src, mask, maskBlur });
+      fill = this.blurTexture(hole, 0.05 * Math.min(hole.width, hole.height));
+    }
+    const out = this.acquire(src.width, src.height);
+    const echoes = type === 10 ? Array.from({ length: ECHOES }, (_, i) => (fx.frames?.[i] === undefined ? null : echo(fx.frames[i])) ?? mask) : [];
+    this.cutoutDraw(type, out, { src, mask, maskBlur, center, fill: fill ?? hole, echoes, fx, params: type === 8 ? [num("scale", 1), num("x", 0), num("y", 0)] : values[type] });
+    for (const t of [maskBlur, center, hole, fill]) if (t) this.release(t);
+    return out;
+  }
+
+  /** The middle of a subject, as the one pixel of a picture. */
+  private maskCenter(mask: TextureInfo): Target {
+    const center = this.acquire(1, 1);
+    this.cutoutDraw(CUTOUT_CENTER, center, { src: mask, mask });
+    return center;
+  }
+
+  /** The mask of a subject after `subject.move`, for the effects drawn on top of it. */
+  private movedMask(mask: TextureInfo, fx: ResolvedEffect): Target {
+    const num = (name: string, fallback: number) => (typeof fx.params[name] === "number" ? (fx.params[name] as number) : fallback);
+    const center = this.maskCenter(mask);
+    const out = this.acquire(mask.width, mask.height);
+    this.cutoutDraw(CUTOUT_MOVED_MASK, out, { src: mask, mask, center, fx, params: [num("scale", 1), num("x", 0), num("y", 0)] });
+    this.release(center);
+    return out;
+  }
+
+  private cutoutDraw(type: number, out: Target, a: { src: TextureInfo; mask: TextureInfo; maskBlur?: TextureInfo | null; center?: TextureInfo | null; fill?: TextureInfo | null; echoes?: TextureInfo[]; fx?: ResolvedEffect; params?: number[] }) {
+    const gl = this.gl;
+    this.pass(this.variantProgram(this.cutoutPrograms, cutoutShader, type, "cutout"), out, (p) => {
+      const textures: [string, TextureInfo][] = [["uTex", a.src], ["uBlurTex", a.fill ?? a.src], ["uMask", a.mask], ["uMaskBlur", a.maskBlur ?? a.mask], ["uCenter", a.center ?? a.mask], ...(a.echoes ?? []).map((t, i): [string, TextureInfo] => [`uEcho${i}`, t])];
+      textures.forEach(([name, t], unit) => {
+        this.bind(unit, t.tex);
+        gl.uniform1i(p.loc(name), unit);
+      });
+      const color = hexToRgba(typeof a.fx?.params.color === "string" ? a.fx.params.color : "#FFFFFF");
+      const [x = 0, y = 0, z = 0, w = 0] = a.params ?? [];
+      gl.uniform3f(p.loc("uColor"), color[0], color[1], color[2]);
+      gl.uniform1f(p.loc("uAmount"), (a.fx?.intensity ?? 100) / 100);
+      gl.uniform4f(p.loc("uParams"), x, y, z, w);
+      gl.uniform1f(p.loc("uRotation"), ((typeof a.fx?.params.rotation === "number" ? a.fx.params.rotation : 0) * Math.PI) / 180);
+      gl.uniform1f(p.loc("uAspect"), out.width > 1 ? a.src.width / a.src.height : 1);
+    });
   }
 
   /** Compile just the selected variant and cache it for playback. */
@@ -958,13 +1030,20 @@ export class Compositor {
       }
     }
     if (layer.kind === "media" && layer.subjectEffects.length) {
-      for (const fx of layer.subjectEffects) {
-        const mask = res.mask?.(layer, fx.instanceId) ?? null;
+      // The subject moves first: whatever surrounds it is then drawn around its new place.
+      const isMove = (fx: ResolvedEffect) => fx.effectId === "subject.move";
+      const moves = layer.subjectEffects.filter(isMove);
+      for (const [i, fx] of [...moves, ...layer.subjectEffects.filter((fx) => !isMove(fx))].entries()) {
+        const still = res.mask?.(layer, fx.instanceId) ?? null;
+        const moved: Target[] = [];
+        for (const m of moves.slice(0, i)) if (still) moved.push(this.movedMask(moved.at(-1) ?? still, m));
+        const mask = moved.at(-1) ?? still;
         if (!mask) {
           this.warnings.add(`No subject mask frame for ${layer.elementId}; "${fx.effectId}" was skipped`);
           continue;
         }
-        const next = this.subjectPass(tex, mask, fx);
+        const next = this.subjectPass(tex, mask, fx, (offset) => res.mask?.(layer, fx.instanceId, offset) ?? null);
+        for (const t of moved) this.release(t);
         if (!next) continue;
         if (owned) this.release(owned);
         owned = next;

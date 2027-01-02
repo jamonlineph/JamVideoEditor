@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { compositionDuration, dragTransitionLimit, isAudioKind, mainTrack, MARKER_COLORS, MIN_TRANSITION_SECONDS, sequenceProject, type Element, type Marker, type Project, type Track, type Transition } from "@jamcut/core";
+import { clipAfterCut, compositionDuration, dragTransitionLimit, isAudioKind, mainTrack, MARKER_COLORS, MIN_TRANSITION_SECONDS, rollLimits, sequenceProject, type Element, type Marker, type Project, type Track, type Transition } from "@jamcut/core";
 import { additiveClick, live, useLive } from "./live.js";
 import { droppedPaths } from "./Dock.js";
 import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { openPanel } from "./inspector/controls.js";
-import { formatClock, formatTime, openCompoundSequence, popSequenceTo, showInspector, ui, useUi, capturePointer, seek } from "./uiStore.js";
-import { TimelineFilmstrip } from "./TimelineFilmstrip.js";
+import { formatClock, formatTime, openCompoundSequence, popSequenceTo, showInspector, ui, useUi, capturePointer, seek, type TimelineTool } from "./uiStore.js";
+import { EdgeFrames, TimelineFilmstrip } from "./TimelineFilmstrip.js";
 import { t } from "./i18n.js";
 
 const LANE_H: Record<string, number> = { main: 80, audio: 44, default: 38 };
@@ -65,7 +65,33 @@ type Drag =
   | { kind: "slip"; id: string; startX: number; dx: number }
   | { kind: "trim"; id: string; side: "l" | "r"; startX: number; dx: number }
   | { kind: "transition"; id: string; side: "l" | "r"; startX: number; dx: number }
+  /** The cut between two clips; dx is where it may really go. */
+  | { kind: "roll"; from: string; to: string; startX: number; dx: number }
+  | { kind: "pan"; startX: number; startY: number; left: number; top: number }
   | { kind: "scrub" };
+
+/** The names are in the shortcut list too, which has them translated. */
+const TOOLS: [TimelineTool, EditorIconName, string][] = [
+  ["select", "toolSelect", "Select tool"],
+  ["trim", "toolTrim", "Trim tool"],
+  ["blade", "toolBlade", "Blade tool"],
+  ["hand", "toolHand", "Hand tool"],
+];
+
+/** How a drag changes one clip. Rolling a cut trims the clips on both sides of it. */
+function clipDrag(drag: Drag | null, id: string): Drag | null {
+  if (drag?.kind === "roll") return id === drag.from ? { ...drag, kind: "trim", id, side: "r" } : id === drag.to ? { ...drag, kind: "trim", id, side: "l" } : null;
+  return drag && "id" in drag && drag.id === id ? drag : null;
+}
+
+/** Source seconds a slip of that many timeline seconds means, within the footage there is. */
+function slipSeconds(project: Project, el: Element, seconds: number): number {
+  if (el.type !== "video" && el.type !== "audio") return 0;
+  const rate = el.sourceDurationSourceSeconds / el.duration;
+  const spare = Math.max(0, (project.media[el.mediaId]?.durationSourceSeconds ?? Infinity) - el.sourceDurationSourceSeconds);
+  const next = el.sourceInSourceSeconds + (el.reversed ? 1 : -1) * seconds * rate;
+  return Math.max(0, Math.min(spare, next)) - el.sourceInSourceSeconds;
+}
 
 export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => void; phone?: boolean }) {
   const s = useLive();
@@ -77,6 +103,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
   const inCompound = Boolean(activeCrumb && activeSeq);
   const project = useMemo(() => (activeSeq ? sequenceProject(rawProject, activeSeq) : rawProject), [rawProject, activeSeq]);
   const pps = useUi("pxPerSecond");
+  const tool = useUi("timelineTool");
   const selectionIds = inCompound ? innerSelection : (s.appState?.selection.elementIds ?? []);
   const selection = new Set(selectionIds);
   const lanes = useMemo(() => laneOrder(project), [project]);
@@ -236,6 +263,22 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     if (!drag) return;
     if (drag.kind === "scrub") return onSeek(timeAt(e.clientX));
     const dx = e.clientX - drag.startX;
+    if (drag.kind === "pan") {
+      scroller.current!.scrollLeft = drag.left - dx;
+      scroller.current!.scrollTop = drag.top - (e.clientY - drag.startY);
+      return;
+    }
+    if (drag.kind === "roll") {
+      const [from, to] = [project.elements[drag.from], project.elements[drag.to]];
+      if (!from || !to) return;
+      const cut = from.start + from.duration;
+      const raw = cut + dx / pps;
+      const snapped = rs.snappingEnabled ? snapTime(raw, [...snapTargets.filter((x) => Math.abs(x - cut) > 1e-4), ui.get().playhead], pps) : raw;
+      const { min, max } = rollLimits(project, from, to);
+      const moved = Math.max(min, Math.min(max, snapped - cut));
+      setSnapX(snapped !== raw && moved === snapped - cut ? snapped * pps : null);
+      return setDrag({ ...drag, dx: moved * pps });
+    }
     if (drag.kind === "transition") return setDrag({ ...drag, dx });
     const el = project.elements[drag.id];
     if (drag.kind === "slip") {
@@ -263,6 +306,14 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     }
   };
 
+  /** Cuts a clip where it was tapped, or at the playhead when that is a few pixels away. */
+  const blade = (el: Element, clientX: number) => {
+    const raw = timeAt(clientX);
+    const time = rs.snappingEnabled ? snapTime(raw, [...project.beatMarkers, ...project.markers].map((m) => m.timeSeconds).concat(ui.get().playhead), pps) : raw;
+    if (inCompound) editInner({ op: "split", elementId: el.id, time });
+    else void live.run("splitAt", { times: [time], elementIds: [el.id] });
+  };
+
   const laneAtY = (clientY: number): Track | undefined => {
     const inner = scroller.current?.querySelector(".lanes-inner");
     if (!inner) return undefined;
@@ -281,7 +332,14 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     const d = dragRef.current;
     setDrag(null);
     setSnapX(null);
-    if (!d || d.kind === "scrub") return;
+    if (!d || d.kind === "scrub" || d.kind === "pan") return;
+    if (d.kind === "roll") {
+      const from = project.elements[d.from];
+      if (!from || Math.abs(d.dx) < 1) return;
+      if (inCompound) editInner({ op: "roll", elementId: from.id, time: from.start + from.duration + d.dx / pps });
+      else void live.run("rollEdit", { elementId: from.id, deltaSeconds: d.dx / pps });
+      return;
+    }
     if (d.kind === "transition") {
       const tr = project.transitions.find((x) => x.id === d.id);
       const seconds = tr && draggedLength(project, tr, d, pps);
@@ -292,7 +350,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     if (!el) return;
     if (d.kind === "slip") {
       if (Math.abs(d.dx) < 2) return;
-      const deltaSourceSeconds = -(d.dx / pps);
+      const deltaSourceSeconds = slipSeconds(project, el, d.dx / pps);
       void live.run("slipClip", { elementId: el.id, deltaSourceSeconds });
       return;
     }
@@ -389,6 +447,26 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     void live.run("addMedia", { mediaId, start: t, asOverlay: true });
   };
 
+  /** The frames that show what a roll or slip is doing. */
+  const edgeFrames = () => {
+    if (!drag || (drag.kind !== "roll" && drag.kind !== "slip")) return null;
+    const r = scroller.current!.getBoundingClientRect();
+    const at = (time: number) => r.left + time * pps - scroller.current!.scrollLeft;
+    const signed = (seconds: number) => `${seconds < 0 ? "−" : "+"}${Math.abs(seconds).toFixed(2)}s`;
+    const frame = 1 / project.canvas.fps;
+    if (drag.kind === "roll") {
+      const [from, to] = [project.elements[drag.from], project.elements[drag.to]];
+      if (!from || !to) return null;
+      const cut = from.start + from.duration + drag.dx / pps;
+      return <EdgeFrames project={project} x={at(cut)} y={r.top} note={signed(drag.dx / pps)} frames={[{ el: from, time: cut - frame, label: t("Before the cut") }, { el: to, time: cut, label: t("After the cut") }]} />;
+    }
+    const el = project.elements[drag.id];
+    if (!el || (el.type !== "video" && el.type !== "audio")) return null;
+    const by = slipSeconds(project, el, drag.dx / pps);
+    const slipped = { ...el, sourceInSourceSeconds: el.sourceInSourceSeconds + by };
+    return <EdgeFrames project={project} x={at(el.start + el.duration / 2)} y={r.top} note={signed(by)} frames={el.type === "audio" ? [] : [{ el: slipped, time: el.start, label: t("First frame") }, { el: slipped, time: el.start + el.duration - frame, label: t("Last frame") }]} />;
+  };
+
   const menuTrack = trackMenu && project.tracks.find((t) => t.id === trackMenu.trackId);
   const trackName = (lane: Track) => lane.kind === "main" ? t("Main") : lane.name;
   const trackButton = (lane: Track, icon: EditorIconName) => (
@@ -461,6 +539,12 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
           <button className="icon ghost" aria-label={t("Redo")} title={s.history.redoLabel ? `${t("Redo")}: ${s.history.redoLabel}` : t("Redo")} disabled={!s.history.canRedo} onClick={() => void live.run("redo")}><EditorIcon name="redo" /></button>
           <button className="icon ghost" aria-label={t("Add marker")} title={t("Add marker at playhead (M). Double-click a flag to rename it or make it a chapter.")} onClick={() => void live.run("addMarker", { timeSeconds: ui.get().playhead })}><EditorIcon name="marker" /></button>
           <span className="sep" />
+          <div className="timeline-tools" role="radiogroup" aria-label={t("Timeline tools")}>
+            {TOOLS.map(([id, icon, label]) => (
+              <button key={id} className={`icon ghost${tool === id ? " on" : ""}`} role="radio" aria-checked={tool === id} aria-label={t(label)} title={t(label)} onClick={() => ui.set({ timelineTool: id })}><EditorIcon name={icon} /></button>
+            ))}
+          </div>
+          <span className="sep" />
           <button className={`icon-btn${rs.magnetEnabled ? " on" : ""}`} aria-pressed={rs.magnetEnabled} title={t("Magnetic main track (no gaps)")} onClick={() => void live.run("setRippleTiers", { magnetEnabled: !rs.magnetEnabled })}>
             <EditorIcon name="magnet" size={14} /><span>{t("Magnet")}</span>
           </button>
@@ -529,7 +613,17 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
             </div>
           </div>
         </div>
-        <div className="lanes" ref={scroller} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { cancelPress(); setDrag(null); setSnapX(null); }}>
+        <div className={`lanes tool-${tool}`} ref={scroller} onPointerDownCapture={(e) => {
+          if (tool !== "hand" || e.button !== 0 || dragRef.current || (e.target as HTMLElement).closest(".ruler")) return;
+          // The hand only scrolls, whatever is under it.
+          e.stopPropagation();
+          if (e.pointerType === "touch" && !e.isPrimary) return;
+          const el = scroller.current!;
+          capturePointer(el, e.pointerId);
+          setDrag({ kind: "pan", startX: e.clientX, startY: e.clientY, left: el.scrollLeft, top: el.scrollTop });
+        }} onClickCapture={(e) => {
+          if (tool === "hand" && !(e.target as HTMLElement).closest(".ruler")) e.stopPropagation();
+        }} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { cancelPress(); setDrag(null); setSnapX(null); }}>
           <div className="lanes-inner" style={{ width }}>
             <div
               className="ruler"
@@ -595,7 +689,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                 {t.elementIds.map((id) => {
                   const el = project.elements[id];
                   if (!el || (!(drag && "id" in drag && drag.id === id) && !inRange(el.start, el.start + el.duration))) return null;
-                  return <Clip key={id} el={el} project={project} pps={pps} selected={selection.has(id)} resizingTransition={project.transitions.some((x) => x.id === activeTransition && x.fromElementId === id)} drag={drag && "id" in drag && drag.id === id ? drag : null} onContextMenu={(e) => {
+                  return <Clip key={id} el={el} project={project} pps={pps} selected={selection.has(id)} resizingTransition={project.transitions.some((x) => x.id === activeTransition && x.fromElementId === id)} drag={clipDrag(drag, id)} onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     // Android also sends this while a finger is held; letting go opens the menu then.
@@ -605,15 +699,23 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                   }} onPointerDown={(e, kind) => {
                     e.stopPropagation();
                     if (e.button !== 0 || dragRef.current) return;
+                    if (tool === "blade") {
+                      const cut = () => blade(el, e.clientX);
+                      if (e.pointerType !== "touch") cut();
+                      else if (e.isPrimary) press.current = { x: e.clientX, y: e.clientY, at: e.timeStamp, tap: cut };
+                      return;
+                    }
+                    const slips = tool === "trim" && !inCompound && (el.type === "video" || el.type === "audio");
                     if (e.pointerType === "touch" && kind === "body") {
                       if (!e.isPrimary) return;
                       cancelPress();
                       const { clientX, clientY, pointerId } = e;
-                      const hold = t.locked ? undefined : () => {
+                      const hold = t.locked || (tool === "trim" && !slips) ? undefined : () => {
                         press.current = null;
                         if (!selection.has(id)) select(id, false);
                         navigator.vibrate?.(15);
                         capturePointer(scroller.current!, pointerId);
+                        if (slips) return setDrag({ kind: "slip", id, startX: clientX, dx: 0 });
                         setDrag({ kind: "move", id, startX: clientX, startY: clientY, origStart: el.start, dx: 0, laneId: t.id, moved: false, held: true });
                       };
                       press.current = { x: clientX, y: clientY, at: e.timeStamp, tap: () => select(id, false), hold, timer: hold && setTimeout(hold, HOLD_MS) };
@@ -621,6 +723,13 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                     }
                     if (t.locked) return select(id, additiveClick(e));
                     if (!selection.has(id) || additiveClick(e)) select(id, additiveClick(e));
+                    if (tool === "trim") {
+                      if (kind === "body" && !slips) return;
+                      const [from, to] = kind === "r" ? [el, clipAfterCut(project, el)] : kind === "l" ? [t.elementIds.map((x) => project.elements[x]).find((x) => x && x.id !== id && clipAfterCut(project, x)?.id === id), el] : [];
+                      capturePointer(scroller.current!, e.pointerId);
+                      if (from && to) return setDrag({ kind: "roll", from: from.id, to: to.id, startX: e.clientX, dx: 0 });
+                      if (kind === "body") return setDrag({ kind: "slip", id, startX: e.clientX, dx: 0 });
+                    }
                     capturePointer(scroller.current!, e.pointerId);
                     if (kind === "body" && e.altKey && !inCompound && (el.type === "video" || el.type === "audio")) {
                       setDrag({ kind: "slip", id, startX: e.clientX, dx: 0 });
@@ -651,8 +760,15 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                         aria-label={`${tr.type} transition`}
                         title={`${tr.type} ${seconds.toFixed(2)}s`}
                         style={{ position: "absolute", top: 3, bottom: 3, left: cut * pps - width / 2, width }}
-                        onPointerDown={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          // The transition lies over the cut, so the Trim tool takes the cut through it.
+                          if (tool !== "trim" || t.locked || e.button !== 0 || !e.isPrimary || dragRef.current) return;
+                          capturePointer(scroller.current!, e.pointerId);
+                          setDrag({ kind: "roll", from: tr.fromElementId, to: tr.toElementId, startX: e.clientX, dx: 0 });
+                        }}
                         onClick={() => {
+                          if (tool === "trim") return;
                           setActiveTransition(tr.id);
                           void live.call("setSelection", { elementIds: [from.id] }).catch(() => {});
                           openPanel(from.type, "transitions");
@@ -674,6 +790,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
           </div>
         </div>
       </div>
+      {edgeFrames()}
       {phone && menuTrack && (
         <TrackMenu track={menuTrack} top={trackMenu!.top} onClose={() => setTrackMenu(null)} onFlags={(flags) => {
           if (inCompound) editInner({ op: "setTrackFlags", trackId: menuTrack.id, ...flags });

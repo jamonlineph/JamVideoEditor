@@ -32,6 +32,8 @@ const MIGRATIONS: Record<number, (doc: Raw) => Raw> = {
   5: (doc) => ({ ...doc, schemaVersion: 6 }),
   // v7: more text looks (stars, bevel, drawings at the corners). Nothing changes without them.
   6: (doc) => ({ ...doc, schemaVersion: 7 }),
+  // v8: effects on every second beat, and how many words and lines a caption shows. All optional.
+  7: (doc) => ({ ...doc, schemaVersion: 8 }),
 };
 
 /** Upgrade any stored document to the current schema and validate it. */

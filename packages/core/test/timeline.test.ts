@@ -13,6 +13,8 @@ import {
   moveElement,
   moveToLayer,
   reorderMain,
+  rollEdit,
+  setReversed,
   setKeyframe,
   setSpeed,
   setSpeedCurve,
@@ -125,6 +127,94 @@ describe("main track", () => {
     expect((s.state.elements[a] as VideoElement).sourceInSourceSeconds).toBe(0);
     s.transact("trimEnd", "t", (ctx) => trimEndTo(ctx, ctx.draft.elements[a], 5));
     expect(s.state.elements[a].duration).toBe(5);
+  });
+
+  describe("rolling a cut", () => {
+    const total = (p: Project) => mainIds(p).reduce((sum, id) => sum + p.elements[id].duration, 0);
+    const roll = (s: ReturnType<typeof makeSession>, id: string, by: number) => s.transact("roll", "t", (ctx) => rollEdit(ctx, ctx.draft.elements[id], by));
+    /** Both clips lose two seconds on either side, so there is footage to roll into. */
+    const trimmed = () => {
+      const made = twoClips();
+      made.s.transact("trim", "t", (ctx) => {
+        for (const id of [made.a, made.b]) for (const side of ["left", "right"] as const) trimElement(ctx, ctx.draft.elements[id], side, 2);
+      });
+      return made;
+    };
+
+    it("gives one clip what the other loses, and moves nothing else", () => {
+      for (const magnetEnabled of [true, false]) {
+        const { s, a, b } = trimmed();
+        s.transact("magnet", "t", (ctx) => setRippleTiers(ctx, { magnetEnabled, tier1RippleEnabled: true, tier2RippleEnabled: true }));
+        const title = s.transact("title", "t", (ctx) => addText(ctx, { text: "Hi", start: 6.5, duration: 1 })).result.id;
+        const length = total(s.state);
+        expect(roll(s, a, 1).result).toBe(1);
+        expect(s.state.elements[a].duration).toBe(7);
+        expect(s.state.elements[b]).toMatchObject({ start: 7, duration: 3, sourceInSourceSeconds: 3 });
+        expect(s.state.elements[title].start).toBe(6.5);
+        expect(total(s.state)).toBe(length);
+        // Back again, and further.
+        expect(roll(s, a, -2.5).result).toBe(-2.5);
+        expect(s.state.elements[b]).toMatchObject({ start: 4.5, duration: 5.5, sourceInSourceSeconds: 0.5 });
+        expect(total(s.state)).toBe(length);
+      }
+    });
+
+    it("stops where the footage ends, or a clip would disappear", () => {
+      const { s, a, b } = trimmed();
+      const r = roll(s, a, 5);
+      expect(r.result).toBe(2);
+      expect(r.warnings.join(" ")).toMatch(/no more footage/);
+      expect(s.state.elements[b].duration).toBe(2);
+      const whole = twoClips();
+      expect(roll(whole.s, whole.a, 1).result).toBe(0);
+      expect(roll(whole.s, whole.a, -1).result).toBe(0);
+      const pictures = makeSession();
+      const first = pictures.transact("x", "t", (ctx) => [0, 1].map(() => addMediaToTimeline(ctx, ctx.draft.media.med_img, {}).id)).result[0];
+      const length = total(pictures.state);
+      roll(pictures, first, 60);
+      expect(total(pictures.state)).toBeCloseTo(length, 6);
+      expect(pictures.state.elements[mainIds(pictures.state)[1]].duration).toBeCloseTo(1 / 30, 5);
+    });
+
+    it("counts speed changes and reversed clips", () => {
+      const { s, a, b } = trimmed();
+      s.transact("speed", "t", (ctx) => {
+        setSpeed(ctx, ctx.draft.elements[a], 2);
+        setReversed(ctx, ctx.draft.elements[b], true);
+      });
+      const length = total(s.state);
+      const out = (id: string) => { const el = s.state.elements[id] as VideoElement; return el.sourceInSourceSeconds + el.sourceDurationSourceSeconds; };
+      // Twice as fast: its two spare seconds last one. Reversed: what plays first is the end of the footage.
+      expect(roll(s, a, 3).result).toBe(1);
+      expect(out(a)).toBe(10);
+      expect(out(b)).toBe(5);
+      expect(roll(s, a, -2).result).toBe(-2);
+      expect(out(b)).toBe(7);
+      expect(total(s.state)).toBe(length);
+      const ramp = trimmed();
+      ramp.s.transact("ramp", "t", (ctx) => setSpeedCurve(ctx, ctx.draft.elements[ramp.a], { preset: "HERO" }));
+      const before = total(ramp.s.state);
+      roll(ramp.s, ramp.a, 0.5);
+      expect(total(ramp.s.state)).toBeCloseTo(before, 4);
+    });
+
+    it("needs a cut", () => {
+      const { s, b } = twoClips();
+      expect(() => roll(s, b, 1)).toThrow(/no cut/);
+    });
+  });
+
+  it("without the magnet, trimming the start leaves the footage where it is", () => {
+    const { s, a, b } = twoClips();
+    s.transact("magnet", "t", (ctx) => setRippleTiers(ctx, { magnetEnabled: false }));
+    s.transact("q", "t", (ctx) => trimStartTo(ctx, ctx.draft.elements[b], 12));
+    expect(s.state.elements[b]).toMatchObject({ start: 12, duration: 6, sourceInSourceSeconds: 2 });
+    s.transact("w", "t", (ctx) => trimEndTo(ctx, ctx.draft.elements[a], 9));
+    expect(s.state.elements[a]).toMatchObject({ start: 0, duration: 9 });
+    expect(s.state.elements[b].start).toBe(12);
+    // Pulled back out, it stops at its footage or at the clip before it.
+    s.transact("back", "t", (ctx) => trimElement(ctx, ctx.draft.elements[b], "left", -5));
+    expect(s.state.elements[b]).toMatchObject({ start: 10, duration: 8, sourceInSourceSeconds: 0 });
   });
 
   it("slip shifts the source window only", () => {

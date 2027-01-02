@@ -163,7 +163,7 @@ function captionLayout(layer: CaptionLayer): TextLayout {
       scale,
       ...(background ? { background } : {}),
       spaceBefore: i > from,
-      newlineBefore: false,
+      newlineBefore: !!layer.wordsPerLine && i > from && (i - from) % layer.wordsPerLine === 0,
       hidden: layer.mode === "typewriter" && !spoken,
     });
   }
@@ -219,7 +219,7 @@ export function rasterKey(layer: TextLayer | CaptionLayer | ShapeLayer | Sticker
       return JSON.stringify(["t", fontGeneration(), layer.text, layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.emphasis, layer.reveal < 1 ? layer.reveal.toFixed(4) : 1, layer.revealUnit, layer.blurPadPx, layer.focus, layer.cursor]);
     case "caption": {
       const w = captionWindow(layer);
-      return JSON.stringify(["c", fontGeneration(), layer.elementId, layer.words.map((x) => [x.text, x.highlighted]), layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.mode, layer.highlightColor, w, captionProgress(layer, w.active)]);
+      return JSON.stringify(["c", fontGeneration(), layer.elementId, layer.words.map((x) => [x.text, x.highlighted]), layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.mode, layer.wordsPerLine, layer.highlightColor, w, captionProgress(layer, w.active)]);
     }
     case "shape":
       return JSON.stringify(["s", layer.shape, layer.width.toFixed(1), layer.height.toFixed(1), layer.fillColor, layer.gradientToColor, layer.strokeColor, layer.strokeWidthPx.toFixed(2), layer.cornerRadius]);

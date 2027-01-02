@@ -46,6 +46,8 @@ export interface Envelope {
   scaleParam?: string;
   /** The value that changes nothing; `from` unless given. For wander, halfway. */
   neutral?: number;
+  /** What is different when the effect follows the beat instead of looping. */
+  beat?: Partial<Omit<Envelope, "target" | "beat">>;
   /** wander: picks another random path. loop: starts this part of a round later in it. */
   offset?: number;
 }
@@ -172,8 +174,19 @@ export function evaluateEnvelope(e: Envelope, clock: ClipClock, fit = fitFactor(
 const retime = (e: Envelope, timing: EffectTiming | undefined): Envelope =>
   timing ? { ...e, mode: timing.mode, secondsParam: timing.seconds === undefined && timing.mode === e.mode ? e.secondsParam : undefined, seconds: timing.seconds ?? (timing.mode === e.mode ? e.seconds : undefined), easing: timing.easing ?? e.easing } : e;
 
+/** A loop that jumps to its peak on every beat instead. */
+const onBeat = ({ rateParam: _rate, secondsParam: _seconds, clock: _clock, pulse: _pulse, hold: _hold, offset: _offset, beat, ...e }: Envelope, timing: EffectTiming): Envelope => ({
+  ...e, easing: "easeOut", seconds: BEAT_SECONDS, ...beat, mode: "beat", ...(timing.seconds !== undefined && { seconds: timing.seconds }), ...(timing.easing && { easing: timing.easing }),
+});
+/** How long an effect takes to settle after a beat. */
+const BEAT_SECONDS = 0.35;
+
+const loops = (e: Envelope) => e.mode === "loop" && e.rateParam === "frequency" && e.hold === undefined;
+/** Whether an effect can pulse with the music: its loops have a rate, which the beats then replace. */
+export const followsBeat = (effectId: string): boolean => !!EFFECT_RECIPES[effectId]?.passes.some((p) => p.envelopes?.some(loops));
+
 /** An effect without a recipe fades its strength: from full at the start (in), or up to full (every other mode). */
-const strengthEnvelope = (timing: EffectTiming): Envelope => ({ target: "opacity", ...timing, from: timing.mode === "in" ? 1 : 0, to: timing.mode === "in" ? 0 : 1 });
+const strengthEnvelope = ({ every: _every, ...timing }: EffectTiming): Envelope => ({ target: "opacity", ...timing, from: timing.mode === "in" ? 1 : 0, to: timing.mode === "in" ? 0 : 1 });
 
 const catalogRecipe = (effectId: string): EffectRecipe | undefined => EFFECT_RECIPES[effectId];
 
@@ -206,6 +219,7 @@ export function resolveEffects(
 ): { effects: ResolvedEffect[]; motion: EffectMotion } {
   const motion: EffectMotion = { scale: 1, x: 0, y: 0, rotation: 0, opacity: 1 };
   const out: ResolvedEffect[] = [];
+  const clockOf = (timing: EffectTiming | undefined): ClipClock => (timing?.every && timing.every > 1 ? { ...clock, beats: clock.beats?.filter((_, i) => i % timing.every! === 0) } : clock);
   const prepared = effects.map(({ timing, ...fx }) => {
     const recipe = recipeOf(fx.effectId);
     const param = (name: string) => {
@@ -214,8 +228,9 @@ export function resolveEffects(
       const def = (findCatalogItem("effects", fx.effectId)?.data as { params?: { name: string; default: unknown }[] } | undefined)?.params?.find((p) => p.name === name)?.default;
       return typeof def === "number" ? def : 0;
     };
-    const fades = !!timing && !!recipe?.passes.some((p) => p.envelopes?.some(isContinuous));
-    return { fx, timing, recipe, param, fades, passes: recipe?.passes.map((pass) => ({ ...pass, envelopes: (pass.envelopes ?? []).map((e) => withRate(fades ? e : retime(e, timing), param)) })) ?? [] };
+    const beat = timing?.mode === "beat" && !!recipe?.passes.some((p) => p.envelopes?.some(loops));
+    const fades = !!timing && !beat && !!recipe?.passes.some((p) => p.envelopes?.some(isContinuous));
+    return { fx, timing, recipe, param, fades, passes: recipe?.passes.map((pass) => ({ ...pass, envelopes: (pass.envelopes ?? []).map((e) => withRate(beat ? (loops(e) ? onBeat(e, timing) : e) : fades ? e : retime(e, timing), param)) })) ?? [] };
   });
   // An entrance and an exit share a short clip even when they are two effects.
   const fit = fitFactor(prepared.flatMap((p) => (p.fx.intensity > 0 ? p.passes : [])).flatMap((p) => p.envelopes), clock.durationSeconds);
@@ -223,12 +238,12 @@ export function resolveEffects(
     if (!recipe) {
       if (!timing) out.push(fx);
       else {
-        const intensity = Math.max(0, Math.min(100, fx.intensity * evaluateEnvelope(strengthEnvelope(timing), clock)));
+        const intensity = Math.max(0, Math.min(100, fx.intensity * evaluateEnvelope(strengthEnvelope(timing), clockOf(timing))));
         if (intensity > 0) out.push({ ...fx, intensity });
       }
       continue;
     }
-    const intensity = Math.max(0, Math.min(100, fades ? fx.intensity * evaluateEnvelope(strengthEnvelope(timing!), clock) : fx.intensity));
+    const intensity = Math.max(0, Math.min(100, fades ? fx.intensity * evaluateEnvelope(strengthEnvelope(timing!), clockOf(timing)) : fx.intensity));
     if (intensity <= 0) continue;
     const strength = intensity / 100;
     for (const pass of passes) {
@@ -236,7 +251,7 @@ export function resolveEffects(
       let blur = 0;
       let shown = 1;
       for (const e of pass.envelopes) {
-        const value = scaled(e, evaluateEnvelope(e, clock, fit), param);
+        const value = scaled(e, evaluateEnvelope(e, clockOf(timing), fit), param);
         if (e.target === "scale") motion.scale *= Math.max(0, 1 + (value - 1) * strength);
         else if (e.target === "opacity") motion.opacity *= Math.max(0, Math.min(1, 1 + (value - 1) * strength));
         else if (e.target === "blur") blur += value;
@@ -249,7 +264,7 @@ export function resolveEffects(
         // A moved picture is not a faded one: the intensity shortens the move itself.
         for (const [name, neutral] of Object.entries(rest)) params[name] = neutral + ((typeof params[name] === "number" ? (params[name] as number) : neutral) - neutral) * strength * shown;
         if (Object.entries(rest).some(([name, neutral]) => Math.abs((params[name] as number) - neutral) > 1e-6)) out.push({ ...fx, effectId: pass.effect, intensity: 100, params });
-      } else if (pass.effect && shown > 1e-4) out.push({ ...fx, effectId: pass.effect, intensity: intensity * shown, params, ...(pass.effect === "pass.echo" && { frames: (recipe.frames ?? []).slice(0, MAX_SOURCE_FRAMES) }) });
+      } else if (pass.effect && shown > 1e-4) out.push({ ...fx, effectId: pass.effect, intensity: intensity * shown, params, ...((pass.effect === "pass.echo" || pass.effect === "subject.echo") && { frames: (recipe.frames ?? []).slice(0, MAX_SOURCE_FRAMES) }) });
       if (blur > 0) out.push({ instanceId: fx.instanceId, effectId: "blur", intensity, params: { radius: Math.min(100, blur) } });
     }
   }

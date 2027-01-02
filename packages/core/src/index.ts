@@ -31,6 +31,7 @@ export * from "./ops/transitions.js";
 export * from "./ops/speedOps.js";
 export * from "./ops/color.js";
 export * from "./ops/text.js";
+export * from "./ops/savedStyles.js";
 export * from "./ops/audio.js";
 export * from "./ops/project.js";
 export * from "./catalog/index.js";

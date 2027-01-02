@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { sourceTimeAt, type ImageElement, type MediaAsset, type Project, type VideoElement } from "@jamcut/core";
+import { sourceTimeAt, type Element as TimelineElement, type ImageElement, type MediaAsset, type Project, type VideoElement } from "@jamcut/core";
 import { fileUrl, live } from "./live.js";
 
 let queue = Promise.resolve();
@@ -27,12 +27,13 @@ function onVisible(target: Element, callback: () => void): () => void {
   };
 }
 
-function useThumbnail(projectId: string | undefined, media: MediaAsset | undefined, time: number) {
+function useThumbnail(projectId: string | undefined, media: MediaAsset | undefined, time: number, exact = false) {
   const target = useRef<HTMLElement>(null);
   const [result, setResult] = useState<{ key: string; url: string }>();
-  const sourceSeconds = Math.floor(time * 4) / 4;
+  const step = exact ? Math.min(30, media?.fps ?? 30) : 4;
+  const sourceSeconds = Math.floor(time * step + 1e-6) / step;
   const mediaId = media?.kind === "audio" ? undefined : media?.id;
-  const key = JSON.stringify([projectId, mediaId, media?.path, media?.sizeBytes, sourceSeconds]);
+  const key = JSON.stringify([projectId, mediaId, media?.path, media?.sizeBytes, sourceSeconds, exact]);
   useEffect(() => {
     if (!target.current || !mediaId || !projectId) return;
     let active = true;
@@ -41,7 +42,7 @@ function useThumbnail(projectId: string | undefined, media: MediaAsset | undefin
         if (!active || live.state.project?.id !== projectId) return;
         let url = cachedUrls.get(key);
         if (!url) {
-          const response = await live.call<{ path: string }>("mediaThumbnail", { mediaId, sourceSeconds });
+          const response = await live.call<{ path: string }>("mediaThumbnail", { mediaId, sourceSeconds, ...(exact && { exact }) });
           url = fileUrl(response.path);
           cachedUrls.set(key, url);
           if (cachedUrls.size > 128) cachedUrls.delete(cachedUrls.keys().next().value!);
@@ -70,6 +71,26 @@ export function MediaThumbnail({ media }: { media: MediaAsset }) {
 function Cell({ projectId, media, time }: { projectId: string; media: MediaAsset | undefined; time: number }) {
   const { target, url } = useThumbnail(projectId, media, time);
   return <span ref={target} style={url ? { backgroundImage: `url(${JSON.stringify(url)})` } : undefined} />;
+}
+
+/** The picture of a clip at a timeline time, kept while the next one loads. Past its ends it shows the spare footage. */
+function EdgeFrame({ el, project, time, label }: { el: TimelineElement; project: Project; time: number; label: string }) {
+  const media = "mediaId" in el ? project.media[el.mediaId] : undefined;
+  const { target, url } = useThumbnail(project.id, media, el.type === "video" ? sourceTimeAt(project, el, time, { extrapolate: true }) : 0, true);
+  const shown = useRef<string>(undefined);
+  if (url) shown.current = url;
+  return <figure><span ref={target}>{shown.current && <img src={shown.current} alt="" draggable={false} />}</span><figcaption>{label}</figcaption></figure>;
+}
+
+/** Two frames over the timeline while an edit is dragged: the last one before a cut and the first after it, or a clip's first and last. */
+export function EdgeFrames({ project, x, y, frames, note }: { project: Project; x: number; y: number; frames: { el: TimelineElement; time: number; label: string }[]; note: string }) {
+  const left = Math.max(8, Math.min(window.innerWidth - 228, x - 110));
+  return (
+    <div className="edge-frames" style={{ left, bottom: window.innerHeight - y + 6 }}>
+      <div>{frames.map((f) => <EdgeFrame key={f.label} project={project} {...f} />)}</div>
+      <span>{note}</span>
+    </div>
+  );
 }
 
 export function TimelineFilmstrip({ el, project, pps }: { el: VideoElement | ImageElement; project: Project; pps: number }) {

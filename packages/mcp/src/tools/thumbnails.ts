@@ -19,7 +19,7 @@ export const thumbnailTools = [
     title: "Media thumbnail",
     category: "project",
     description: "Create or retrieve a small cached source thumbnail for the library or timeline.",
-    input: z.object({ mediaId: z.string(), sourceSeconds: z.number().nonnegative().optional() }),
+    input: z.object({ mediaId: z.string(), sourceSeconds: z.number().nonnegative().optional(), exact: z.boolean().optional().describe("That very frame, instead of the nearest quarter second") }),
     readOnly: true,
     handler: async (args, { host }) => {
       const media = host.project.media[args.mediaId];
@@ -28,7 +28,7 @@ export const thumbnailTools = [
       const dir = path.join(host.projectDirPath, "cache", "thumbnails");
       const stat = await fs.stat(media.path).catch(() => { throw new EditError("FILE_NOT_FOUND", `Cannot read ${media.name}`); });
       const lastTime = Math.max(0, (media.durationSourceSeconds ?? 0) - 1 / (media.fps ?? 30));
-      const sourceSeconds = media.kind === "image" ? 0 : Math.min(lastTime, Math.floor((args.sourceSeconds ?? 0) * 4) / 4);
+      const sourceSeconds = media.kind === "image" ? 0 : Math.min(lastTime, args.exact ? Math.round((args.sourceSeconds ?? 0) * (media.fps ?? 30)) / (media.fps ?? 30) : Math.floor((args.sourceSeconds ?? 0) * 4) / 4);
       const key = createHash("sha256").update(JSON.stringify([media.path, stat.size, stat.mtimeMs, sourceSeconds, sdrStillFilters(media)])).digest("hex").slice(0, 24);
       const output = path.join(dir, `${key}.jpg`);
       if (!(await exists(output))) {

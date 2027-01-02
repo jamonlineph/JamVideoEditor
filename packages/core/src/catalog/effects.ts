@@ -92,6 +92,17 @@ const EFFECTS: [string, string, string, EffectParamDef[], CatalogExtras?][] = [
   ["stack_collapse", "Stack Collapse", "collage", [COLOR("#FFFFFF"), LENGTH(1)], { tags: ["cards"] }],
   ["popups", "Popups", "collage", [COLOR("#FFFFFF"), LENGTH(1.6)], { tags: ["cards", "inset"] }],
   ["clones", "Clones", "collage", [LENGTH(0.6)], { tags: ["copies"] }],
+  ["inner_glow", "Inner Glow", "subject", [COLOR("#FFFFFF"), P("radius", 0, 100, 40)], { tags: ["rim", "halo"] }],
+  ["subject_light_rays", "Light Rays", "subject", [COLOR("#FFE3A8"), P("length", 0, 100, 70), P("speed", 0, 3, 0.6)], { tags: ["beams", "shafts", "god rays"] }],
+  ["subject_sparkles", "Sparkles", "subject", [COLOR("#FFF6D8"), P("density", 4, 30, 16), P("size", 10, 100, 50), P("speed", 0, 3, 1)], { tags: ["glitter", "shimmer"] }],
+  ["scribble", "Scribble", "subject", [COLOR("#FFFFFF"), P("width", 5, 100, 30)], { tags: ["doodle", "hand drawn", "sketch"] }],
+  ["subject_pulse", "Pulse", "subject", [COLOR("#FFFFFF"), P("amount", 0, 200, 100), P("radius", 0, 100, 45), P("frequency", 0, 4, 1)], { tags: ["beat", "aura", "pop"] }],
+  ["subject_shake", "Shake", "subject", [P("amount", 0, 200, 100), P("frequency", 1, 20, 9)], { tags: ["jitter"] }],
+  ["subject_float", "Float", "subject", [P("height", 0, 200, 100), P("speed", 0, 2, 0.4)], { tags: ["bob", "hover"] }],
+  ["clone_slide", "Clone Slide", "subject", [COLOR("#FF3B6F"), P("travel", 0, 200, 100), P("length", 0.1, 3, 0.6)], { tags: ["silhouette", "copies"] }],
+  ["color_echo", "Color Echo", "subject", [COLOR("#FF2EC4")], { tags: ["ghost", "trail"] }],
+  ["negative_flash", "Negative Flash", "subject", [P("frequency", 0, 10, 1)], { tags: ["invert"] }],
+  ["amplify", "Amplify", "subject", [P("strength", 0, 200, 100)], { tags: ["contrast", "punch", "energy"] }],
   ["tunnel_vision", "Tunnel Vision", "distort", [P("strength", 0, 150, 100)], { tags: ["tunnel", "focus"] }],
 ];
 

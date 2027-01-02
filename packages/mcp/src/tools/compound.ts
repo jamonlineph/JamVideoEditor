@@ -13,6 +13,7 @@ import {
   requireSequence,
   sequenceUsers,
   splitElement,
+  rollEdit,
   trimEndTo,
   trimStartTo,
 } from "@jamcut/core";
@@ -85,7 +86,7 @@ export const compoundTools = [
     description: "Edit clips or tracks directly inside a compound clip's nested sequence without breaking it apart. All compound clips sharing the same sequence update together (one undo step). Supports rename, move, reorder, trimStart, trimEnd, split, duplicate, delete, and setTrackFlags.",
     input: z.object({
       sequenceId: z.string(),
-      op: z.enum(["rename", "move", "reorder", "trimStart", "trimEnd", "split", "duplicate", "delete", "setTrackFlags"]),
+      op: z.enum(["rename", "move", "reorder", "trimStart", "trimEnd", "roll", "split", "duplicate", "delete", "setTrackFlags"]),
       name: z.string().max(80).optional(),
       elementId: z.string().optional(),
       elementIds: z.array(z.string()).optional(),
@@ -126,6 +127,11 @@ export const compoundTools = [
               case "trimEnd": {
                 if (!a.elementId || a.time === undefined) throw new EditError("INVALID_ARGUMENT", "trimEnd requires elementId and time");
                 return { delta: trimEndTo(sub, requireElement(sub.draft, a.elementId), a.time) };
+              }
+              case "roll": {
+                if (!a.elementId || a.time === undefined) throw new EditError("INVALID_ARGUMENT", "roll requires elementId (the clip before the cut) and time (where the cut goes)");
+                const el = requireElement(sub.draft, a.elementId);
+                return { delta: rollEdit(sub, el, a.time - (el.start + el.duration)) };
               }
               case "split": {
                 if (!a.elementId || a.time === undefined) throw new EditError("INVALID_ARGUMENT", "split requires elementId and time");

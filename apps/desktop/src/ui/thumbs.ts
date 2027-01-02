@@ -60,7 +60,11 @@ const ANIMATED = new Set(["flash", "zoom_pulse", "shake", "glitch", "light_leak"
 /** Recipes and when to look at them: entrances early, exits at the clip's end. */
 const categoryOf = new Map(EFFECTS_CATALOG.map((e) => [e.id, e.category]));
 const SAMPLE_SECONDS = 4;
+/** When cutout effects that come and go show most. */
+const SUBJECT_MOMENTS: Record<string, number> = { subject_pulse: 0.5, negative_flash: 0.05, clone_slide: 0.4, subject_float: 1.25, scribble: 1.4, subject_sparkles: 1 };
+
 function momentOf(id: string): number | null {
+  if (SUBJECT_MOMENTS[id]) return SUBJECT_MOMENTS[id];
   if (!EFFECT_RECIPES[id] || ANIMATED.has(id)) return null;
   if (id === "flash_pop") return 0.15;
   if (id === "spin_in") return 0.3;
@@ -297,7 +301,7 @@ function renderFrame(e: Engine, kind: PreviewKind, id: string, amount: number, s
         if (id === "none") return;
         const intensity = Math.round(amount * 100);
         if (kind === "effect") applyEffect(ctx, el, { effectId: id, intensity, params: PREVIEW_PARAMS[id] });
-        else if (kind === "subject") applyEffect(ctx, el, { effectId: id, intensity, subjectMaskId: "med_preview_mask", params: { color: "#7CF7FF" } });
+        else if (kind === "subject") applyEffect(ctx, el, { effectId: id, intensity, subjectMaskId: "med_preview_mask", params: id === "outline" || id === "subject_glow" ? { color: "#7CF7FF" } : undefined });
         else if (kind === "filter") applyFilter(ctx, el, id, intensity);
         else if (kind === "lut") applyLut(ctx, el, { id, intensity: 100 });
         else if (kind === "adjust") {
@@ -386,7 +390,7 @@ export function thumbnail(kind: PreviewKind, id: string): Promise<string | null>
     let amount = kind === "transition" ? (id === "flash" ? 0.35 : 0.45) : 1;
     if (kind === "effect" && id === "flash") amount = 0.55; // half-way into the flash, not a white frame
     else if (kind === "effect" && TRAILS[id]) seconds = -1;
-    else if (kind === "effect" && momentOf(id) !== null) seconds = momentOf(id)!;
+    else if ((kind === "effect" || kind === "subject") && momentOf(id) !== null) seconds = momentOf(id)!;
     else if (kind === "effect" && ANIMATED.has(id)) {
       // Pick the moment the effect shows most (glitches, leaks and grain come and go).
       const read = () => {
@@ -430,6 +434,7 @@ export function drawHoverFrame(kind: PreviewKind, id: string, elapsedSeconds: nu
     const phase = (elapsedSeconds % 2.2) / 2.2;
     amount = Math.min(1, Math.max(0, (phase - 0.15) / 0.65));
   } else if (kind === "lut") split = 0.5 - 0.42 * Math.cos(elapsedSeconds * 1.6);
+  else if (kind === "subject" && EFFECT_RECIPES[id]) seconds = 0.2 + (elapsedSeconds % 3.2);
   else if (kind === "effect" && momentOf(id) !== null) seconds = stretchOf(id)[0] + (elapsedSeconds % stretchOf(id)[1]);
   else if (kind === "effect" && (ANIMATED.has(id) || TRAILS[id])) seconds = 0.2 + (elapsedSeconds % 3.2);
   else amount = 0.5 - 0.5 * Math.cos(elapsedSeconds * 2.4);

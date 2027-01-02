@@ -1,3 +1,4 @@
+import type { SavedTextStyle } from "@jamcut/core";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
@@ -49,6 +50,7 @@ export interface AppState {
   /** Saved and recently used looks and sounds, newest first (kept in the workspace settings). */
   saved: LibraryItems;
   recent: LibraryItems;
+  textStyles: SavedTextStyle[];
 }
 
 export interface EngineOptions {
@@ -115,6 +117,7 @@ export class EngineHost extends EventEmitter {
     teleprompterOpen: false,
     saved: {},
     recent: {},
+    textStyles: [],
   };
 
   private constructor(opts: EngineOptions) {
@@ -122,7 +125,7 @@ export class EngineHost extends EventEmitter {
     this.paths = resolveWorkspace(opts.workspaceRoot);
     ensureWorkspace(this.paths);
     this.settings = loadSettings(this.paths);
-    this._appState = { ...this._appState, saved: this.settings.saved, recent: this.settings.recent };
+    this._appState = { ...this._appState, saved: this.settings.saved, recent: this.settings.recent, textStyles: this.settings.textStyles };
     this.library = new Library(this.paths.libraryDb);
     this.ids = opts.ids ?? randomIds;
     this.now = opts.now ?? Date.now;
@@ -511,6 +514,11 @@ export class EngineHost extends EventEmitter {
   /** Note that a look or sound was just used. */
   markUsed(kind: LibraryKind, id: string) {
     if (id !== "none" && this.settings.recent[kind]?.[0] !== id) this.keepItem("recent", kind, id, true);
+  }
+
+  setTextStyles(textStyles: SavedTextStyle[]) {
+    this.updateSettings({ textStyles });
+    this.setAppState({ textStyles });
   }
 
   private keepItem(list: "saved" | "recent", kind: LibraryKind, id: string, keep: boolean) {

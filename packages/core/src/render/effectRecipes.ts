@@ -149,7 +149,7 @@ const LIGHT: Record<string, EffectRecipe> = {
   },
   bounce: {
     // Lands hard and hangs at the top, like a ball.
-    passes: [move(fixed("param.scale", 1.16, "height", 1), { target: "param.y", mode: "loop", from: 0.078, to: -0.078, easing: "easeOut", rateParam: "frequency", scaleParam: "height", neutral: 0 })],
+    passes: [move(fixed("param.scale", 1.16, "height", 1), { target: "param.y", mode: "loop", from: 0.078, to: -0.078, easing: "easeOut", rateParam: "frequency", scaleParam: "height", neutral: 0, beat: { from: 0 } })],
   },
   blackout: { passes: [{ effect: "pass.overlay", params: { color: "#000000" }, envelopes: [pulse("strength", 1, 10, { offset: 0.5 })] }] },
   flicker: {
@@ -184,17 +184,71 @@ const COLLAGE: Record<string, EffectRecipe> = {
   },
 };
 
+/** The subject alone, in front of a background filled in where it stood. Distances are parts of the picture's short side. */
+const moveSubject = (...envelopes: Envelope[]): RecipePass => ({ effect: "subject.move", neutral: { scale: 1, x: 0, y: 0, rotation: 0 }, envelopes });
+
+/** Effects on a cut-out subject. Their passes are the `subject.` shaders, and get its mask. */
+const CUTOUT: Record<string, EffectRecipe> = {
+  inner_glow: { passes: [{ effect: "subject.inner_glow", params: { color: "#FFFFFF", radius: 40 } }] },
+  subject_light_rays: { passes: [{ effect: "subject.rays", params: { color: "#FFE3A8", length: 70 }, envelopes: [{ target: "param.phase", mode: "run", from: 0, to: 1, rateParam: "speed" }] }] },
+  subject_sparkles: { passes: [{ effect: "subject.sparkles", params: { color: "#FFF6D8", density: 16, size: 50 }, envelopes: [{ target: "param.phase", mode: "run", from: 0, to: 1, rateParam: "speed" }] }] },
+  // Drawn again eight times a second, as if by hand.
+  scribble: { passes: [{ effect: "subject.scribble", params: { color: "#FFFFFF", width: 30 }, envelopes: [{ target: "param.phase", mode: "run", from: 0, to: 1, seconds: 1 / 8 }] }] },
+  subject_pulse: {
+    passes: [
+      moveSubject({ target: "param.scale", mode: "loop", from: 1, to: 1.12, pulse: 2, rateParam: "frequency", scaleParam: "amount" }),
+      { effect: "subject_glow", params: { color: "#FFFFFF", radius: 45 }, envelopes: [{ target: "strength", mode: "loop", from: 0.15, to: 1, pulse: 2, rateParam: "frequency" }] },
+    ],
+  },
+  subject_shake: {
+    passes: [
+      moveSubject(
+        { target: "param.x", mode: "wander", from: 0.045, to: -0.045, rateParam: "frequency", scaleParam: "amount" },
+        { target: "param.y", mode: "wander", from: 0.035, to: -0.035, rateParam: "frequency", scaleParam: "amount", offset: 31.7 },
+        { target: "param.rotation", mode: "wander", from: 3, to: -3, rateParam: "frequency", scaleParam: "amount", offset: 57.3 },
+      ),
+    ],
+  },
+  subject_float: {
+    passes: [
+      moveSubject(
+        { target: "param.y", mode: "loop", from: 0.005, to: -0.055, rateParam: "speed", scaleParam: "height", neutral: 0 },
+        { target: "param.rotation", mode: "loop", from: -1.2, to: 1.2, rateParam: "speed", offset: 0.25, scaleParam: "height", neutral: 0 },
+      ),
+    ],
+  },
+  clone_slide: { passes: [{ effect: "subject.clones", params: { color: "#FF3B6F" }, envelopes: [{ target: "param.progress", mode: "in", secondsParam: "length", from: 0, to: 0.22, easing: "overshoot", scaleParam: "travel" }] }] },
+  color_echo: { frames: [-0.1, -0.2, -0.3], passes: [{ effect: "subject.echo", params: { color: "#FF2EC4" } }] },
+  negative_flash: { passes: [{ effect: "subject.negative", envelopes: [{ target: "strength", mode: "loop", from: 0, to: 1, pulse: 6, rateParam: "frequency" }] }] },
+  amplify: {
+    passes: [
+      moveSubject({ target: "param.scale", mode: "in", seconds: 0.35, from: 1, to: 1.08, easing: "overshoot", scaleParam: "strength" }),
+      { effect: "subject.amplify", params: { strength: 100 } },
+    ],
+  },
+};
+
 /**
  * Most bright flashes a second an effect makes, for warnings: more than three can trigger seizures in
  * people with photosensitive epilepsy (WCAG 2.3.1). Null for an effect that does not flash.
  */
-export function flashRate(fx: Pick<EffectInstance, "effectId" | "params" | "intensity">): number | null {
+export function flashRate(fx: Pick<EffectInstance, "effectId" | "params" | "intensity" | "timing">, beatsPerSecond = 0): number | null {
   if (!FLASHING.has(fx.effectId) || fx.intensity <= 0) return null;
   const set = fx.params.frequency;
+  if (fx.timing?.mode === "beat") return beatsPerSecond / (fx.timing.every ?? 1);
   return typeof set === "number" ? set : 0;
 }
+/** The most beats within any second. */
+export function beatRate(beats: readonly { timeSeconds: number }[]): number {
+  let most = 0;
+  for (let from = 0, to = 0; to < beats.length; to++) {
+    while (beats[to].timeSeconds - beats[from].timeSeconds >= 1) from++;
+    most = Math.max(most, to - from + 1);
+  }
+  return most;
+}
 export const SAFE_FLASH_RATE = 3;
-const FLASHING = new Set(["flash", "strobe", "flicker", "blackout", "exposure_pulse", "light_pulse", "color_pulse"]);
+const FLASHING = new Set(["flash", "strobe", "flicker", "blackout", "exposure_pulse", "light_pulse", "color_pulse", "negative_flash"]);
 
 export const EFFECT_RECIPES: Record<string, EffectRecipe> = {
   // These three shipped before recipes did, so they follow the timeline's clock and must keep doing so.
@@ -220,6 +274,7 @@ export const EFFECT_RECIPES: Record<string, EffectRecipe> = {
   ...EDGES,
   ...LIGHT,
   ...COLLAGE,
+  ...CUTOUT,
   // Building blocks for catalog effects. A still picture shows nothing of them, so render.test.ts checks them.
   "pass.trail": { frames: before(1 / 15), passes: [{ effect: "pass.echo", params: { blend: "mix", fade: 0.8 } }] },
   "pass.light_trail": { frames: before(1 / 15), passes: [{ effect: "pass.echo", params: { blend: "lighten", fade: 0.8 } }] },

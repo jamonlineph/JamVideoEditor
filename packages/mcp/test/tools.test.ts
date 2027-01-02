@@ -311,6 +311,14 @@ describe("MCP tool surface", () => {
     await call("trimStart", { elementId: right, time: rEl.start + 0.2 });
     await call("trimEnd", { elementId: right, time: host.project.elements[right].start + 1.8 });
     expect((await call("slipClip", { elementId: right, deltaSourceSeconds: 0.1 })).appliedDeltaSourceSeconds).toBeCloseTo(0.1);
+    {
+      const before = structuredClone(host.project.elements);
+      expect((await call("rollEdit", { elementId: clipA, deltaSeconds: 0.1 })).appliedDeltaSeconds).toBeCloseTo(0.1);
+      expect(host.project.elements[clipA].duration).toBeCloseTo(before[clipA].duration + 0.1);
+      expect(host.project.elements[right]).toEqual(before[right]);
+      await call("undo");
+      expect(host.project.elements).toEqual(before);
+    }
     const tr = await call("addTransition", { fromElementId: clipA, type: "dissolve", durationSeconds: 0.2 });
     const wipe = await call("addTransition", { fromElementId: clipA, type: "wipe_left", durationSeconds: 0.2, params: { angle: 90 }, easing: "overshoot" });
     expect(wipe.transition).toMatchObject({ params: { angle: 90 }, easing: "overshoot" });
@@ -446,6 +454,9 @@ describe("MCP tool surface", () => {
       const timing = { mode: "out", seconds: 0.4, easing: "spring" };
       expect((await call("applyEffect", { elementId: clipB, effectId: "vignette", instanceId: fx.instanceId, timing })).effect).toMatchObject({ intensity: 40, timing });
       expect((await call("applyEffect", { elementId: clipB, effectId: "vignette", instanceId: fx.instanceId, timing: null })).effect.timing).toBeUndefined();
+      const beat = (await call("applyEffect", { elementId: clipB, effectId: "zoom_pulse", timing: { mode: "beat", every: 2 } })).effect;
+      expect(beat.timing).toEqual({ mode: "beat", every: 2 });
+      await call("undo");
       // Color sliders and effect settings animate through the same keyframe tools.
       const start = host.project.elements[clipB].start;
       await call("setTransformKeyframes", {
@@ -512,6 +523,35 @@ describe("MCP tool surface", () => {
     await call("setCaptionHighlights", { elementId: c2, wordIds: ["w1"] });
     await call("setCaptionHighlightColor", { color: "#4BFF7A" });
     expect((await call("captions")).items[0].styleId).toBe("word_highlight_box_2");
+
+    await call("setCaptionLayout", { elementIds: [c1, c2], wordsPerLine: 2, linesPerPage: 1, highlightWords: false });
+    for (const id of [c1, c2]) expect(host.project.elements[id]).toMatchObject({ wordsPerLine: 2, linesPerPage: 1, highlightWords: false });
+    await call("undo");
+    expect(host.project.elements[c2]).not.toHaveProperty("wordsPerLine");
+    await call("redo");
+
+    // Looks saved from one title or caption and given to another, in any project.
+    const plain = (await call("addText", { text: "Plain", start: 0, duration: 1 })).elementId;
+    const { styleId } = await call("saveTextStyle", { elementId: text, name: "Brand" });
+    await call("applyTextStyle", { styleId, elementId: plain });
+    const look = (id: string) => { const { style, animation } = host.project.elements[id] as { style: unknown; animation: unknown }; return { style, animation }; };
+    expect(look(plain)).toEqual(look(text));
+    expect(host.project.elements[plain]).toMatchObject({ text: "Plain" });
+    await call("undo");
+    expect(look(plain)).not.toEqual(look(text));
+    await call("undo");
+    const fromCaption = await call("saveTextStyle", { elementId: c1, name: "Spoken" });
+    await call("setCaptionLayout", { elementIds: [c2], wordsPerLine: null, linesPerPage: null, highlightWords: true });
+    expect(host.project.elements[c2]).not.toHaveProperty("highlightWords");
+    await call("applyTextStyle", { styleId: fromCaption.styleId, elementIds: [c2] });
+    expect(host.project.elements[c2]).toMatchObject({ styleId: "word_highlight_box_2", highlightColor: "#4BFF7A", wordsPerLine: 2, highlightWords: false });
+    // The same name replaces, and the list is in the workspace, so it is there after a restart.
+    expect((await call("saveTextStyle", { elementId: text, name: "brand" })).styleId).toBe(styleId);
+    expect((await call("listTextStyles")).styles.map((s: Json) => s.name)).toEqual(["brand", "Spoken"]);
+    expect(loadSettings(host.paths).textStyles.map((s) => s.id)).toEqual([styleId, fromCaption.styleId]);
+    await call("removeTextStyle", { styleId });
+    expect((await call("listTextStyles")).styles.length).toBe(1);
+    await callError("applyTextStyle", { styleId, elementId: text });
 
     // Teleprompter.
     expect((await call("openTeleprompter", { fontSize: 64 })).teleprompterOpen).toBe(true);
@@ -910,6 +950,12 @@ describe("MCP tool surface", () => {
     const { createdId } = await edit({ op: "split", elementId: first, time: 1 });
     expect(inside().elements[first].duration).toBeCloseTo(1);
     expect(inside().elements[createdId]).toMatchObject({ start: 1, duration: 1 });
+    await call("undo");
+
+    const cut = await edit({ op: "split", elementId: first, time: 1 });
+    expect((await edit({ op: "roll", elementId: first, time: 1.3 })).delta).toBeCloseTo(0.3);
+    expect(inside().elements[cut.createdId].start).toBeCloseTo(1.3);
+    await call("undo");
     await call("undo");
 
     await edit({ op: "delete", elementId: second });

@@ -17,10 +17,11 @@ import {
   type TextStyle,
 } from "@jamcut/core";
 import { ipcRenderer } from "electron";
-import { live } from "./live.js";
+import { live, useLive } from "./live.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { importFontFiles, refreshUserFonts, userFonts, useUserFonts } from "./userFonts.js";
-import { ui, type UiState } from "./uiStore.js";
+import { ui, useUi, type UiState } from "./uiStore.js";
+import { TextAnimationSettings } from "./inspector/TextAnimationSettings.js";
 import { t } from "./i18n.js";
 import { groupName, groupOf } from "./Library.js";
 import { sampleStyle } from "./textSample.js";
@@ -387,7 +388,93 @@ function RichStyle({ style, title, preview, setStyle, cancel }: { style: TextSty
   );
 }
 
-export function TextStylePanel({ element, selectedIds = [element.id], captionIds }: { element: StylingElement; selectedIds?: string[]; captionIds: string[] }) {
+/** Ready colors, for one tap. */
+const SWATCHES = ["#FFFFFF", "#000000", "#FFE14D", "#FF9F1C", "#FF3B5C", "#FF2EC4", "#7C4DFF", "#2F80ED", "#25D9C7", "#39D353"];
+function Swatches({ label, value, onPick }: { label: string; value: string; onPick: (color: string) => void }) {
+  return (
+    <div className="text-style-swatches" role="group" aria-label={label}>
+      {SWATCHES.map((color) => <button key={color} type="button" title={color} aria-label={color} aria-pressed={value.toUpperCase() === color} onClick={() => onPick(color)}><span style={{ background: color }} /></button>)}
+    </div>
+  );
+}
+
+/** Looks kept for later, in every project. */
+function SavedStyles({ element, ids }: { element: StylingElement; ids: string[] }) {
+  const styles = useLive().appState?.textStyles ?? [];
+  const [name, setName] = useState<string | null>(null);
+  const save = () => {
+    if (!name?.trim()) return;
+    void live.run("saveTextStyle", { elementId: element.id, name: name.trim() }).then((r) => r && setName(null));
+  };
+  return (
+    <div className="saved-styles" role="group" aria-label={t("Saved styles")}>
+      <div className="row">
+        <b className="grow">{t("Saved styles")}</b>
+        {name === null && <button type="button" className="ghost" onClick={() => setName("")}><EditorIcon name="star" size={14} /> {t("Save this style")}</button>}
+      </div>
+      {name !== null && (
+        <div className="row">
+          <input autoFocus type="text" maxLength={60} aria-label={t("Style name")} placeholder={t("Style name")} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => {
+            if (e.key === "Enter") save();
+            if (e.key === "Escape") setName(null);
+          }} />
+          <button type="button" className="primary" disabled={!name.trim()} onClick={save}>{t("Save")}</button>
+          <button type="button" className="icon ghost" title={t("Cancel")} aria-label={t("Cancel")} onClick={() => setName(null)}><EditorIcon name="close" size={14} /></button>
+        </div>
+      )}
+      {styles.map((saved) => (
+        <div className="user-font-row" key={saved.id}>
+          <button type="button" aria-label={t("Use {name}", { name: saved.name })} onClick={() => void live.run("applyTextStyle", { styleId: saved.id, elementIds: ids })}>
+            <span>{saved.name}</span>
+            <ShortSample sample={saved.style.uppercase ? "ABC" : "Abc"} style={{ ...sampleStyle(saved.style), textTransform: undefined }} />
+          </button>
+          <button type="button" className="icon ghost danger user-font-remove" title={t("Remove {name}", { name: saved.name })} aria-label={t("Remove {name}", { name: saved.name })} onClick={() => void live.run("removeTextStyle", { styleId: saved.id })}><EditorIcon name="delete" size={13} /></button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CaptionLayoutSection({ el, ids }: { el: CaptionElement; ids: string[] }) {
+  const set = (patch: Record<string, unknown>) => void live.run("setCaptionLayout", { elementIds: ids, ...patch });
+  const place = (patch: Record<string, unknown>) => void live.run("setTextPosition", { elementIds: ids, ...patch });
+  const count = (key: "wordsPerLine" | "linesPerPage", label: string, max: number) => (
+    <div className="text-style-control text-style-select">
+      <label htmlFor={`caption-${key}`}>{label}</label>
+      <select id={`caption-${key}`} value={el[key] ?? ""} onChange={(e) => set({ [key]: e.currentTarget.value ? Number(e.currentTarget.value) : null })}>
+        <option value="">{t("From the style")}</option>
+        {Array.from({ length: max }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+      </select>
+    </div>
+  );
+  return (
+    <>
+      <label className="text-style-effect-toggle"><input type="checkbox" checked={el.highlightWords !== false} onChange={(e) => set({ highlightWords: e.currentTarget.checked })} />{t("Highlight the spoken word")}</label>
+      {count("wordsPerLine", t("Words per line"), 8)}
+      {count("linesPerPage", t("Lines per page"), 4)}
+      <div className="text-style-toggles" role="group" aria-label={t("Position")}>
+        <button type="button" aria-pressed={Math.abs(el.transform.y - 0.15) < 1e-3} onClick={() => place({ preset: "top" })}>{t("Top")}</button>
+        <button type="button" aria-pressed={Math.abs(el.transform.y - 0.5) < 1e-3} onClick={() => place({ preset: "center" })}>{t("Middle")}</button>
+        <button type="button" aria-pressed={Math.abs(el.transform.y - 0.85) < 1e-3} onClick={() => place({ preset: "bottom" })}>{t("Bottom")}</button>
+      </div>
+      <PrecisionControl label={t("Height on screen (%)")} value={el.transform.y} min={0} max={100} step={1} scale={100} preview={() => {}} cancel={() => {}} commit={(y) => place({ y })} />
+    </>
+  );
+}
+
+/** Captions move as their style says. As a title, they can have any animation. */
+function CaptionAnimation({ el }: { el: CaptionElement }) {
+  return (
+    <>
+      <div className="muted small">{t("How captions appear comes with their preset, under Style.")}</div>
+      <button type="button" onClick={() => void live.run("convertCaptionsToTitles", { elementIds: [el.id] })}>{t("Turn into a title")}</button>
+      <div className="muted small">{t("A title can have animations. Word by Word ones follow the voice.")}</div>
+    </>
+  );
+}
+
+/** Style, animation, effects and voice of a title or caption. `speech` is what the last tab shows. */
+export function TextStylePanel({ element, selectedIds = [element.id], captionIds, speech }: { element: StylingElement; selectedIds?: string[]; captionIds: string[]; speech?: ReactNode }) {
   const [allCaptions, setAllCaptions] = useState(false);
   const draft = useRef<UiState["textStyleDraft"]>(null);
   const caption = element.type === "caption" ? element : null;
@@ -441,8 +528,13 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
   const modified = caption ? Object.keys(caption.styleOverrides).length > 0 || Boolean(captionPreset && caption.highlightColor !== captionPreset.data.highlightColor) : titleModified;
   const activePreset = modified || ids.length > 1 ? undefined : caption ? caption.styleId : element.type === "text" ? element.presetId : undefined;
 
+  const tab = useUi("textTab");
+  const tabs: [UiState["textTab"], string][] = [["style", t("Style")], ["animation", t("Animation")], ["effects", t("Effects")], ["speech", t("Voice")]];
   return (
     <div className="text-style-panel">
+      <div className="segmented text-tabs" role="tablist" aria-label={t("Text settings")}>
+        {tabs.map(([id, label]) => <button key={id} type="button" role="tab" className={tab === id ? "on" : ""} aria-selected={tab === id} onClick={() => ui.set({ textTab: id })}>{label}</button>)}
+      </div>
       {caption && captionIds.length > selectedIds.length && (
         <fieldset className="text-style-scope">
           <legend>{t("Apply to")}</legend>
@@ -450,6 +542,8 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
           <label><input type="radio" name="caption-style-scope" checked={allCaptions} onChange={() => { clearDraft(); setAllCaptions(true); }} />{t("All captions")}</label>
         </fieldset>
       )}
+      {tab === "style" && <>
+        <SavedStyles element={element} ids={ids} />
       <Presets caption={!!caption} active={activePreset} sample={sample} onPick={pickPreset} />
       <FontPicker sample={sample} style={style} onPick={pickFont} onPickUser={pickUserFont} />
       <div className="text-style-control text-style-select">
@@ -460,6 +554,7 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
       </div>
       <PrecisionControl {...numberProps("fontSizeNorm", "Size (%)")} min={0.1} max={100} step={0.1} scale={100} />
       <ColorControl {...colorProps("color", "Fill")} />
+      <Swatches label={t("Fill swatches")} value={style.color} onPick={(color) => setStyle({ color })} />
       <div className="text-style-control text-style-select">
         <label htmlFor="text-style-align">{t("Alignment")}</label>
         <select id="text-style-align" value={style.align} onChange={(event) => setStyle({ align: event.currentTarget.value as TextStyle["align"] })}>
@@ -472,11 +567,15 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
         <button type="button" aria-pressed={style.uppercase} onClick={() => setStyle({ uppercase: !style.uppercase })}>{t("Uppercase")}</button>
       </div>
       {caption && <ColorControl label={t("Highlight")} value={caption.highlightColor} preview={(color) => preview({}, color)} cancel={clearDraft} commit={(color) => void commit("setCaptionHighlightColor", { elementIds: ids, color })} />}
+      {caption && <CaptionLayoutSection el={caption} ids={ids} />}
       <StyleSection label={t("Spacing and wrapping")}>
         <PrecisionControl {...numberProps("letterSpacing", "Letter spacing (em)")} min={-1} max={2} step={0.01} />
         <PrecisionControl {...numberProps("lineHeight", "Line height (×)")} min={0.1} max={4} step={0.05} />
         <PrecisionControl {...numberProps("maxWidthNorm", "Max width (%)")} min={1} max={100} step={1} scale={100} />
       </StyleSection>
+      </>}
+      {tab === "animation" && (element.type === "text" ? <TextAnimationSettings el={element} /> : <CaptionAnimation el={element} />)}
+      {tab === "effects" && <>
       <StyleSection label={t("Outline")} status={outline ? t("On") : t("Off")}>
         <label className="text-style-effect-toggle"><input type="checkbox" checked={outline} onChange={() => setStyle(outline ? { strokeColor: "#00000000" } : { strokeColor: isVisibleHexColor(style.strokeColor) ? style.strokeColor : "#000000", strokeWidth: style.strokeWidth || 0.08 })} />{t("Show outline")}</label>
         {outline && <><ColorControl {...colorProps("strokeColor", "Color")} /><PrecisionControl {...numberProps("strokeWidth", "Width (%)")} min={1} max={100} step={1} scale={100} /></>}
@@ -500,7 +599,9 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
         </>}
       </StyleSection>
       <RichStyle title={!caption} style={style} preview={preview} setStyle={setStyle} cancel={clearDraft} />
-      <button type="button" className="ghost text-style-reset" disabled={!modified && ids.length === 1} onClick={() => void commit("setTextStyle", { elementIds: ids, reset: true })}>{t("Reset style")}</button>
+      </>}
+      {tab === "speech" && speech}
+      {(tab === "style" || tab === "effects") && <button type="button" className="ghost text-style-reset" disabled={!modified && ids.length === 1} onClick={() => void commit("setTextStyle", { elementIds: ids, reset: true })}>{t("Reset style")}</button>}
     </div>
   );
 }

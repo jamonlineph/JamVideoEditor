@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { SavedTextStyleSchema, type SavedTextStyle } from "@jamcut/core";
 
 export interface WorkspacePaths {
   root: string;
@@ -35,6 +36,8 @@ export interface Settings {
   /** Looks and sounds the person saved or used lately, the same in every project. */
   saved: LibraryItems;
   recent: LibraryItems;
+  /** Looks saved from titles and captions, newest first. */
+  textStyles: SavedTextStyle[];
 }
 
 /** What can be saved: catalog kinds, and "sounds" (files under brand/, named like "music/intro.mp3"). */
@@ -52,6 +55,10 @@ function libraryItems(raw: unknown): LibraryItems {
     if (Array.isArray(ids)) out[kind] = [...new Set(ids.filter((id) => typeof id === "string"))];
   }
   return out;
+}
+
+function savedTextStyles(raw: unknown): SavedTextStyle[] {
+  return Array.isArray(raw) ? raw.flatMap((item) => SavedTextStyleSchema.safeParse(item).data ?? []) : [];
 }
 
 /**
@@ -118,6 +125,7 @@ export function defaultSettings(paths: WorkspacePaths): Settings {
     shortcutMap: "edits",
     saved: {},
     recent: {},
+    textStyles: [],
   };
 }
 
@@ -172,7 +180,7 @@ export function loadSettings(paths: WorkspacePaths): Settings {
     delete raw.claude;
     // Every settings file was written with the old default port; move it along with the default.
     if (raw.httpPort === 4417) raw.httpPort = DEFAULT_HTTP_PORT;
-    return { ...defaults, ...raw, saved: libraryItems(raw.saved), recent: libraryItems(raw.recent) };
+    return { ...defaults, ...raw, saved: libraryItems(raw.saved), recent: libraryItems(raw.recent), textStyles: savedTextStyles(raw.textStyles) };
   } catch {
     return defaults;
   }

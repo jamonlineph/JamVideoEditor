@@ -36,6 +36,7 @@ import {
   requireElement,
   requireMedia,
   setColorGrade,
+  rollEdit,
   slipElement,
   splitAt,
   splitElement,
@@ -391,6 +392,17 @@ export const timelineTools = [
     handler: (a, ctx) => {
       const id = resolveElementId(ctx, a.elementId);
       return mutate(ctx, "Trim end", (c) => trimEndTo(c, requireElement(c.draft, id), a.time), { expectedVersion: a.expectedVersion }, (removed) => ({ removedSeconds: round(removed) }));
+    },
+  }),
+  defineTool({
+    name: "rollEdit",
+    title: "Roll edit",
+    category: "timeline",
+    description: "Move the cut after a clip by deltaSeconds (positive = later): the clip gets longer by what the next one loses, so the total length and everything else stay. Limited by the footage both clips have to spare.",
+    input: z.object({ elementId: z.string().optional().describe("The clip before the cut"), deltaSeconds: z.number(), expectedVersion }),
+    handler: (a, ctx) => {
+      const id = resolveElementId(ctx, a.elementId);
+      return mutate(ctx, "Roll edit", (c) => rollEdit(c, requireElement(c.draft, id), a.deltaSeconds), { expectedVersion: a.expectedVersion }, (d) => ({ appliedDeltaSeconds: round(d) }));
     },
   }),
   defineTool({

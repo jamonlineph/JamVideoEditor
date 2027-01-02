@@ -119,6 +119,10 @@ const TIMES = {
   "effects/grid_expand": [0.2, 0.5, 0.8],
   "effects/stack_collapse": [0.2, 0.5, 0.8],
   "effects/strobe": [0.1, 0.2, 0.5],
+  "effects/subject_pulse": [0.05, 0.25, 0.5],
+  "effects/negative_flash": [0.03, 0.12, 0.3],
+  "effects/clone_slide": [0.1, 0.25, 1],
+  "effects/amplify": [0.05, 0.3, 1],
   // Presets that may come with an animation: on the way in, or going round.
   ...Object.fromEntries(core.TEXT_PRESETS.filter((p) => ["Bold", "Clean", "Playful", "Mood", "Seasonal", "Promo"].includes(p.category)).map((p) => [`textPresets/${p.id}`, [0.15, 0.6, 1.3]])),
 };

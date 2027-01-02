@@ -1,9 +1,10 @@
-import type { CaptionElement, CompoundElement, Element, KeyframeProperty, Keyframes, SourcedElement } from "../schema.js";
+import type { CaptionElement, CompoundElement, Element, KeyframeProperty, Keyframes, Project, SourcedElement } from "../schema.js";
 import { EditError } from "../errors.js";
 import { EPS, MIN_DURATION, cleanTime, exactFps, frameDuration, snapProjectFrame, sourceFrameCeil } from "../units.js";
 import { rateAt, sliceSpeed, sourcePositionAtTime, timelineDurationFor } from "../speed.js";
 import { splitKeyframes, trimKeyframesHead, trimKeyframesTail } from "../keyframes.js";
 import { assertUnlocked, elementEnd, isOnMain, mainTrack, requireElement, trackOf } from "../timeline/query.js";
+import { mediaHandles } from "../timeline/handles.js";
 import { detachFromTrack } from "../timeline/tracks.js";
 import type { EditContext } from "./context.js";
 import { cloneElement } from "./elements.js";
@@ -318,6 +319,17 @@ export function trimElement(ctx: EditContext, el: Element, side: "left" | "right
     ctx.warn(`Element ${el.id} cannot extend before 0s`);
     deltaSeconds = -el.start;
   }
+  // Without the magnet a clip on the main track stays where its footage is, like one on any other track.
+  const loose = isOnMain(project, el) && !project.rippleSettings.magnetEnabled;
+  if (loose && side === "left" && deltaSeconds < 0) {
+    const ids = mainTrack(project).elementIds;
+    const before = project.elements[ids[ids.indexOf(el.id) - 1]];
+    const room = Math.max(0, el.start - (before ? elementEnd(before) : 0));
+    if (-deltaSeconds > room + EPS) {
+      ctx.warn(`Element ${el.id} extended only ${room.toFixed(3)}s (it reached ${before ? "the clip before it" : "the start"})`);
+      deltaSeconds = -room;
+    }
+  }
   const before = el.duration;
   let removed: number;
   if (isSourced(el)) {
@@ -335,9 +347,9 @@ export function trimElement(ctx: EditContext, el: Element, side: "left" | "right
     removed = cleanTime(before - el.duration);
   }
   if (Math.abs(removed) <= EPS) return 0;
-  if (!isOnMain(project, el)) {
+  if (!isOnMain(project, el) || loose) {
     if (side === "left") el.start = cleanTime(Math.max(0, el.start + removed));
-    ctx.positioned.add(el.id);
+    if (!loose) ctx.positioned.add(el.id);
   }
   trimKeyframesAll(el, side, removed);
   if (el.type === "caption") trimCaptionWords(ctx, el, side, removed);
@@ -360,6 +372,50 @@ export function trimStartTo(ctx: EditContext, el: Element, time: number): number
 export function trimEndTo(ctx: EditContext, el: Element, time: number): number {
   if (time <= el.start + EPS) throw new EditError("INVALID_RANGE", `trimEnd time ${time} is at or before the element start ${el.start}`);
   return trimElement(ctx, el, "right", elementEnd(el) - time);
+}
+
+/** Footage a clip has past one of its ends, in timeline seconds. */
+function spare(project: Project, el: Element, side: "head" | "tail"): number {
+  if (el.type !== "compound") return mediaHandles(project, el)[side];
+  const total = project.sequences?.[el.sequenceId]?.durationSeconds ?? Infinity;
+  return Math.max(0, side === "head" ? el.sourceInSourceSeconds : total - (el.sourceInSourceSeconds + el.duration));
+}
+
+/** The clip that starts exactly where this one ends, on the same track. */
+export function clipAfterCut(project: Project, el: Element): Element | undefined {
+  const track = trackOf(project, el);
+  return track.elementIds.map((id) => project.elements[id]).find((next) => next && next.id !== el.id && Math.abs(next.start - elementEnd(el)) < 1e-4);
+}
+
+/** How far the cut between two clips can move, back (at most 0) and forward (at least 0), in seconds. */
+export function rollLimits(project: Project, from: Element, to: Element): { min: number; max: number } {
+  const shortest = Math.max(MIN_DURATION, frameDuration(project.canvas.fps));
+  return {
+    min: -Math.max(0, Math.min(from.duration - shortest, spare(project, to, "head"))),
+    max: Math.max(0, Math.min(to.duration - shortest, spare(project, from, "tail"))),
+  };
+}
+
+/**
+ * Move the cut after `el`: one clip gets longer by what the next one loses, so nothing else moves.
+ * Returns how far the cut moved.
+ */
+export function rollEdit(ctx: EditContext, el: Element, deltaSeconds: number): number {
+  const project = ctx.draft;
+  const next = clipAfterCut(project, el);
+  if (!next) throw new EditError("INVALID_RANGE", `No clip starts where ${el.id} ends, so there is no cut to move`);
+  assertUnlocked(project, el);
+  const { min, max } = rollLimits(project, el, next);
+  const delta = Math.min(max, Math.max(min, deltaSeconds));
+  if (Math.abs(delta - deltaSeconds) > EPS) ctx.warn(`The cut moved ${delta.toFixed(3)}s: there is no more footage, or a clip would disappear`);
+  if (Math.abs(delta) <= EPS) return 0;
+  // Titles and sounds over the cut stay where they are.
+  for (const track of project.tracks) if (track.behavior === "free") for (const id of track.elementIds) ctx.positioned.add(id);
+  const [shrink, grow] = [() => trimElement(ctx, delta > 0 ? next : el, delta > 0 ? "left" : "right", Math.abs(delta)), () => trimElement(ctx, delta > 0 ? el : next, delta > 0 ? "right" : "left", -Math.abs(delta))];
+  // First make room, then fill it.
+  shrink();
+  grow();
+  return cleanTime(delta);
 }
 
 /** Shift the source window of a sourced element without changing its timeline position. */
