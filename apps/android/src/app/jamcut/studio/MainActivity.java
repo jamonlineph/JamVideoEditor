@@ -45,6 +45,7 @@ public class MainActivity extends Activity implements Engine.Listener {
     private FrameLayout root;
     private WebView web;
     private WebView renderer;
+    private NativeBridge bridge;
     private SplashScreen splash;
     private ValueCallback<Uri[]> chooser;
     private PermissionRequest microphoneRequest;
@@ -175,6 +176,10 @@ public class MainActivity extends Activity implements Engine.Listener {
         web.setDownloadListener((url, userAgent, disposition, mime, length) -> saveExport(Uri.parse(url), mime));
         web.setVisibility(View.INVISIBLE);
         root.addView(web, 1, match());
+        bridge = new NativeBridge(web)
+                .on("share", (params, request) -> SharedFiles.share(this, params.getString("path"), request))
+                .on("save", (params, request) -> SharedFiles.saveExport(this, engine.workspace(), params.getString("path"), null, request))
+                .on("checkOrigins", (params, request) -> NativeBridge.checkOrigins(this, base(), request));
         releaseFontProvider();
     }
 
@@ -196,6 +201,7 @@ public class MainActivity extends Activity implements Engine.Listener {
     }
 
     private void destroyWebViews() {
+        if (bridge != null) bridge.disconnect();
         for (WebView v : new WebView[] {web, renderer}) {
             if (v == null) continue;
             root.removeView(v);
@@ -273,6 +279,7 @@ public class MainActivity extends Activity implements Engine.Listener {
             if (failed || !isEditor(Uri.parse(url))) return;
             // Signed in (the cookie is set): now the compositor page can connect too.
             loadRenderer();
+            bridge.connect(base());
             showEditor();
             probe();
             releaseFontProvider();
@@ -373,9 +380,7 @@ public class MainActivity extends Activity implements Engine.Listener {
         if (pendingShares.isEmpty()) return;
         final List<Uri> uris = new ArrayList<>(pendingShares);
         pendingShares.clear();
-        SharedFiles.importToInbox(this, engine.workspace(), uris, paths -> {
-            if (web != null) web.evaluateJavascript("(function(){var l=window.jamcut&&window.jamcut.live;if(l&&l.state.project)l.run('importToMediaPanel',{paths:" + paths + "});})()", null);
-        });
+        SharedFiles.importToInbox(this, engine.workspace(), uris, paths -> bridge.event("received", paths));
     }
 
     // ---- Saving an export -----------------------------------------------------------------------

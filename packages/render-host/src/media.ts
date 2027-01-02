@@ -31,6 +31,8 @@ export class VideoReader {
   private seekSeconds = 0;
   private memoryBytes = DEFAULT_READER_MEMORY;
   private uploadedId = -1;
+  private moments = new Map<number, { texture: TextureInfo; used: boolean }>();
+  private spare: TextureInfo[] = [];
   private decoderError: Error | undefined;
   texture: TextureInfo | null = null;
   lastUsed = 0;
@@ -68,10 +70,12 @@ export class VideoReader {
   idle() {
     this.stop();
     this.frames = [];
+    this.dropMoments();
   }
 
   private start(seconds: number) {
-    this.idle();
+    this.stop();
+    this.frames = [];
     this.decoderError = undefined;
     this.seekSeconds = seconds;
     this.firstFrameId = this.frameId + 1;
@@ -183,6 +187,53 @@ export class VideoReader {
     }
   }
 
+  /** Another moment for the picture of this frame, in a texture of its own until `releaseMoments`. */
+  async momentAt(seconds: number, before = false): Promise<TextureInfo | null> {
+    const frame = await this.inTime(this.frameAt(Math.max(0, seconds), before));
+    if (!frame) return null;
+    let moment = this.moments.get(frame.id);
+    if (!moment) {
+      // Playing forward, most moments were drawn with the last frame too: only new ones are uploaded.
+      moment = { texture: this.upload(this.spare.pop() ?? null, frame.pixels), used: true };
+      this.moments.set(frame.id, moment);
+    }
+    moment.used = true;
+    return moment.texture;
+  }
+
+  /** Before a frame: textures no frame asked for since the last call can be used again. */
+  releaseMoments() {
+    for (const [id, moment] of this.moments) {
+      if (moment.used) moment.used = false;
+      else {
+        this.moments.delete(id);
+        this.spare.push(moment.texture);
+      }
+    }
+  }
+
+  private dropMoments() {
+    for (const { texture } of this.moments.values()) this.compositor.deleteTexture(texture);
+    for (const texture of this.spare) this.compositor.deleteTexture(texture);
+    this.moments.clear();
+    this.spare = [];
+  }
+
+  private upload(texture: TextureInfo | null, px: Uint8Array): TextureInfo {
+    return this.hdr
+      ? this.compositor.uploadHdr(texture, new Uint16Array(px.buffer, px.byteOffset, px.byteLength / 2), this.width, this.height, this.hdr, this.info.hdrPeakNits)
+      : this.compositor.uploadPixels(texture, px, this.width, this.height);
+  }
+
+  private async inTime<T>(work: Promise<T>): Promise<T> {
+    if (!this.decoder) return work;
+    const timeout = setTimeout(() => {
+      this.decoderError = new Error(`${this.decoder} timed out waiting for a frame`);
+      this.stop();
+    }, MEDIACODEC_TIMEOUT_MS);
+    return work.finally(() => clearTimeout(timeout));
+  }
+
   private async frameAt(seconds: number, before: boolean): Promise<TimedFrame | undefined> {
     const target = seconds + (before ? -TIME_EPSILON : TIME_EPSILON);
     const first = this.frames[0];
@@ -204,20 +255,10 @@ export class VideoReader {
   }
 
   async textureAt(seconds: number, before = false): Promise<TextureInfo | null> {
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    if (this.decoder) {
-      timeout = setTimeout(() => {
-        this.decoderError = new Error(`${this.decoder} timed out waiting for a frame`);
-        this.stop();
-      }, MEDIACODEC_TIMEOUT_MS);
-    }
-    const frame = await this.frameAt(Math.max(0, seconds), before).finally(() => clearTimeout(timeout));
+    const frame = await this.inTime(this.frameAt(Math.max(0, seconds), before));
     if (!frame) return null;
     if (!this.texture || this.uploadedId !== frame.id) {
-      const px = frame.pixels;
-      this.texture = this.hdr
-        ? this.compositor.uploadHdr(this.texture, new Uint16Array(px.buffer, px.byteOffset, px.byteLength / 2), this.width, this.height, this.hdr, this.info.hdrPeakNits)
-        : this.compositor.uploadPixels(this.texture, px, this.width, this.height);
+      this.texture = this.upload(this.texture, frame.pixels);
       this.uploadedId = frame.id;
     }
     return this.texture;
@@ -228,6 +269,12 @@ export class VideoReader {
     this.compositor.deleteTexture(this.texture);
     this.texture = null;
   }
+}
+
+/** At most `count` of the moments, spread evenly and always with the last one. */
+export function pickFrames<T>(frames: T[], count: number): T[] {
+  if (frames.length <= count) return frames;
+  return frames.filter((_, i) => Math.floor(((i + 1) * count) / frames.length) > Math.floor((i * count) / frames.length));
 }
 
 export function collect(proc: ChildProcess): Promise<Buffer> {
@@ -251,6 +298,7 @@ export class MediaManager implements SceneResources {
   private luts = new Map<string, LutTexture | null>();
   private frameTextures = new Map<string, TextureInfo>();
   private maskTextures = new Map<string, TextureInfo>();
+  private momentTextures = new Map<string, TextureInfo>();
   private tick = 0;
   ctx!: RenderContext;
   private signature = "";
@@ -277,6 +325,7 @@ export class MediaManager implements SceneResources {
     this.unavailableAndroidDecoders.clear();
     this.frameTextures.clear();
     this.maskTextures.clear();
+    this.momentTextures.clear();
     for (const t of this.images.values()) this.compositor.deleteTexture(t);
     this.images.clear();
     for (const lut of this.luts.values()) if (lut) this.compositor.gl.deleteTexture(lut.tex);
@@ -307,7 +356,7 @@ export class MediaManager implements SceneResources {
     return tex;
   }
 
-  private async video(info: MediaInfo, layer: MediaLayer, previewLongSide: number, readerBudget: number): Promise<TextureInfo | null> {
+  private async video(info: MediaInfo, layer: MediaLayer, previewLongSide: number, readerBudget: number, sourceFrames: number): Promise<TextureInfo | null> {
     // Decode no larger than the layer is drawn or the current preview quality requires.
     const shownW = layer.width / Math.max(0.01, 1 - layer.crop.left - layer.crop.right);
     const shownH = layer.height / Math.max(0.01, 1 - layer.crop.top - layer.crop.bottom);
@@ -327,14 +376,30 @@ export class MediaManager implements SceneResources {
     }
     reader.configureMemory(readerBudget);
     reader.lastUsed = this.tick;
-    const texture = reader.textureAt(layer.sourceSeconds, layer.reversed && layer.sourceSeconds > layer.sourceInSourceSeconds);
+    const texture = this.moments(reader, layer, sourceFrames);
     if (!decoder) return texture;
     const decoded = await texture.catch(() => null);
     if (decoded) return decoded;
     this.unavailableAndroidDecoders.add(info.path);
     reader.dispose();
     this.readers.delete(layer.elementId);
-    return this.video(info, layer, previewLongSide, readerBudget);
+    return this.video(info, layer, previewLongSide, readerBudget, sourceFrames);
+  }
+
+  /** The layer's picture, and the other moments its effects want: earliest first, so the decoder only moves forward. */
+  private async moments(reader: VideoReader, layer: MediaLayer, sourceFrames: number): Promise<TextureInfo | null> {
+    const before = (seconds: number) => layer.reversed && seconds > layer.sourceInSourceSeconds;
+    let main: TextureInfo | null = null;
+    const wanted = pickFrames(layer.sourceFrames ?? [], sourceFrames);
+    reader.releaseMoments();
+    for (const m of [...wanted, { offset: null, sourceSeconds: layer.sourceSeconds }].sort((a, b) => a.sourceSeconds - b.sourceSeconds)) {
+      if (m.offset === null) main = await reader.textureAt(m.sourceSeconds, before(m.sourceSeconds));
+      else {
+        const texture = await reader.momentAt(m.sourceSeconds, before(m.sourceSeconds));
+        if (texture) this.momentTextures.set(`${layer.elementId}:${m.offset}`, texture);
+      }
+    }
+    return main;
   }
 
   private androidDecoder(info: MediaInfo): AndroidDecoder | undefined {
@@ -344,11 +409,12 @@ export class MediaManager implements SceneResources {
     if (info.videoCodec === "hevc") return "hevc_mediacodec";
   }
 
-  /** Decode every frame a scene needs. */
-  async prepare(layers: MediaLayer[], previewLongSide = Infinity): Promise<string[]> {
+  /** Decode every frame a scene needs. `sourceFrames`: how many other moments effects may use; fewer is faster. */
+  async prepare(layers: MediaLayer[], previewLongSide = Infinity, sourceFrames = Infinity): Promise<string[]> {
     this.tick++;
     this.frameTextures.clear();
     this.maskTextures.clear();
+    this.momentTextures.clear();
     const warnings: string[] = [];
     const activeReaders = new Set<string>();
     for (const layer of layers) {
@@ -394,10 +460,10 @@ export class MediaManager implements SceneResources {
           const proxy = info.editingProxy;
           tex = null;
           if (proxy && !this.unavailableProxies.has(proxy.path) && fs.existsSync(proxy.path)) {
-            tex = await this.video({ ...info, ...proxy, videoCodec: "h264" }, layer, previewLongSide, readerBudget).catch(() => null);
+            tex = await this.video({ ...info, ...proxy, videoCodec: "h264" }, layer, previewLongSide, readerBudget, sourceFrames).catch(() => null);
             if (!tex) this.unavailableProxies.add(proxy.path);
           }
-          tex ??= await this.video(info, layer, previewLongSide, readerBudget);
+          tex ??= await this.video(info, layer, previewLongSide, readerBudget, sourceFrames);
         }
         if (tex) this.frameTextures.set(layer.elementId, tex);
         else warnings.push(`Could not decode a frame for ${layer.elementId}`);
@@ -420,6 +486,11 @@ export class MediaManager implements SceneResources {
 
   media(layer: MediaLayer): TextureInfo | null {
     return this.frameTextures.get(layer.elementId) ?? null;
+  }
+
+  frame(layer: MediaLayer, offset: number): TextureInfo | null {
+    // A still picture looks the same at every moment.
+    return this.momentTextures.get(`${layer.elementId}:${offset}`) ?? (layer.mediaKind === "image" ? this.media(layer) : null);
   }
 
   mask(layer: MediaLayer, instanceId: string): TextureInfo | null {

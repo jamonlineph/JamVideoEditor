@@ -10,16 +10,16 @@ These are original recreations from the written descriptions. Statuses come from
 
 ## Totals
 
-| Catalog | In Edits | Named | Have | Tune | New | Unnamed |
-|---|---:|---:|---:|---:|---:|---:|
-| Caption styles | 39 | 39 | 3 | 6 | 30 | 0 |
-| Text presets | 35 | 34 | 0 | 2 | 32 | 1 |
-| Text animations | 77 | 36 | 8 | 6 | 22 | 41 |
-| Video effects | 148 | 61 | 5 | 7 | 49 | 87 |
-| Cutout effects | 13 | 13 | 2 | 0 | 11 | 0 |
-| Transitions | 51 | 49 | 9 | 4 | 36 | 2 |
-| Filters | 80 | 41 | 6 | 8 | 27 | 39 |
-| **Total** | **443** | **273** | **33** | **33** | **207** | **170** |
+| Catalog | In Edits | Named | Done | Have | Tune | New | Unnamed |
+|---| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Caption styles | 39 | 39 | 0 | 3 | 6 | 30 | 0 |
+| Text presets | 35 | 34 | 0 | 0 | 2 | 32 | 1 |
+| Text animations | 77 | 36 | 0 | 8 | 6 | 22 | 41 |
+| Video effects | 148 | 61 | 0 | 5 | 7 | 49 | 87 |
+| Cutout effects | 13 | 13 | 0 | 2 | 0 | 11 | 0 |
+| Transitions | 51 | 49 | 49 | 0 | 0 | 0 | 2 |
+| Filters | 80 | 41 | 0 | 6 | 8 | 27 | 39 |
+| **Total** | **443** | **273** | **49** | **24** | **29** | **171** | **170** |
 
 ## Caption styles
 
@@ -422,12 +422,12 @@ Task: [T101](tasks/T101-transitions-zoom-and-slide-pan-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Zoom | Have | `zoom_in` | As is |
-| Zoom out | Have | `zoom_out` | As is |
-| Zoom bounce | New |  | Zoom with overshoot |
-| In and out | New |  | Zoom into A, out of B |
-| Zoom shake | New |  | Zoom with shake |
-| Zoom ripple | New |  | Zoom with ripple warp |
+| Zoom | Done | `zoom_in` | As is |
+| Zoom out | Done | `zoom_out` | As is |
+| Zoom bounce | Done | `zoom_bounce` | Zoom with overshoot |
+| In and out | Done | `in_and_out` | Zoom into A, out of B |
+| Zoom shake | Done | `zoom_shake` | Zoom with shake |
+| Zoom ripple | Done | `zoom_ripple` | Zoom with ripple warp |
 
 ### Slide & Pan
 
@@ -435,16 +435,16 @@ Task: [T101](tasks/T101-transitions-zoom-and-slide-pan-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Slide up | Tune | `push_up` | Same push; adds easing |
-| Slide down | New |  | Push down |
-| Slide left | Tune | `push_left` | Same push; adds easing |
-| Slide right | New |  | Push right |
-| Slide bounce | New |  | Push with settle |
-| Quick pan | Have | `whip_pan` | As is |
-| Pan left | Tune | `whip_pan` | Direction parameter, smoother |
-| Pan right | New |  | Same, right |
-| Pan up | New |  | Same, up |
-| Pan down | New |  | Same, down |
+| Slide up | Done | `smooth_slide_up` | Push with easing and motion blur |
+| Slide down | Done | `smooth_slide_down` | Push down |
+| Slide left | Done | `smooth_slide_left` | Push with easing and motion blur |
+| Slide right | Done | `smooth_slide_right` | Push right |
+| Slide bounce | Done | `slide_bounce` | Push with settle |
+| Quick pan | Done | `whip_pan` | As is |
+| Pan left | Done | `pan_left` | Direction parameter, smoother |
+| Pan right | Done | `pan_right` | Same, right |
+| Pan up | Done | `pan_up` | Same, up |
+| Pan down | Done | `pan_down` | Same, down |
 
 ### Flash
 
@@ -452,11 +452,11 @@ Task: [T102](tasks/T102-transitions-flash-soft-and-wipe-shape-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Exposure | Tune | `flash` | Blow out highlights instead of a white mix |
-| Flare | New |  | Flare sweep over the cut |
-| Light wipe | New |  | Light band reveals B |
-| Blink | New |  | Eyelid-shaped black close and open |
-| Flicker | New |  | Alternating frames of A and B |
+| Exposure | Done | `exposure` | Blow out highlights instead of a white mix |
+| Flare | Done | `flare` | Flare sweep over the cut |
+| Light wipe | Done | `light_wipe` | Light band reveals B |
+| Blink | Done | `blink` | Eyelid-shaped black close and open |
+| Flicker | Done | `flicker` | Alternating frames of A and B |
 
 ### Soft
 
@@ -464,9 +464,9 @@ Task: [T102](tasks/T102-transitions-flash-soft-and-wipe-shape-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Dissolve | Have | `dissolve` | As is |
-| Fade | Have | `fade_black` | As is |
-| Blur | Have | `blur_dissolve` | As is |
+| Dissolve | Done | `dissolve` | As is |
+| Fade | Done | `fade_black` | As is |
+| Blur | Done | `blur_dissolve` | As is |
 
 ### Wipe & Shape
 
@@ -474,16 +474,16 @@ Task: [T102](tasks/T102-transitions-flash-soft-and-wipe-shape-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Wipe up | New |  | Angle parameter on the wipe shader |
-| Wipe down | New |  | Same |
-| Wipe left | Have | `wipe_left` | As is |
-| Wipe right | New |  | Same as Wipe up |
-| Circle in | New |  | Iris closes on A |
-| Circle out | Have | `circle_reveal` | As is |
-| Oval in | New |  | Elliptical iris, closing |
-| Oval out | New |  | Elliptical iris, opening |
-| Clock wipe | New |  | Angle sweep |
-| Reveal | New |  | Soft-edged directional reveal |
+| Wipe up | Done | `wipe_up` | Angle parameter on the wipe shader |
+| Wipe down | Done | `wipe_down` | Same |
+| Wipe left | Done | `wipe_left` | As is |
+| Wipe right | Done | `wipe_right` | Same as Wipe up |
+| Circle in | Done | `circle_in` | Iris closes on A |
+| Circle out | Done | `circle_reveal` | As is |
+| Oval in | Done | `oval_in` | Elliptical iris, closing |
+| Oval out | Done | `oval_out` | Elliptical iris, opening |
+| Clock wipe | Done | `clock_wipe` | Angle sweep |
+| Reveal | Done | `reveal` | Soft-edged directional reveal |
 
 ### Trend / Stylized
 
@@ -491,21 +491,21 @@ Task: [T103](tasks/T103-transitions-trend-stylized-group.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Cube | New |  | Two perspective faces |
-| Spin | Have | `spin` | As is |
-| Swirl | New |  | Vortex warp |
-| Checkerboard | New |  | Tiles flip in sequence |
-| Slideshow | New |  | Stacked frames push and flip |
-| Pixel | New |  | Pixelate A, de-pixelate B |
-| Datamosh | New |  | Block motion smear (needs the frame history pass) |
-| Morph | New |  | Flow-guided warp; falls back to a noise warp |
-| Ripple | New |  | Concentric water warp |
-| Rotate warp | New |  | Twist with rotation |
-| Scanner horizontal | New |  | Scan bar, horizontal |
-| Scanner vertical | New |  | Scan bar, vertical |
-| Pan around | New |  | Panoramic wrap |
-| Horizontal stretch | New |  | Elastic stretch on x |
-| Vertical stretch | New |  | Elastic stretch on y |
+| Cube | Done | `cube` | Two perspective faces |
+| Spin | Done | `spin` | As is |
+| Swirl | Done | `swirl` | Vortex warp |
+| Checkerboard | Done | `checkerboard` | Tiles flip in sequence |
+| Slideshow | Done | `slideshow` | Stacked frames push and flip |
+| Pixel | Done | `pixel` | Pixelate A, de-pixelate B |
+| Datamosh | Done | `datamosh` | Block motion smear (needs the frame history pass) |
+| Morph | Done | `morph` | Warp guided by where the clips differ in brightness, plus noise; not true motion tracking |
+| Ripple | Done | `ripple` | Concentric water warp |
+| Rotate warp | Done | `rotate_warp` | Twist with rotation |
+| Scanner horizontal | Done | `scanner_horizontal` | Scan bar, horizontal |
+| Scanner vertical | Done | `scanner_vertical` | Scan bar, vertical |
+| Pan around | Done | `pan_around` | Panoramic wrap |
+| Horizontal stretch | Done | `horizontal_stretch` | Elastic stretch on x |
+| Vertical stretch | Done | `vertical_stretch` | Elastic stretch on y |
 
 **2 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
 

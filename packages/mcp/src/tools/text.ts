@@ -29,7 +29,7 @@ import {
 } from "@jamcut/core";
 import { expandHome, importUserFont, listUserFonts, removeUserFont, uniquePath } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
-import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, resolveElementIds, round } from "./common.js";
+import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, resolveElementIds, round, used } from "./common.js";
 
 const animRef = z.object({ id: z.string(), durationSeconds: z.number().positive().max(10).optional() });
 
@@ -104,7 +104,7 @@ export const textTools = [
     name: "setTextStyle",
     title: "Set text style",
     category: "text",
-    description: "Change style fields of text elements or caption overrides. Pass elementIds for one edit across a selection, or reset to restore each element's current preset or default style.",
+    description: "Change style fields of text elements or caption overrides. Pass elementIds for one edit across a selection, or reset to restore each element's current preset or default style. gradient, extraShadows, outerStroke, texture, letterTilt and letterOffset add richer looks; null takes one off.",
     input: TextStyleSchema.partial().extend({ elementId: z.string().optional(), elementIds: z.array(z.string()).min(1).optional(), reset: z.boolean().optional(), expectedVersion }),
     handler: ({ elementId, elementIds, reset, expectedVersion: ev, ...patch }, ctx) => {
       if (reset && Object.keys(patch).length) throw new EditError("INVALID_ARGUMENT", "Reset takes no style fields");
@@ -297,6 +297,7 @@ export const textTools = [
       const style = getCatalogItem("captionStyles", a.styleId);
       const ids = captionIds(ctx, a.elementIds);
       if (!ids.length) throw new EditError("INVALID_ARGUMENT", "There are no captions to style");
+      used(ctx, "captionStyles", a.styleId);
       const highlight = a.usePresetHighlight ? (style.data as { highlightColor: string }).highlightColor : undefined;
       return mutate(ctx, `Caption style ${style.name}`, (c) => setCaptionStyle(c, ids, a.styleId, a.overrides as Partial<TextStyle> | undefined, highlight), { expectedVersion: a.expectedVersion }, () => ({ styled: ids.length }));
     },

@@ -9,22 +9,22 @@ import { type Args, run, Select, ColorField, Title } from "./controls.js";
 
 // The inspector with nothing selected: canvas, ripple, brief, speakers and transcript edits.
 
-export function ProjectPanel({ project }: { project: Project }) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
+export function ProjectPanel({ project, startOpen = false }: { project: Project; startOpen?: boolean }) {
+  const [settingsOpen, setSettingsOpen] = useState(startOpen);
   const [brief, setBrief] = useState(project.brief);
   useEffect(() => setBrief(project.brief), [project.brief]);
   return (
     <div className="inspector">
-      <div className="head">
+      {!startOpen && <div className="head">
         <div className="inspector-heading"><EditorIcon name="inspector" /> {t("Inspector")}</div>
-      </div>
+      </div>}
       {!settingsOpen ? <div className="inspector-empty">
         <EditorIcon name="timeline" />
         <strong>{t("Select a clip")}</strong>
         <button className="ghost" onClick={() => setSettingsOpen(true)}>{t("Project settings")}</button>
       </div> : <>
       <div className="pane">
-        <button className="ghost inspector-back" onClick={() => setSettingsOpen(false)}><EditorIcon name="back" /> {t("Project settings")}</button>
+        {!startOpen && <button className="ghost inspector-back" onClick={() => setSettingsOpen(false)}><EditorIcon name="back" /> {t("Project settings")}</button>}
         <Title>{t("Canvas")}</Title>
         <Select label={t("Aspect")} value={project.canvas.aspectRatio} options={[...ASPECT_RATIOS]} onChange={(v) => run("setCanvas", { aspectRatio: v })} />
         <Select label={t("Resolution")} value={project.canvas.resolution} options={["720p", "1080p", "4K"]} onChange={(v) => run("setCanvas", { resolution: v })} />

@@ -9,6 +9,7 @@ import {
   type Element,
   type Project,
 } from "@jamcut/core";
+import type { LibraryKind } from "@jamcut/engine";
 import type { ToolContext } from "../defineTool.js";
 
 export const expectedVersion = z
@@ -54,6 +55,12 @@ export function element(ctx: ToolContext, id?: string): Element {
   const el = ctx.host.project.elements[resolved];
   if (!el) throw new EditError("ELEMENT_NOT_FOUND", `No element with id "${resolved}"`, { elementId: resolved });
   return el;
+}
+
+/** Put a look or sound that was just applied at the top of Recents, and pass the result on. */
+export function used<T>(ctx: ToolContext, kind: LibraryKind, id: string, result?: T): T {
+  ctx.host.markUsed(kind, id);
+  return result as T;
 }
 
 /** Run a mutation and shape the standard result. */

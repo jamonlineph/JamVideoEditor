@@ -20,6 +20,7 @@ import { ui } from "../uiStore.js";
 import { useState } from "react";
 import { EditorIcon } from "../EditorIcon.js";
 import { HslPanel, CurvesPanel, ColorWheel } from "./ColorPanels.js";
+import { TransitionSettings } from "./TransitionSettings.js";
 import { EffectsPanel } from "./EffectsPanel.js";
 import { KeyframesPanel } from "./KeyframesPanel.js";
 import { StabilizePanel } from "./StabilizePanel.js";
@@ -351,12 +352,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       if (!onMain) return <div className="muted small">{t("Transitions go between main-track clips.")}</div>;
       return (
         <>
-          {next && (
-            <>
-              <Slider reset={0.5} label={t("Duration")} value={next.durationSeconds} min={0.1} max={2} step={0.05} format={(v) => `${v.toFixed(2)}s`} onCommit={(v) => call("addTransition", { fromElementId: elementId, type: next.type, durationSeconds: v })} />
-              <button onClick={() => run("addTransition", { fromElementId: elementId, type: "none" })}>{t("Remove")}</button>
-            </>
-          )}
+          {next && <TransitionSettings transition={next} />}
           <PreviewTiles kind="transition" items={TRANSITIONS_CATALOG} active={next?.type ?? "none"} onPick={(t) => run("addTransition", { fromElementId: elementId, type: t })} />
         </>
       );

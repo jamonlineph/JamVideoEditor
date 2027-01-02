@@ -62,6 +62,16 @@ export function applyLut(ctx: EditContext, el: Element, lut: { id: string; cubeP
 
 type WithEffects = Extract<Element, { effects: EffectInstance[] }>;
 
+/** Take every effect off an element, with the keyframes that drive them. */
+export function clearEffects(ctx: EditContext, el: Element) {
+  if (!("effects" in el)) throw new EditError("INVALID_ELEMENT_TYPE", `Element ${el.id} (${el.type}) cannot have effects`);
+  assertUnlocked(ctx.draft, el);
+  if (!el.effects.length) return;
+  el.effects = [];
+  for (const prop of Object.keys(el.keyframes) as (keyof typeof el.keyframes)[]) if (prop.startsWith("effect.")) delete el.keyframes[prop];
+  ctx.touch(el.id);
+}
+
 export function applyEffect(
   ctx: EditContext,
   el: Element,

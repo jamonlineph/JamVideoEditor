@@ -132,3 +132,20 @@ export function capturePointer(el: Element, pointerId: number) {
     /* not an active pointer */
   }
 }
+
+/** Narrow and tall enough for the phone layout: preview, timeline, then a toolbar at the bottom. */
+export const PHONE_LAYOUT = "(max-width: 1000px) and (min-height: 496px)";
+
+/** Whether a media query matches, kept up to date while the window is resized. */
+export function useMedia(query: string) {
+  return useSyncExternalStore((fn) => {
+    const media = matchMedia(query);
+    media.addEventListener("change", fn);
+    return () => media.removeEventListener("change", fn);
+  }, () => matchMedia(query).matches);
+}
+
+/** Show the selected clip's settings, also where they are closed by default (phones). */
+export function showInspector() {
+  window.dispatchEvent(new Event("jamcut-inspect"));
+}

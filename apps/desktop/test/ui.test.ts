@@ -161,6 +161,68 @@ describe("desktop app", () => {
     await shot("previews");
   }, 90_000);
 
+  it("saves looks, applies one to every clip, and puts looks on a layer when nothing is selected", async () => {
+    const before = await project();
+    const colored = Object.values(before.elements).filter((e) => "color" in e).map((e) => e.id as string);
+    const main = await mainIds();
+    expect(main.length).toBeGreaterThanOrEqual(2);
+    const filterOf = async (id: string) => ((await project()).elements[id].color as { filter?: { id: string; intensity: number } }).filter;
+    const version = () => app.eval<number>(`window.jamcut.live.state.version`);
+    const tile = (kind: string, id: string) => `.dock .tile.preview[data-preview="${kind}:${id}"]`;
+    const click = (sel: string) => app.eval(`document.querySelector('${sel}').click()`);
+    const shown = (kind: string) => app.eval<string[]>(`[...document.querySelectorAll('.dock .tile.preview[data-preview^="${kind}:"]')].map((x) => x.dataset.preview.split(":")[1])`);
+
+    await app.eval(clickButton("Filters", ".dock .chips"));
+    const [first, second] = (await shown("filter")).slice(0, 2);
+
+    // Saved: in the library, in the settings file, and for agents.
+    await click(`${tile("filter", second)} .save-item`);
+    await app.waitFor(`!!document.querySelector('${tile("filter", second)} .save-item.on')`);
+    expect(await app.eval(clickButton("Saved", ".library-groups"))).toBe(true);
+    await expect.poll(() => shown("filter")).toEqual([second]);
+    expect(JSON.parse(fs.readFileSync(path.join(ws, "settings.json"), "utf8")).saved.filters).toEqual([second]);
+    expect((await agent.call<{ saved: { filters: string[] } }>("appState")).saved.filters).toEqual([second]);
+    expect(await project()).toEqual(before);
+
+    // Apply to all copies the strength, and is one undo step.
+    await app.call("setSelection", { elementIds: [main[0]] });
+    await app.waitFor(`document.querySelector(".library-target")?.textContent.includes("Applies to")`);
+    await click(tile("filter", second));
+    await expect.poll(() => filterOf(main[0])).toMatchObject({ id: second });
+    await app.call("applyFilter", { elementId: main[0], filterId: second, intensity: 40 });
+    await app.waitFor(`!document.querySelector(".library-target button:nth-child(2)").disabled`);
+    const v = await version();
+    expect(await app.eval(clickButton("Apply to all", ".library-target"))).toBe(true);
+    await expect.poll(async () => Promise.all(colored.map(filterOf))).toEqual(colored.map(() => ({ id: second, intensity: 40 })));
+    expect(await version()).toBe(v + 1);
+    await app.call("undo");
+    await app.eval(clickButton("None", ".library-target"));
+    await expect.poll(() => filterOf(main[0])).toBeUndefined();
+
+    // Nothing selected: a layer at the playhead takes the look, and the next pick changes that layer.
+    await app.call("setSelection", { elementIds: [] });
+    await app.waitFor(`document.querySelector(".library-target")?.textContent.includes("Nothing selected")`);
+    await app.eval(clickButton("All", ".library-groups"));
+    await app.waitFor(`!!document.querySelector('${tile("filter", first)}')`);
+    const count = Object.keys((await project()).elements).length;
+    const layers = async () => Object.values((await project()).elements).filter((e) => e.type === "adjustment") as { id: string; color: { filter?: { id: string } } }[];
+    await click(tile("filter", first));
+    await expect.poll(async () => (await layers()).map((l) => l.color.filter?.id)).toEqual([first]);
+    await app.waitFor(`document.querySelector(".library-target")?.textContent.includes("Applies to")`);
+    await click(tile("filter", second));
+    await expect.poll(async () => (await layers()).map((l) => l.color.filter?.id)).toEqual([second]);
+    expect(Object.keys((await project()).elements)).toHaveLength(count + 1);
+
+    // Recent: newest first, without repeats.
+    expect(await app.eval(clickButton("Recent", ".library-groups"))).toBe(true);
+    await expect.poll(async () => (await shown("filter")).slice(0, 2)).toEqual([second, first]);
+
+    // Back to how the project was.
+    for (let i = 0; i < 12 && JSON.stringify((await project()).elements) !== JSON.stringify(before.elements); i++) await app.call("undo");
+    await expect.poll(project).toEqual(before);
+    await app.call("saveLibraryItem", { kind: "filters", id: second, saved: false });
+  });
+
   it("double-clicking a slider restores its default", async () => {
     const [first] = await mainIds();
     await app.call("setSelection", { elementIds: [first] });
@@ -178,6 +240,51 @@ describe("desktop app", () => {
     await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].transform.scale > 2`);
     await app.eval(`${scaleInput}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
     await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].transform.scale === 1`);
+  });
+
+  it("changes the direction of a wipe in the inspector", async () => {
+    const [first] = await mainIds();
+    await app.call("addTransition", { fromElementId: first, type: "wipe_left" });
+    await app.call("setSelection", { elementIds: [first] });
+    expect(await app.eval(clickButton("Effects", ".inspector-tabs"))).toBe(true);
+    await app.waitFor(`document.querySelector(".panel-list")?.textContent.includes("Transitions")`);
+    expect(await app.eval(clickButton("Transitions", ".panel-list"))).toBe(true);
+    await app.waitFor(`[...document.querySelectorAll(".inspector .field label")].some((l) => l.textContent === "Direction")`);
+    expect(await app.eval(setSlider("Direction", 90))).toBe(true);
+    const tr = `window.jamcut.live.state.project.transitions[0]`;
+    await app.waitFor(`${tr}.params?.angle === 90`);
+    expect(await app.eval(setSlider("Softness", 40))).toBe(true);
+    await app.waitFor(`${tr}.params.softness === 40 && ${tr}.params.angle === 90`);
+    await app.call("addTransition", { fromElementId: first, type: "none" });
+  });
+
+  it("drags a transition longer as one undo step, and puts it on every cut", async () => {
+    const [first] = await mainIds();
+    await app.call("addTransition", { fromElementId: first, type: "pan_left", durationSeconds: 0.2, params: { blur: 40 } });
+    const length = () => app.eval<number>(`window.jamcut.live.state.project.transitions.find((x) => x.fromElementId === ${JSON.stringify(first)})?.durationSeconds ?? 0`);
+    await app.waitFor(`!!document.querySelector(".tr-end.r")`);
+    await app.eval(`document.querySelector(".tr-end.r").scrollIntoView({ inline: "center" }); 0`);
+    const at = await app.eval<{ x: number; y: number }>(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.querySelector(".tr-end.r").getBoundingClientRect())`);
+    const version = await app.eval<number>(`window.jamcut.live.state.version`);
+    const mouse = (type: string, x: number) => app.cdp("Input.dispatchMouseEvent", { type, x, y: at.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await mouse("mousePressed", at.x);
+    for (const d of [4, 8, 12]) await mouse("mouseMoved", at.x + d);
+    await app.waitFor(`!!document.querySelector(".tr-length")`);
+    expect(await length()).toBe(0.2);
+    await mouse("mouseReleased", at.x + 12);
+    await expect.poll(length).toBeGreaterThan(0.21);
+    expect(await app.eval<number>(`window.jamcut.live.state.version`)).toBe(version + 1);
+    expect(await app.eval(`window.jamcut.live.state.project.transitions[0].params.blur`)).toBe(40);
+    await app.call("undo");
+    await expect.poll(length).toBe(0.2);
+
+    await app.call("setSelection", { elementIds: [first] });
+    await app.waitFor(`[...document.querySelectorAll(".inspector button")].some((b) => b.textContent === "Apply to all cuts")`);
+    expect(await app.eval(clickButton("Apply to all cuts", ".inspector"))).toBe(true);
+    const cuts = (await mainIds()).length - 1;
+    await expect.poll(() => app.eval<number>(`window.jamcut.live.state.project.transitions.filter((x) => x.type === "pan_left" && x.params?.blur === 40).length`)).toBe(cuts);
+    await app.call("undo");
+    await app.call("addTransition", { fromElementId: first, type: "none" });
   });
 
   it("changes several selected clips as one undo step", async () => {
@@ -307,6 +414,26 @@ describe("desktop app", () => {
     })()`);
     await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].style.fontSizeNorm === 0.1`);
     expect(await app.eval<number>("window.jamcut.live.state.version")).toBe(before + 1);
+
+    // A gradient on and off, from its switch.
+    const gradient = () => app.eval<{ colors: string[] } | undefined>(`window.jamcut.live.state.project.elements[${titleId}].style.gradient`);
+    const toggle = `[...document.querySelectorAll(".text-style-effect-toggle")].find((l) => l.textContent === "Color the letters with a gradient").querySelector("input").click()`;
+    await app.eval(toggle);
+    await expect.poll(async () => (await gradient())?.colors.length).toBe(2);
+    await app.eval(toggle);
+    await expect.poll(async () => (await gradient()) ?? null).toBe(null);
+
+    // Renaming the clip from the top of the inspector.
+    await app.eval(`document.querySelector(".inspector-selection-name").click()`);
+    await app.waitFor(`!!document.querySelector(".inspector-name-input")`);
+    await app.eval(`(() => {
+      const input = document.querySelector(".inspector-name-input");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Opening title");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    })()`);
+    await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].name === "Opening title"`);
   });
 
   it("cuts a multicam clip between angles from the inspector and the number keys", async () => {

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { EngineHost, visionBackend } from "@jamcut/engine";
+import { EngineHost, loadSettings, visionBackend } from "@jamcut/engine";
 import { validateProject } from "@jamcut/core";
 import { allTools, createMcpServer, unwrap } from "../src/index.js";
 import { MEDIA_DIR, canSpeak, haveWhisper, transcriptionReady, rgbAt, speakerFixtures, speechClip, tempWorkspace, testMedia, visionFixtures } from "../../engine/test/media.js";
@@ -76,6 +76,75 @@ describe("MCP tool surface", () => {
     expect(e2.error.code).toBe("PROJECT_NOT_FOUND");
   });
 
+  it("applies looks to several clips at once, remembers what was used, and saves items", async () => {
+    const { projectId } = await call("newProject", { name: "Looks" });
+    const media = testMedia();
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push((await call("addMedia", { path: media.clipA })).elementId);
+    const colors = () => ids.map((id) => (host.project.elements[id] as { color: { filter?: { id: string }; lut?: { id: string } } }).color);
+    const effects = (id: string) => (host.project.elements[id] as { effects: { effectId: string }[] }).effects.map((e) => e.effectId);
+    const step = async (name: string, args: Record<string, unknown>) => {
+      const v = host.session.version;
+      await call(name, args);
+      expect(host.session.version).toBe(v + 1);
+    };
+    await step("applyFilter", { elementIds: ids, filterId: "moody", intensity: 40 });
+    expect(colors().map((c) => c.filter)).toEqual(ids.map(() => ({ id: "moody", intensity: 40 })));
+    await step("applyLUT", { elementIds: ids, lutId: "sony_slog3_sgamut3_to_rec709" });
+    expect(colors().every((c) => c.lut?.id === "sony_slog3_sgamut3_to_rec709")).toBe(true);
+    await step("applyEffect", { elementIds: ids, effectId: "glow" });
+    await call("applyEffect", { elementId: ids[0], effectId: "blur" });
+    expect(ids.map(effects)).toEqual([["glow", "blur"], ["glow"], ["glow"]]);
+    await step("applyEffect", { elementIds: ids, effectId: "none" });
+    expect(ids.map(effects)).toEqual([[], [], []]);
+    await step("addTransition", { everyCut: true, type: "dissolve", durationSeconds: 0.3 });
+    expect(host.project.transitions.map((t) => [t.fromElementId, t.type])).toEqual([[ids[0], "dissolve"], [ids[1], "dissolve"]]);
+    await step("addTransition", { everyCut: true, type: "none" });
+    expect(host.project.transitions).toEqual([]);
+    const { elementId: layer } = await call("addAdjustmentLayer", { start: 0, duration: 1, effectId: "vignette" });
+    expect(effects(layer)).toEqual(["vignette"]);
+
+    const state = await call("appState");
+    expect(state.recent).toMatchObject({ filters: ["moody"], luts: ["sony_slog3_sgamut3_to_rec709"], effects: ["vignette", "blur", "glow"], transitions: ["dissolve"] });
+    const v = host.session.version;
+    await call("saveLibraryItem", { kind: "filters", id: "moody" });
+    await call("saveLibraryItem", { kind: "effects", id: "glow" });
+    expect((await call("saveLibraryItem", { kind: "effects", id: "glow", saved: false })).saved).toEqual([]);
+    await expect(call("saveLibraryItem", { kind: "filters", id: "nope" })).rejects.toThrow();
+    await expect(call("saveLibraryItem", { kind: "sounds", id: "music/../../settings.json" })).rejects.toThrow();
+    expect(host.session.version).toBe(v);
+    // Kept in the workspace, so they are there after a restart.
+    expect(loadSettings(host.paths).saved.filters).toEqual(["moody"]);
+    await call("closeProject");
+    await call("deleteProject", { projectId });
+  });
+
+  it("reaches what only the device can do through the open editor", async () => {
+    expect(await call("deviceFeatures")).toEqual({ device: null, features: [] });
+    const file = path.join(host.paths.root, "share me.txt");
+    fs.writeFileSync(file, "hello");
+    await callError("shareFile", { path: file });
+
+    const asked: { command: string; args: Record<string, unknown> }[] = [];
+    const detach = host.attachUi(({ id, command, args }) => {
+      asked.push({ command, args });
+      const answers: Record<string, unknown> = { deviceFeatures: { device: "android", features: ["share", "save"] }, checkDeviceLink: { result: { editor: true, other: false } }, shareFile: { result: true }, saveToDevice: { result: "Movies/JamCut Studio" } };
+      host.resolveUi(id, command in answers, answers[command]);
+    });
+    try {
+      expect(await call("deviceFeatures", { checkLink: true })).toEqual({ device: "android", features: ["share", "save"], link: { editor: true, other: false } });
+      await call("shareFile", { path: file });
+      expect(await call("saveToDevice", { path: file })).toEqual({ folder: "Movies/JamCut Studio" });
+      expect(asked.slice(2)).toEqual([{ command: "shareFile", args: { path: file } }, { command: "saveToDevice", args: { path: file } }]);
+      // Only files of the workspace leave it.
+      await callError("shareFile", { path: "/etc/hostname" });
+      await callError("saveToDevice", { path: path.join(host.paths.root, "missing.mp4") });
+      expect(asked).toHaveLength(4);
+    } finally {
+      detach();
+    }
+  });
+
   it("composes caption edits in scope and replaces or resets presets in one undo step", async () => {
     const { projectId } = await call("newProject", { name: "Styling" });
     const { elementId: title } = await call("addText", { text: "Title", start: 0, duration: 2, presetId: "label_black" });
@@ -101,6 +170,9 @@ describe("MCP tool surface", () => {
     expect(host.project.elements[second]).toMatchObject({ styleId: "clean" });
     await call("setTextStyle", { elementIds: [first], color: "#ABCDEF" });
     await call("setCaptionHighlightColor", { elementIds: [first], color: "#123456" });
+    const rich = { gradient: { colors: ["#FF0000", "#0000FF"], angle: 90 }, texture: { type: "metal", amount: 60 } };
+    await call("setTextStyle", { elementIds: [first], ...rich });
+    expect(host.project.elements[first]).toMatchObject({ styleOverrides: rich });
     await call("setTextStyle", { elementIds: [first], reset: true });
     expect(host.project.elements[first]).toMatchObject({ styleId: "bold", styleOverrides: {}, highlightColor: "#FFE14D" });
 
@@ -240,6 +312,9 @@ describe("MCP tool surface", () => {
     await call("trimEnd", { elementId: right, time: host.project.elements[right].start + 1.8 });
     expect((await call("slipClip", { elementId: right, deltaSourceSeconds: 0.1 })).appliedDeltaSourceSeconds).toBeCloseTo(0.1);
     const tr = await call("addTransition", { fromElementId: clipA, type: "dissolve", durationSeconds: 0.2 });
+    const wipe = await call("addTransition", { fromElementId: clipA, type: "wipe_left", durationSeconds: 0.2, params: { angle: 90 }, easing: "overshoot" });
+    expect(wipe.transition).toMatchObject({ params: { angle: 90 }, easing: "overshoot" });
+    await call("addTransition", { fromElementId: clipA, type: "dissolve", durationSeconds: 0.2 });
     expect(tr.transition.durationSeconds).toBeCloseTo(0.2);
 
     // Arrangement.

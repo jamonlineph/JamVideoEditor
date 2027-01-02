@@ -48,6 +48,15 @@ describe("approved pictures", () => {
     expect(wrong).toEqual([]);
   });
 
+  it("starts every transition on the first clip and ends it on the second", { timeout: 120_000 }, async () => {
+    const ends = (look: Look) => gallery.draw({ ...look, times: [1.5005, 2.4995] });
+    const transitions = looks.filter((l) => l.kind === "transitions");
+    const { small: clips } = await ends(transitions.find((l) => l.item.id === "dissolve")!);
+    const wrong: string[] = [];
+    for (const look of transitions) if (!sameLook(difference(clips, (await ends(look)).small))) wrong.push(look.key);
+    expect(wrong).toEqual([]);
+  });
+
   it("draws the first text after starting with its own font", async () => {
     const fresh = await openGallery();
     try {

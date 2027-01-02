@@ -3,6 +3,7 @@ import { McpConnectionDialog } from "./McpConnectionDialog.js";
 import { Home, Logo } from "./Home.js";
 import { Editor } from "./Editor.js";
 import { live, useLive } from "./live.js";
+import { deviceRequest } from "./device.js";
 import { recorder } from "./recorder.js";
 import { ipcRenderer } from "electron";
 import { t } from "./i18n.js";
@@ -34,9 +35,19 @@ export function App() {
         return recorder.start(args as { start?: number; preRollSeconds?: number });
       }
       if (command === "stopRecording") return recorder.stop();
+      const answer = await deviceRequest(command, args);
+      if (answer !== undefined) return answer;
       throw new Error(`Unknown request ${command}`);
     });
+    // Files another app sent to this one (Android's Share and Open with). They are in the inbox already.
+    const onReceived = (_e: unknown, paths: string[]) => {
+      const project = live.state.project;
+      if (!project) return live.toast("info", t("Added to your Inbox"));
+      void live.run("importToMediaPanel", { paths }).then((r) => r && live.toast("info", t("Added to {name}", { name: project.name })));
+    };
+    ipcRenderer.on("received-files", onReceived);
     return () => {
+      ipcRenderer.off("received-files", onReceived);
       ipcRenderer.off("menu", onMenu);
     };
   }, []);

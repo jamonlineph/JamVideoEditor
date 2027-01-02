@@ -4,7 +4,7 @@
 
 A local-first video editor with a built-in MCP server. Creators edit in the desktop UI, and AI agents inspect and edit the same live composition through MCP tools.
 
-**Status: Phases 1–5.** The composition engine, persistence, a GPU compositor with frame capture, previews and export, audio analysis, word-ID transcript editing, on-device vision, a hands-free autopilot, an MCP server with 195 tools, and the Electron desktop app. Everything is covered by tests, including end-to-end tests that drive the real app window.
+**Status: Phases 1–5.** The composition engine, persistence, a GPU compositor with frame capture, previews and export, audio analysis, word-ID transcript editing, on-device vision, a hands-free autopilot, an MCP server with 199 tools, and the Electron desktop app. Everything is covered by tests, including end-to-end tests that drive the real app window.
 
 ## Install the app
 
@@ -34,6 +34,8 @@ Installers are built by the **Build apps** GitHub Actions workflow on every push
 - **Editing cache:** open **Proxies** in the preview controls or **Editor tools → Editing cache** to generate smaller proxies for supported SDR video such as H.264, HEVC and AV1. The dialog shows storage used by proxies, previews and thumbnails and lets you clear them. Exports use the original media.
 - **Fast Export:** pick **Fast Export · 720p** or **Fast Export · 1080p** for an H.264 MP4 at 30 fps. Android tries an available hardware encoder after a runtime check and falls back to a faster software encoder. The regular export option uses the project's settings.
 - **Export progress** stays in the editor header if you hide the dialog. Reopen **Export** to cancel an active render or download a finished video.
+- **On a phone or an upright tablet** the preview is on top, the timeline under it, and a toolbar at the bottom that changes with what you select. Tap a clip to select it, drag its ends to trim, hold it to pick it up, hold and let go for its menu, and pinch to zoom the timeline. Drag the top of a panel to make it taller.
+- **Share and receive:** a finished export has a **Share** button that opens Android's share sheet, and a video shared to JamCut from another app lands in the open project.
 - **Voiceovers** use the device's microphone (the app asks the first time).
 - **Exports keep going in the background**: while the editor is open the app shows a quiet notification, which keeps Android from pausing it.
 - The models for transcripts, subject detection and speaker detection come with the app (about 150 MB), so they work without internet, also right after installing. Transcripts use whisper.cpp instead when it and its model are installed, which is faster and more accurate.
@@ -219,7 +221,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
   - **Viewport:** the WebGL compositor, the same one export uses. It has on-canvas move, scale and rotate handles, which preview live and commit one undo step on release, plus a 10% grid and the transport.
   - **Inspector:** the 43 tool panels filtered to the selected clip, with sliders that commit on release, keyframe diamonds at the playhead, curves, HSL, wheels, effects, captions and text-to-speech. With nothing selected it shows canvas, ripple, brief and transcript actions.
   - **Titles and captions:** the **Style** inspector has previewed presets, a searchable font picker, and controls for spacing, wrapping, outline, shadow and background. Bebas Neue, Inter, Source Serif 4 and IBM Plex Mono are included for offline editing and export. Caption styles can apply to the current selection or all captions.
-  - **Timeline:** ruler and beat markers, scrubbing, lock, mute and hide per track, move, reorder and trim with snapping, moves between the main track and overlays, waveforms, keyframes and transitions, and zoom with Ctrl or Cmd and the wheel.
+  - **Timeline:** ruler and beat markers, transitions you drag longer or shorter, scrubbing, lock, mute and hide per track, move, reorder and trim with snapping, moves between the main track and overlays, waveforms, keyframes and transitions, and zoom with Ctrl or Cmd and the wheel.
 - **Playback.** Video frames come from the compositor. The player uses short windows of the engine's audio mix, caches them by the audio inputs, and preloads the next window.
 - **Recording and shortcuts.** A teleprompter, and a voiceover recorder with a dB meter and countdown. Agents can start and stop a take with `startVoiceoverRecording` and `stopVoiceoverRecording`. Five shortcut maps: Edits, CapCut, Premiere Pro, Final Cut Pro and DaVinci Resolve.
 - **Languages.** The interface is in English and Spanish (Home → Settings → Language; *Same as the system* follows the computer's language). Strings are written in English and wrapped in `t()` (`apps/desktop/src/ui/i18n.ts`); each language is a catalog that maps the English text to its translation (`src/ui/locales/es.ts`), and anything missing shows in English. Project content, captions, transcripts, tool messages from the engine and toasts are not translated. `apps/desktop/test/i18n.test.ts` fails when a `t()` string has no Spanish entry, so a new label needs its translation. To add a language, add a catalog and an entry in `LANGUAGES`.
@@ -260,7 +262,7 @@ All presets are original to JamCut; no assets are copied from other apps. `npm r
 - 22 text animations
 - 24 filters and 12 adjust presets
 - 16 camera log → Rec.709 LUT entries, plus custom `.cube` files
-- 25 effects and 18 transitions
+- 25 effects and 58 transitions
 - 20 vector stickers and 4 shapes
 - 8 speed-ramp presets
 - 43 inspector tool panels

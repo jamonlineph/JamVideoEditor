@@ -1,4 +1,4 @@
-import { COLOR_GRADE_KEYS, TOOL_PANELS, mainTrack } from "@jamcut/core";
+import { COLOR_GRADE_KEYS, TOOL_PANELS, mainTrack, type Element } from "@jamcut/core";
 import { useState, useSyncExternalStore } from "react";
 import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
 import { t } from "./i18n.js";
@@ -7,33 +7,40 @@ import { MultiPanel } from "./inspector/MultiPanel.js";
 import { PanelBody } from "./inspector/PanelBody.js";
 import { ProjectPanel } from "./inspector/ProjectPanel.js";
 import { openPanel, panelForType, propAt } from "./inspector/controls.js";
-import { selectedElements, useLive } from "./live.js";
+import { live, selectedElements, useLive } from "./live.js";
 import { ui, useUi } from "./uiStore.js";
 
-export function Inspector() {
-  const s = useLive();
-  const activePanel = useUi("panel");
-  const project = s.project!;
-  const sel = selectedElements(s);
-
-  if (sel.length === 0) return <ProjectPanel project={project} />;
-  if (sel.length > 1) return <MultiPanel project={project} ids={sel.map((e) => e.id)} />;
-
-  const el = sel[0];
+/** The sections a clip has, and the panel that is open. The Inspector and the phone toolbar share it. */
+export function clipSections(el: Element, activePanel: string | null, activeTool?: string | null) {
   const styleAliases = ["textFont", "textPreset", "captionStyle"];
   const panels = TOOL_PANELS.filter((p) => p.data.appliesTo.includes(el.type) && !styleAliases.includes(p.id) && !HEADER_ACTIONS.includes(p.id));
   const defaultPanel = el.type === "text" || el.type === "caption" ? "textStyle" : panels[0]?.id;
   // The panel you last opened for this kind of clip; another kind's choice does not carry over
   // (grading several videos keeps Color open, but selecting a title opens its text style).
   const chosen = activePanel && panelForType.get(el.type) === activePanel ? activePanel : undefined;
-  const requestedPanel = chosen ?? s.appState?.activeTool ?? panelForType.get(el.type) ?? defaultPanel;
+  const requestedPanel = chosen ?? activeTool ?? panelForType.get(el.type) ?? defaultPanel;
   const panel = panels.find((p) => p.id === (styleAliases.includes(requestedPanel) ? "textStyle" : requestedPanel)) ?? panels.find((p) => p.id === defaultPanel) ?? panels[0];
-  const onMain = mainTrack(project).elementIds.includes(el.id);
   const tabs = INSPECTOR_TABS.map((t) => ({ ...t, panels: panels.filter((p) => tabOf(p.id, p.category) === t.id) })).filter((t) => t.panels.length);
   const tab = tabs.find((t) => t.panels.some((p) => p.id === panel?.id)) ?? tabs[0];
+  const openTab = (t: (typeof tabs)[number]) => openPanel(el.type, t.panels.find((p) => p.id === lastPanelInTab.get(t.id))?.id ?? t.panels[0].id);
+  return { panel, tabs, tab, openTab };
+}
+
+/** settingsFirst: with nothing selected, show the project settings at once (they have their own button on a phone). */
+export function Inspector({ settingsFirst = false }: { settingsFirst?: boolean }) {
+  const s = useLive();
+  const activePanel = useUi("panel");
+  const project = s.project!;
+  const sel = selectedElements(s);
+
+  if (sel.length === 0) return <ProjectPanel project={project} startOpen={settingsFirst} />;
+  if (sel.length > 1) return <MultiPanel project={project} ids={sel.map((e) => e.id)} />;
+
+  const el = sel[0];
+  const { panel, tabs, tab, openTab } = clipSections(el, activePanel, s.appState?.activeTool);
+  const onMain = mainTrack(project).elementIds.includes(el.id);
   if (panel) lastPanelInTab.set(tab.id, panel.id);
   const choose = (id: string) => openPanel(el.type, id);
-  const openTab = (t: (typeof tabs)[number]) => choose(t.panels.find((p) => p.id === lastPanelInTab.get(t.id))?.id ?? t.panels[0].id);
   return (
     <div className="inspector">
       <div className="head">

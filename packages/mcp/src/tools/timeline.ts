@@ -7,7 +7,9 @@ import {
   addShape,
   addSticker,
   addText,
+  EffectEasingSchema,
   addTransition,
+  applyEffect,
   applyFilter,
   applyLut,
   assertCatalogId,
@@ -44,6 +46,7 @@ import {
   ColorGradeSchema,
   TextStyleSchema,
   type MediaAsset,
+  type Project,
   type TextStyle,
   allElements,
 } from "@jamcut/core";
@@ -52,7 +55,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { runFfmpeg, type EngineHost } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
-import { element, expectedVersion, hexColor, mutate, pageInput, paginate, resolveElementId, round, transformInput } from "./common.js";
+import { element, expectedVersion, hexColor, mutate, pageInput, paginate, resolveElementId, round, transformInput, used } from "./common.js";
 
 async function mediaFrom(ctx: ToolContext, a: { mediaId?: string; path?: string }): Promise<MediaAsset> {
   if (a.mediaId) return requireMedia(ctx.host.project, a.mediaId);
@@ -60,10 +63,13 @@ async function mediaFrom(ctx: ToolContext, a: { mediaId?: string; path?: string 
   throw new EditError("INVALID_ARGUMENT", "Provide mediaId or path");
 }
 
+/** The clips that have another one after them on the main track. */
+const cuts = (project: Project) => project.tracks.find((t) => t.kind === "main")!.elementIds.slice(0, -1);
+
 function referencedMediaIds(ctx: ToolContext): Set<string> {
-  const used = new Set<string>();
-  for (const el of allElements(ctx.host.project)) if ("mediaId" in el) used.add(el.mediaId);
-  return used;
+  const ids = new Set<string>();
+  for (const el of allElements(ctx.host.project)) if ("mediaId" in el) ids.add(el.mediaId);
+  return ids;
 }
 
 export const timelineTools = [
@@ -169,6 +175,8 @@ export const timelineTools = [
     }),
     handler: async (a, ctx) => {
       const media = await mediaFrom(ctx, a);
+      const sound = a.path && path.relative(ctx.host.paths.brand, a.path).split(path.sep).join("/");
+      if (sound && /^(music|sfx)\//.test(sound)) used(ctx, "sounds", sound);
       return mutate(ctx, `Add ${media.name}`, (c) => addMediaToTimeline(c, c.draft.media[media.id], { ...a, transform: a.transform }), { expectedVersion: a.expectedVersion }, (el) => ({ elementId: el.id, mediaId: media.id }));
     },
   }),
@@ -197,26 +205,33 @@ export const timelineTools = [
     name: "addAdjustmentLayer",
     title: "Add adjustment layer",
     category: "timeline",
-    description: "Add an adjustment layer that grades everything below it over [start, start+duration). Optionally set a filter, LUT or grade in the same step.",
+    description: "Add an adjustment layer that grades everything below it over [start, start+duration). Optionally set a filter, LUT, effect or grade in the same step.",
     input: z.object({
       start: z.number().min(0),
       duration: z.number().positive(),
       name: z.string().optional(),
       filterId: z.string().optional(),
       lutId: z.string().optional(),
+      effectId: z.string().optional(),
       grade: ColorGradeSchema.partial().optional().describe("Partial color grade, e.g. {contrast: 20}"),
       expectedVersion,
     }),
     handler: (a, ctx) => {
       if (a.filterId) assertCatalogId("filters", a.filterId);
       if (a.lutId) assertCatalogId("luts", a.lutId);
-      return mutate(ctx, "Add adjustment layer", (c) => {
+      if (a.effectId && (getCatalogItem("effects", a.effectId).data as { requiresSubjectMask: boolean }).requiresSubjectMask) throw new EditError("INVALID_ARGUMENT", `"${a.effectId}" follows a subject, so it needs a video clip (applySubjectEffect)`);
+      const result = mutate(ctx, "Add adjustment layer", (c) => {
         const el = addAdjustmentLayer(c, a);
         if (a.filterId) applyFilter(c, el, a.filterId, 100);
         if (a.lutId) applyLut(c, el, { id: a.lutId, intensity: 100 });
+        if (a.effectId) applyEffect(c, el, { effectId: a.effectId });
         if (a.grade) setColorGrade(c, el, a.grade);
         return el;
       }, { expectedVersion: a.expectedVersion }, (el) => ({ elementId: el.id }));
+      if (a.filterId) used(ctx, "filters", a.filterId);
+      if (a.lutId) used(ctx, "luts", a.lutId);
+      if (a.effectId) used(ctx, "effects", a.effectId);
+      return result;
     },
   }),
   defineTool({
@@ -268,6 +283,7 @@ export const timelineTools = [
     handler: (a, ctx) => {
       const preset = a.presetId ? (getCatalogItem("textPresets", a.presetId).data as { style: Partial<TextStyle> }).style : {};
       const style: Partial<TextStyle> = { ...preset, ...a.style };
+      if (a.presetId) used(ctx, "textPresets", a.presetId);
       return mutate(ctx, "Add text", (c) => addText(c, { ...a, style }), { expectedVersion: a.expectedVersion }, (el) => ({ elementId: el.id, trackId: ctx.host.project.elements[el.id].trackId }));
     },
   }),
@@ -279,20 +295,38 @@ export const timelineTools = [
     input: z.object({ stickerId: z.string(), start: z.number().min(0), duration: z.number().positive(), transform: transformInput.optional(), expectedVersion }),
     handler: (a, ctx) => {
       assertCatalogId("stickers", a.stickerId);
-      return mutate(ctx, "Add sticker", (c) => addSticker(c, a), { expectedVersion: a.expectedVersion }, (el) => ({ elementId: el.id }));
+      return used(ctx, "stickers", a.stickerId, mutate(ctx, "Add sticker", (c) => addSticker(c, a), { expectedVersion: a.expectedVersion }, (el) => ({ elementId: el.id })));
     },
   }),
   defineTool({
     name: "addTransition",
     title: "Add transition",
     category: "timeline",
-    description: "Add/replace the transition at the cut after a main-track clip. Centered on the cut and never longer than the shorter clip; where a clip has no spare footage past the cut its edge frame is held. type \"none\" removes it.",
-    input: z.object({ fromElementId: z.string(), type: z.string(), durationSeconds: z.number().positive().max(5).optional(), expectedVersion }),
+    description: "Add/replace the transition at the cut after a main-track clip. Centered on the cut and never longer than the shorter clip; where a clip has no spare footage past the cut its edge frame is held. type \"none\" removes it. params adjust the settings listCatalog shows for that transition, such as angle (0 right, 90 down, 180 left, 270 up) or softness; changing one keeps the rest.",
+    input: z.object({ fromElementId: z.string().optional(), everyCut: z.boolean().optional().describe("Instead of fromElementId: every cut on the main track, as one undo step"), type: z.string(), durationSeconds: z.number().positive().max(5).optional(), params: z.record(z.string(), z.number()).optional(), easing: EffectEasingSchema.nullable().optional().describe("spring and overshoot swing past the end; null for the default"), expectedVersion }),
     handler: (a, ctx) => {
       const item = findCatalogItem("transitions", a.type);
       if (!item) assertCatalogId("transitions", a.type);
       const dur = a.durationSeconds ?? (item!.data as { defaultDurationSeconds: number }).defaultDurationSeconds ?? 0.5;
-      return mutate(ctx, a.type === "none" ? "Remove transition" : `Add ${item!.name} transition`, (c) => addTransition(c, { fromElementId: a.fromElementId, type: a.type, durationSeconds: dur || 0.5 }), { expectedVersion: a.expectedVersion }, (tr) => ({ transition: tr }));
+      if (!a.fromElementId === !a.everyCut) throw new EditError("INVALID_ARGUMENT", "Pass fromElementId or everyCut");
+      const from = a.everyCut ? cuts(ctx.host.project) : [a.fromElementId!];
+      if (!from.length) throw new EditError("INVALID_ARGUMENT", "The main track has no cut between two clips");
+      return used(ctx, "transitions", a.type, mutate(
+        ctx,
+        a.type === "none" ? "Remove transition" : `Add ${item!.name} transition`,
+        (c) => from.flatMap((id) => {
+          try {
+            return [addTransition(c, { fromElementId: id, type: a.type, durationSeconds: dur || 0.5, params: a.params, easing: a.easing })];
+          } catch (e) {
+            // One cut between very short clips must not stop the rest.
+            if (!a.everyCut || !(e instanceof EditError) || e.code !== "INVALID_RANGE") throw e;
+            c.warn("Cuts between very short clips were left as they are");
+            return [];
+          }
+        }),
+        { expectedVersion: a.expectedVersion },
+        (made) => (a.everyCut ? { transitions: made } : { transition: made[0] }),
+      ));
     },
   }),
   defineTool({

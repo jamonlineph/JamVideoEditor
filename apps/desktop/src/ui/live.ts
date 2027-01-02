@@ -3,6 +3,7 @@ import { applyPatches, enablePatches, type Patch } from "immer";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { pathToFileURL } from "node:url";
 import type { Project } from "@jamcut/core";
+import type { LibraryItems } from "@jamcut/engine";
 
 enablePatches();
 
@@ -17,6 +18,9 @@ export interface AppState {
   homeSelection: string[];
   gridGuides: boolean;
   teleprompterOpen: boolean;
+  /** Saved and recently used looks and sounds: ids by kind, newest first. */
+  saved: LibraryItems;
+  recent: LibraryItems;
 }
 
 export interface Toast {
@@ -96,6 +100,7 @@ export class Live {
       ws.onmessage = (ev) => {
         const msg = JSON.parse(String(ev.data));
         if (msg.type === "hello") {
+          this.connections++;
           this.set({
             connected: true,
             appState: msg.appState,
@@ -134,6 +139,23 @@ export class Live {
         if (wasConnected && !this.quietReconnect) this.toast("error", "Lost the connection to the engine. Reconnecting…");
         this.scheduleReconnect();
       };
+    });
+  }
+
+  /** How many times this window has connected. */
+  connections = 0;
+
+  /** Wait until the window has connected again since it had connected `before` times; gives up after `timeoutMs`. */
+  reconnected(before: number, timeoutMs = 8000): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        stop();
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      const stop = this.subscribe(() => this.connections > before && this.state.connected && done());
+      if (this.connections > before && this.state.connected) done();
     });
   }
 

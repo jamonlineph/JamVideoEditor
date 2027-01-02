@@ -2,7 +2,7 @@ import { z } from "zod";
 import { EditError, formatTranscript, mainTrack, speakerName, timelineWords, type TranscriptOp } from "@jamcut/core";
 import type { JobInfo } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
-import { expectedVersion, round } from "./common.js";
+import { expectedVersion, round, used } from "./common.js";
 
 const pad = z.number().min(0).max(1).optional().describe("Silence kept next to neighbouring words (default from settings, 0.08 s)");
 const wordId = z.number().int().positive();
@@ -141,6 +141,7 @@ export const transcriptTools = [
     handler: async (a, ctx) => {
       await ctx.host.transcripts.ensure(ctx.host.transcripts.missingForTimeline(), 300_000);
       const res = await ctx.host.transcripts.edit([{ op: "captions", ...(a.style ? { style: a.style } : {}), ...(a.maxWords ? { maxWords: a.maxWords } : {}), ...(a.y !== undefined ? { y: a.y } : {}) }], ctx.source, { expectedVersion: a.expectedVersion, label: "Generate captions" });
+      if (a.style) used(ctx, "captionStyles", a.style);
       return { ok: true, version: res.version, undoLabel: res.label, ...(res.result as Record<string, unknown>[])[0] };
     },
   }),

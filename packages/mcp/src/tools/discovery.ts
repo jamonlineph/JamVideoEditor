@@ -21,6 +21,9 @@ import {
   setTrackFlags,
   gainToDb,
 } from "@jamcut/core";
+import fs from "node:fs";
+import path from "node:path";
+import { LIBRARY_KINDS, type LibraryKind } from "@jamcut/engine";
 import { defineTool } from "../defineTool.js";
 import { allTools, PLANNED_TOOLS, toolScreen, VERSION } from "../registry.js";
 import { element, expectedVersion, hexColor, inRange, mutate, pageInput, paginate, projectSummary, rangeInput, round, summarize } from "./common.js";
@@ -73,7 +76,7 @@ export const discoveryTools = [
     name: "appState",
     title: "App state",
     category: "discovery",
-    description: "Current screen (home/editor/loading), open project summary with version, selection, playhead and active inspector tool.",
+    description: "Current screen (home/editor/loading), open project summary with version, selection, playhead, active inspector tool, and the looks and sounds the person saved or used lately (saved, recent: ids by catalog kind, newest first).",
     input: z.object({}),
     readOnly: true,
     handler: (_a, ctx) => ({ ...ctx.host.appState, project: projectSummary(ctx) }),
@@ -270,6 +273,24 @@ export const discoveryTools = [
     input: z.object({ kind: z.string(), query: z.string().optional(), category: z.string().optional(), includeData: z.boolean().optional(), ...pageInput }),
     readOnly: true,
     handler: (a) => listCatalog(requireCatalogKind(a.kind), a),
+  }),
+  defineTool({
+    name: "saveLibraryItem",
+    title: "Save library item",
+    category: "discovery",
+    description: "Save a look or sound so it shows under Saved in the library of every project, or take it off with saved: false. kind \"sounds\" takes a file under the workspace's brand folder, such as music/intro.mp3. Read the lists with appState. Not an edit, so there is nothing to undo.",
+    input: z.object({ kind: z.enum(LIBRARY_KINDS), id: z.string(), saved: z.boolean().optional() }),
+    idempotent: true,
+    handler: (a, ctx) => {
+      const saved = a.saved ?? true;
+      // An id that is gone can still be taken off the list.
+      if (saved && a.kind === "sounds") {
+        const inside = /^(music|sfx)\/[^/\\]+$/.test(a.id) && !a.id.endsWith("/..");
+        if (!inside || !fs.existsSync(path.join(ctx.host.paths.brand, a.id))) throw new EditError("INVALID_ARGUMENT", `No sound ${a.id} in the brand folder`);
+      } else if (saved) getCatalogItem(a.kind as Exclude<LibraryKind, "sounds">, a.id);
+      ctx.host.setSaved(a.kind, a.id, saved);
+      return { saved: ctx.host.settings.saved[a.kind] ?? [] };
+    },
   }),
   defineTool({
     name: "getCatalogItem",

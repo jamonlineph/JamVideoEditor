@@ -46,7 +46,7 @@ try {
   fs.rmSync(path.join(out, "tiles"), { recursive: true });
 
   // How long each effect, transition and filter takes, without the clip itself.
-  const timed = looks.filter((l) => ["effects", "transitions", "filters"].includes(l.kind));
+  const timed = looks.filter((l) => ["effects", "transitions", "filters", "passes", "textMotion", "textLooks"].includes(l.kind));
   const plain = timed.length ? await gallery.time(null) : 0;
   const times = [];
   for (const look of timed) times.push({ key: look.key, ms: Math.max(0, (await gallery.time(look)) - plain) });

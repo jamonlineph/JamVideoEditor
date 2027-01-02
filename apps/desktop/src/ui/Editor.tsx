@@ -1,8 +1,10 @@
+import { shareFile, useDeviceFeatures } from "./device.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { refreshUserFonts } from "./userFonts.js";
 import { compositionDuration, exactFps, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
-import { setActiveJob, popSequenceTo, ui, useUi, type UiState } from "./uiStore.js";
+import { setActiveJob, popSequenceTo, ui, useUi, useMedia, PHONE_LAYOUT, type UiState } from "./uiStore.js";
+import { PhoneToolbar, SheetHeader } from "./PhoneToolbar.js";
 import { Dock, DOCK_LABEL, DOCK_RAIL, importFiles } from "./Dock.js";
 import { Viewport, type ViewportApi } from "./Viewport.js";
 import { Inspector } from "./Inspector.js";
@@ -55,6 +57,9 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [compact, setCompact] = useState(() => matchMedia(compactEditor).matches);
   const [compactPanel, setCompactPanel] = useState<SidePanel | null>(null);
+  const phone = useMedia(PHONE_LAYOUT) && compact;
+  /** Share of the editor a phone panel covers. Dragging its header changes it. */
+  const [sheetShare, setSheetShare] = useState(0.52);
   const [widePanels, setWidePanels] = useState({ library: true, inspector: true });
   const libraryOpen = compact ? compactPanel === "library" : widePanels.library;
   const inspectorOpen = compact ? compactPanel === "inspector" : widePanels.inspector;
@@ -354,6 +359,17 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
     return () => clearTimeout(timer);
   }, [s.lastChange]);
   const selected = selectedElements(s);
+  // On a phone a clip's settings close with its selection; the project's own are opened from the toolbar.
+  const hadSelection = useRef(false);
+  useEffect(() => {
+    if (phone && hadSelection.current && !selected.length) setCompactPanel((current) => current === "inspector" ? null : current);
+    hadSelection.current = selected.length > 0;
+  }, [phone, selected.length]);
+  useEffect(() => {
+    const onInspect = () => showPanel("inspector", true);
+    window.addEventListener("jamcut-inspect", onInspect);
+    return () => window.removeEventListener("jamcut-inspect", onInspect);
+  }, [compact]);
   const jobEntries = Object.entries(activeJobs);
   const primaryJob = jobEntries[0];
 
@@ -396,7 +412,10 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       return next;
     });
   };
-  const editorStyle: CSSProperties | undefined = compact
+  const sheetOpen = phone && compactPanel !== null;
+  const editorStyle: CSSProperties | undefined = sheetOpen
+    ? ({ "--sheet-height": `${sheetShare * 100}%` } as CSSProperties)
+    : compact
     ? undefined
     : ({
         ...(libraryOpen && paneSizes.library !== null ? { "--library-width": `${paneSizes.library}px` } : {}),
@@ -406,7 +425,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
 
   return (
     <>
-      <div className="editor-shell">
+      <div className={`editor-shell${phone ? " phone" : ""}`}>
         <header className="titlebar editor-titlebar">
           <button className="ghost back-projects" disabled={recorderBusy} onClick={() => {
             viewport.current?.player?.pause();
@@ -484,7 +503,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
             </button>
           </div>
         </header>
-        <div className="editor-tools">
+        {!phone && <div className="editor-tools">
           <button className="import-media" disabled={!s.connected} onClick={importMedia} title={t("Import media")} aria-label={t("Import media")}><EditorIcon name="import" /><span>{t("Import media")}</span></button>
           <nav className="tool-rail" aria-label={t("Media and effects")}>
             {DOCK_RAIL.map((tool) => {
@@ -497,31 +516,41 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
             }}><EditorIcon name="voice" /><span>{t("Voiceover")}</span></button>
           </nav>
           <ToolSearch onOpen={openTool} />
-        </div>
-        <div className={`editor${libraryOpen ? " with-library" : ""}${inspectorOpen ? " with-inspector" : ""}`} style={editorStyle}>
+        </div>}
+        <div className={`editor${libraryOpen ? " with-library" : ""}${inspectorOpen ? " with-inspector" : ""}${sheetOpen ? " with-sheet" : ""}`} style={editorStyle}>
           <aside id="editor-library" className="editor-library" aria-label={t("Library")} hidden={!libraryOpen}>
+            {phone && libraryOpen && <SheetHeader title={t(DOCK_LABEL[dockTab])} icon={dockTab} share={sheetShare} onShare={setSheetShare} onClose={() => setCompactPanel(null)} />}
             {libraryOpen && <Dock onClose={() => { showPanel("library", false); libraryToggle.current?.focus(); }} />}
           </aside>
           {!compact && libraryOpen && (
             <div className="pane-resizer vertical library-resizer" role="separator" aria-orientation="vertical" aria-label={t("Resize library")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("library")} onDoubleClick={() => resetPane("library")} />
           )}
-          <Viewport ref={viewport} blocked={compact && compactPanel !== null} onOpenEditingCache={() => setCacheOpen(true)} onImportMedia={importMedia} />
+          <Viewport ref={viewport} blocked={compact && !phone && compactPanel !== null} onOpenEditingCache={() => setCacheOpen(true)} onImportMedia={importMedia} />
           {!compact && inspectorOpen && (
             <div className="pane-resizer vertical inspector-resizer" role="separator" aria-orientation="vertical" aria-label={t("Resize inspector")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("inspector")} onDoubleClick={() => resetPane("inspector")} />
           )}
           <aside id="editor-inspector" className="editor-inspector" aria-label={t("Inspector")} hidden={!inspectorOpen}>
-            {compact && inspectorOpen && <button className="icon ghost close-inspector" aria-label={t("Close inspector")} title={t("Close inspector")} onClick={() => {
+            {phone && inspectorOpen && <SheetHeader title={selected.length ? t("Clip settings") : t("Project")} icon="sliders" share={sheetShare} onShare={setSheetShare} onClose={() => setCompactPanel(null)} />}
+            {compact && !phone && inspectorOpen && <button className="icon ghost close-inspector" aria-label={t("Close inspector")} title={t("Close inspector")} onClick={() => {
               showPanel("inspector", false);
               inspectorToggle.current?.focus();
             }}><EditorIcon name="close" /></button>}
-            {inspectorOpen && <Inspector key={selected.map((e) => e.id).join(",")} />}
+            {inspectorOpen && <Inspector key={selected.map((e) => e.id).join(",")} settingsFirst={phone} />}
           </aside>
-          {compact && compactPanel && <button className="panel-scrim" tabIndex={-1} aria-hidden="true" onClick={() => setCompactPanel(null)} />}
+          {compact && !phone && compactPanel && <button className="panel-scrim" tabIndex={-1} aria-hidden="true" onClick={() => setCompactPanel(null)} />}
           {!compact && (
             <div className="pane-resizer horizontal timeline-resizer" role="separator" aria-orientation="horizontal" aria-label={t("Resize timeline")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("timeline")} onDoubleClick={() => resetPane("timeline")} />
           )}
-          <Timeline onSeek={seek} />
+          <Timeline onSeek={seek} phone={phone} />
         </div>
+        {phone && (
+          <PhoneToolbar
+            panel={compactPanel}
+            onPanel={(panel, open) => showPanel(panel, open)}
+            onTool={(tab) => openTool(tab, true)}
+            onImport={importMedia}
+          />
+        )}
       </div>
       {exportOpen && <ExportDialog job={job} pending={exportPending} runJob={runExport} onClose={() => ui.set({ exportOpen: false })} />}
       <EditingCacheDialog open={cacheOpen} onClose={() => setCacheOpen(false)} />
@@ -616,6 +645,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
     void live.call<{ path: string; cues: number }>("exportSubtitles", { format })
       .then((r) => setSubtitles(r))
       .catch((error: Error) => live.toast("error", error.message));
+  const device = useDeviceFeatures();
   const reveal = (file: string) => void import("electron").then(({ ipcRenderer }) => ipcRenderer.invoke("reveal", file)).catch((error: Error) => live.toast("error", error.message));
   return (
     <dialog className="dialog export-dialog" ref={dialog} onClose={onClose} aria-labelledby="export-title">
@@ -768,6 +798,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         {working && <button className="danger" disabled={pending} onClick={() => void runJob("cancelRender", { jobId: job.jobId })}>{t("Cancel export")}</button>}
         {!working && <button className={job?.status === "done" ? "" : "primary"} disabled={pending} onClick={() => void runJob("export", preset === "custom" || format !== "video" ? {} : { preset })}>{t("Export")}</button>}
         {job?.status === "done" && job.output && <button className="primary" onClick={() => reveal(job.output!.path)}>{WEB ? "Download" : `Show in ${FILE_MANAGER}`}</button>}
+        {job?.status === "done" && job.output && device.includes("share") && <button className="primary" onClick={() => void shareFile(job.output!.path)}>{t("Share")}</button>}
       </div>
     </dialog>
   );

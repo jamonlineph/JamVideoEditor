@@ -1,6 +1,7 @@
 package app.jamcut.studio;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -80,21 +81,48 @@ final class SharedFiles {
         }).start();
     }
 
-    /** The page's Download button: copy a workspace file to Movies (videos), Music, Pictures or Downloads. */
+    /** Offer a workspace file to other apps with Android's share sheet. */
+    static void share(Activity activity, String path, NativeBridge.Request request) {
+        File file = new File(path);
+        Uri uri = ShareProvider.uriFor(activity, file);
+        if (uri == null) {
+            request.error("That file is not in the editor's workspace");
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType(guessType(file.getName()));
+        send.putExtra(Intent.EXTRA_STREAM, uri);
+        send.setClipData(ClipData.newRawUri(file.getName(), uri));
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        activity.startActivity(Intent.createChooser(send, file.getName()));
+        request.result(true);
+    }
+
+    /** The WebView's own download, for a page that is not linked to the app yet. */
     static void saveExport(Activity activity, File workspace, String path, String mime) {
+        saveExport(activity, workspace, path, mime, null);
+    }
+
+    /**
+     * Copy a workspace file to Movies (videos), Music, Pictures or Downloads. With a request the page
+     * shows the progress and the outcome, and can cancel; without one, short messages do.
+     */
+    static void saveExport(Activity activity, File workspace, String path, String mime, NativeBridge.Request request) {
         final File file = new File(path);
         try {
             String ws = workspace.getCanonicalPath() + File.separator;
             if (!file.getCanonicalPath().startsWith(ws) || !file.isFile()) {
-                Toast.makeText(activity, "That file is not in the editor's workspace", Toast.LENGTH_LONG).show();
+                if (request != null) request.error("That file is not in the editor's workspace");
+                else Toast.makeText(activity, "That file is not in the editor's workspace", Toast.LENGTH_LONG).show();
                 return;
             }
         } catch (IOException e) {
+            if (request != null) request.error(e.getMessage());
             return;
         }
         final String name = file.getName();
         final String type = mime != null && !mime.isEmpty() && !mime.equals("application/octet-stream") ? mime : guessType(name);
-        Toast.makeText(activity, "Saving " + name + "…", Toast.LENGTH_SHORT).show();
+        if (request == null) Toast.makeText(activity, "Saving " + name + "…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             ContentResolver resolver = activity.getContentResolver();
             Uri target = null;
@@ -123,7 +151,7 @@ final class SharedFiles {
                 target = resolver.insert(collection, values);
                 if (target == null) throw new IOException("the shared storage is not available");
                 try (InputStream in = new FileInputStream(file); OutputStream out = resolver.openOutputStream(target)) {
-                    copy(in, out);
+                    copy(in, out, file.length(), request);
                 }
                 ContentValues done = new ContentValues();
                 done.put(MediaStore.MediaColumns.IS_PENDING, 0);
@@ -131,11 +159,13 @@ final class SharedFiles {
                 Log.i(TAG, "saved " + name + " to " + where);
             } catch (Exception e) {
                 problem = e.getMessage();
-                Log.w(TAG, "could not save " + name, e);
+                if (request == null || !request.cancelled()) Log.w(TAG, "could not save " + name, e);
                 if (target != null) resolver.delete(target, null, null);
             }
             final String text = problem == null ? "Saved " + name + " to " + where : "Could not save " + name + ": " + problem;
-            activity.runOnUiThread(() -> Toast.makeText(activity, text, Toast.LENGTH_LONG).show());
+            if (request == null) activity.runOnUiThread(() -> Toast.makeText(activity, text, Toast.LENGTH_LONG).show());
+            else if (problem == null) request.result(where);
+            else request.error(request.cancelled() ? "Cancelled" : text);
         }).start();
     }
 
@@ -157,7 +187,7 @@ final class SharedFiles {
         return f;
     }
 
-    private static String guessType(String name) {
+    static String guessType(String name) {
         String n = name.toLowerCase();
         if (n.endsWith(".mp4") || n.endsWith(".m4v")) return "video/mp4";
         if (n.endsWith(".mov")) return "video/quicktime";
@@ -172,7 +202,20 @@ final class SharedFiles {
     }
 
     private static void copy(InputStream in, OutputStream out) throws IOException {
+        copy(in, out, 0, null);
+    }
+
+    private static void copy(InputStream in, OutputStream out, long size, NativeBridge.Request request) throws IOException {
         byte[] buffer = new byte[1 << 16];
-        for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        long done = 0;
+        int told = 0;
+        for (int n; (n = in.read(buffer)) > 0; ) {
+            out.write(buffer, 0, n);
+            if (request == null) continue;
+            if (request.cancelled()) throw new IOException("Cancelled");
+            done += n;
+            int percent = size > 0 ? (int) (100 * done / size) : 0;
+            if (percent > told) request.progress((told = percent) / 100.0);
+        }
     }
 }

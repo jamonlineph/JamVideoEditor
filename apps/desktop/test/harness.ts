@@ -68,6 +68,71 @@ export class AppHarness {
     return this.eval<T>(`window.jamcut.live.call(${JSON.stringify(tool)}, ${JSON.stringify(args)})`);
   }
 
+  /** Send a DevTools command, for screen sizes and real touches. */
+  cdp(method: string, params: Record<string, unknown> = {}) {
+    return this.send<Record<string, unknown>>("cdp", { code: method, params });
+  }
+
+  /** Files the next file picker returns. */
+  pick(files: string[]) {
+    return this.send("pick", { params: { files } });
+  }
+
+  /** Show the window as a screen of this size. Touch also gives it a finger instead of a mouse. */
+  async screen(width: number, height: number, touch: boolean) {
+    await this.cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await this.cdp("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
+    await this.waitFor(`innerWidth === ${width} && innerHeight === ${height}`);
+  }
+
+  /** Put fingers down, wait, move them along their paths and lift. One path per finger. */
+  async touch(paths: { from: [number, number]; to?: [number, number] }[], holdMs = 0) {
+    const points = (f: number) => paths.map(({ from, to = from }, id) => ({ id, x: from[0] + (to[0] - from[0]) * f, y: from[1] + (to[1] - from[1]) * f }));
+    const send = (type: string, touchPoints: unknown[]) => this.cdp("Input.dispatchTouchEvent", { type, touchPoints });
+    // Sent without waiting for each answer, so a slow machine does not turn a tap into a long press.
+    const sent = [send("touchStart", points(0))];
+    if (holdMs) await new Promise((r) => setTimeout(r, holdMs));
+    if (paths.some((p) => p.to)) {
+      for (let i = 1; i <= 8; i++) {
+        sent.push(send("touchMove", points(i / 8)));
+        await new Promise((r) => setTimeout(r, 16));
+      }
+      // Come to rest before lifting. Otherwise it is a flick, and Chrome spends the next tap on stopping it.
+      await new Promise((r) => setTimeout(r, 150));
+      sent.push(send("touchMove", points(1)));
+    }
+    sent.push(send("touchEnd", []));
+    await Promise.all(sent);
+  }
+
+  /** Where something is, once it is in view, holds still and nothing covers it. */
+  async box(selector: string, text?: string) {
+    for (let last = ""; ; ) {
+      const box = await this.boxNow(selector, text);
+      if (JSON.stringify(box) === last) return box;
+      last = JSON.stringify(box);
+      await new Promise((r) => setTimeout(r, 80));
+    }
+  }
+
+  private boxNow(selector: string, text?: string) {
+    return this.waitFor<{ x: number; y: number; width: number; height: number; cx: number; cy: number }>(`(() => {
+      const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.offsetParent && !e.disabled && (${JSON.stringify(text ?? null)} === null || (e.getAttribute("aria-label") ?? e.textContent).trim() === ${JSON.stringify(text ?? null)}));
+      if (!el) return null;
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const r = el.getBoundingClientRect();
+      const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      const top = document.elementFromPoint(cx, cy);
+      return top && (el.contains(top) || top.contains(el)) ? { x: r.x, y: r.y, width: r.width, height: r.height, cx, cy } : null;
+    })()`);
+  }
+
+  /** Tap a visible control with a finger. */
+  async tap(selector: string, text?: string) {
+    const { cx, cy } = await this.box(selector, text);
+    await this.touch([{ from: [cx, cy] }]);
+  }
+
   capture(file: string) {
     return this.send<{ width: number; height: number }>("capture", { path: file });
   }

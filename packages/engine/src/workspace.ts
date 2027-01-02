@@ -32,6 +32,26 @@ export interface Settings {
   defaultCaptionStyle: string;
   httpPort: number;
   shortcutMap: "edits" | "capcut" | "premiere" | "finalcut" | "resolve";
+  /** Looks and sounds the person saved or used lately, the same in every project. */
+  saved: LibraryItems;
+  recent: LibraryItems;
+}
+
+/** What can be saved: catalog kinds, and "sounds" (files under brand/, named like "music/intro.mp3"). */
+export const LIBRARY_KINDS = ["filters", "effects", "transitions", "luts", "stickers", "textPresets", "captionStyles", "sounds"] as const;
+export type LibraryKind = (typeof LIBRARY_KINDS)[number];
+/** Item ids by kind, newest first. */
+export type LibraryItems = Partial<Record<LibraryKind, string[]>>;
+export const MAX_RECENT = 24;
+
+/** Keeps what can be read from a settings file someone may have edited by hand. */
+function libraryItems(raw: unknown): LibraryItems {
+  const out: LibraryItems = {};
+  for (const kind of LIBRARY_KINDS) {
+    const ids = (raw as LibraryItems | undefined)?.[kind];
+    if (Array.isArray(ids)) out[kind] = [...new Set(ids.filter((id) => typeof id === "string"))];
+  }
+  return out;
 }
 
 /**
@@ -96,6 +116,8 @@ export function defaultSettings(paths: WorkspacePaths): Settings {
     defaultCaptionStyle: "bold",
     httpPort: DEFAULT_HTTP_PORT,
     shortcutMap: "edits",
+    saved: {},
+    recent: {},
   };
 }
 
@@ -150,7 +172,7 @@ export function loadSettings(paths: WorkspacePaths): Settings {
     delete raw.claude;
     // Every settings file was written with the old default port; move it along with the default.
     if (raw.httpPort === 4417) raw.httpPort = DEFAULT_HTTP_PORT;
-    return { ...defaults, ...raw };
+    return { ...defaults, ...raw, saved: libraryItems(raw.saved), recent: libraryItems(raw.recent) };
   } catch {
     return defaults;
   }

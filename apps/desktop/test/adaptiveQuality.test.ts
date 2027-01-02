@@ -6,8 +6,10 @@ describe("adaptive preview quality", () => {
     const quality = new AdaptivePreviewQuality();
     for (let i = 0; i < 16; i++) quality.observe(42, 1000 / 30, false);
     expect(quality.shortSide).toBe(540);
+    expect(quality.sourceFrames).toBe(4);
     for (let i = 0; i < 30; i++) quality.observe(5, 1000 / 30, true);
     expect(quality.shortSide).toBe(360);
+    expect(quality.sourceFrames).toBe(2);
   });
 
   it("ignores occasional slow frames and cautiously recovers when rendering speeds up", () => {
@@ -32,6 +34,7 @@ describe("adaptive preview quality", () => {
 
   it("honors a manual size and a viewport smaller than Draft", () => {
     const quality = new AdaptivePreviewQuality();
+    expect(quality.sourceFrames).toBe(8);
     quality.configure(1080, false);
     for (let i = 0; i < 100; i++) quality.observe(100, 16, true);
     expect(quality.shortSide).toBe(1080);

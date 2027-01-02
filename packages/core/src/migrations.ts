@@ -26,6 +26,8 @@ const MIGRATIONS: Record<number, (doc: Raw) => Raw> = {
   2: (doc) => ({ ...doc, schemaVersion: 3, exportSettings: { format: "video", audioFormat: "mp3", ...((doc.exportSettings as object) ?? {}) } }),
   // v4: effects may have a timing. It is optional, so older effects keep acting on the whole clip.
   3: (doc) => ({ ...doc, schemaVersion: 4 }),
+  // v5: optional settings for transitions and richer text styles. Nothing changes without them.
+  4: (doc) => ({ ...doc, schemaVersion: 5 }),
 };
 
 /** Upgrade any stored document to the current schema and validate it. */

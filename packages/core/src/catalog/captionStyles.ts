@@ -1,4 +1,5 @@
 import type { TextStyle } from "../schema.js";
+import type { TextRecipe } from "../render/textMotion.js";
 import type { CatalogItem } from "./types.js";
 
 type S = Partial<TextStyle>;
@@ -13,6 +14,8 @@ export interface CaptionStyleData {
   highlightColor: string;
   activeWordScale: number;
   style: S;
+  /** Moves each word (or its letters) in when it is spoken. */
+  motion?: { recipe: TextRecipe; seconds: number };
 }
 
 /** [id, name, category, mode, maxWords, highlightColor, style] — 39 original caption styles. */

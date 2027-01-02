@@ -3,6 +3,7 @@ import {
   CAPTION_STYLES,
   FONTS,
   TEXT_PRESETS,
+  TEXT_TEXTURES,
   captionText,
   defaultTextStyle,
   fontStack,
@@ -284,6 +285,66 @@ function Presets({ caption, active, sample, onPick }: { caption: boolean; active
   );
 }
 
+/** Gradient, more shadows, second outline, texture and leaning letters. Taking one off sends null. */
+function RichStyle({ style, preview, setStyle, cancel }: { style: TextStyle; preview: (patch: StylePatch) => void; setStyle: (patch: StylePatch) => void; cancel: () => void }) {
+  const control = <T,>(label: string, value: T, patch: (value: T) => StylePatch): PreviewControl<T> => ({ label, value, preview: (v) => preview(patch(v)), commit: (v) => setStyle(patch(v)), cancel });
+  const { gradient, outerStroke, texture } = style;
+  const shadows = style.extraShadows ?? [];
+  const withShadow = (index: number, patch: Partial<(typeof shadows)[number]>) => ({ extraShadows: shadows.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
+  const withColor = (index: number, color: string) => ({ gradient: gradient && { ...gradient, colors: gradient.colors.map((c, i) => (i === index ? color : c)) } });
+  const textures: Record<(typeof TEXT_TEXTURES)[number], string> = { grain: t("Grain"), fuzzy: t("Fuzzy"), drip: t("Drips"), metal: t("Metal"), scanlines: t("Scan lines") };
+  const leaning = !!(style.letterTilt || style.letterOffset);
+  return (
+    <>
+      <StyleSection label={t("Gradient")} status={gradient ? t("On") : t("Off")}>
+        <label className="text-style-effect-toggle"><input type="checkbox" checked={!!gradient} onChange={() => setStyle({ gradient: gradient ? null : { colors: ["#FFE14D", "#FF3B5C"], angle: 90 } })} />{t("Color the letters with a gradient")}</label>
+        {gradient && <>
+          {gradient.colors.map((color, i) => <ColorControl key={i} {...control(`${t("Color")} ${i + 1}`, color, (v) => withColor(i, v))} />)}
+          <div className="text-style-toggles">
+            {gradient.colors.length < 4 && <button type="button" onClick={() => setStyle({ gradient: { ...gradient, colors: [...gradient.colors, "#7C4DFF"] } })}>{t("Add color")}</button>}
+            {gradient.colors.length > 2 && <button type="button" onClick={() => setStyle({ gradient: { ...gradient, colors: gradient.colors.slice(0, -1) } })}>{t("Remove color")}</button>}
+          </div>
+          <PrecisionControl {...control(t("Angle (°)"), gradient.angle, (angle) => ({ gradient: { ...gradient, angle } }))} min={-180} max={180} step={1} />
+        </>}
+      </StyleSection>
+      <StyleSection label={t("Second outline")} status={outerStroke ? t("On") : t("Off")}>
+        <label className="text-style-effect-toggle"><input type="checkbox" checked={!!outerStroke} onChange={() => setStyle({ outerStroke: outerStroke ? null : { color: "#FFFFFF", width: 0.08 } })} />{t("Show a second outline")}</label>
+        {outerStroke && <>
+          <ColorControl {...control(t("Color"), outerStroke.color, (color) => ({ outerStroke: { ...outerStroke, color } }))} />
+          <PrecisionControl {...control(t("Width (%)"), outerStroke.width, (width) => ({ outerStroke: { ...outerStroke, width } }))} min={1} max={100} step={1} scale={100} />
+        </>}
+      </StyleSection>
+      <StyleSection label={t("More shadows and glows")} status={shadows.length ? String(shadows.length) : t("Off")}>
+        {shadows.map((s, i) => (
+          <fieldset key={i} className="text-style-shadow">
+            <legend>{i + 1}</legend>
+            <ColorControl {...control(t("Color"), s.color, (color) => withShadow(i, { color }))} />
+            <PrecisionControl {...control(t("Blur (%)"), s.blur, (blur) => withShadow(i, { blur }))} min={0} max={100} step={1} scale={100} />
+            <PrecisionControl {...control(t("Horizontal (%)"), s.offsetX, (offsetX) => withShadow(i, { offsetX }))} min={-100} max={100} step={1} scale={100} />
+            <PrecisionControl {...control(t("Vertical (%)"), s.offsetY, (offsetY) => withShadow(i, { offsetY }))} min={-100} max={100} step={1} scale={100} />
+            <button type="button" className="ghost" onClick={() => setStyle({ extraShadows: shadows.length > 1 ? shadows.filter((_, j) => j !== i) : null })}>{t("Remove")}</button>
+          </fieldset>
+        ))}
+        {shadows.length < 3 && <button type="button" onClick={() => setStyle({ extraShadows: [...shadows, { color: "#FF2EC4", blur: 0.3, offsetX: 0, offsetY: 0 }] })}>{t("Add a glow")}</button>}
+      </StyleSection>
+      <StyleSection label={t("Texture")} status={texture ? textures[texture.type] : t("Off")}>
+        <div className="text-style-control text-style-select">
+          <label htmlFor="text-style-texture">{t("Texture")}</label>
+          <select id="text-style-texture" value={texture?.type ?? ""} onChange={(event) => setStyle({ texture: event.currentTarget.value ? { type: event.currentTarget.value as (typeof TEXT_TEXTURES)[number], amount: texture?.amount ?? 80 } : null })}>
+            <option value="">{t("None")}</option>
+            {TEXT_TEXTURES.map((type) => <option key={type} value={type}>{textures[type]}</option>)}
+          </select>
+        </div>
+        {texture && <PrecisionControl {...control(t("Strength (%)"), texture.amount, (amount) => ({ texture: { ...texture, amount } }))} min={0} max={100} step={1} />}
+      </StyleSection>
+      <StyleSection label={t("Playful letters")} status={leaning ? t("On") : t("Off")}>
+        <PrecisionControl {...control(t("Tilt (°)"), style.letterTilt ?? 0, (v) => ({ letterTilt: v || null }))} min={-45} max={45} step={1} />
+        <PrecisionControl {...control(t("Up and down (%)"), style.letterOffset ?? 0, (v) => ({ letterOffset: v || null }))} min={-50} max={50} step={1} scale={100} />
+      </StyleSection>
+    </>
+  );
+}
+
 export function TextStylePanel({ element, selectedIds = [element.id], captionIds }: { element: StylingElement; selectedIds?: string[]; captionIds: string[] }) {
   const [allCaptions, setAllCaptions] = useState(false);
   const draft = useRef<UiState["textStyleDraft"]>(null);
@@ -334,7 +395,7 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
   const captionPreset = caption && CAPTION_STYLES.find((preset) => preset.id === caption.styleId);
   const titlePreset = element.type === "text" && TEXT_PRESETS.find((preset) => preset.id === element.presetId);
   const titleBaseline = defaultTextStyle(titlePreset ? titlePreset.data.style : undefined);
-  const titleModified = Object.keys({ ...style, ...titleBaseline }).some((key) => style[key as keyof TextStyle] !== titleBaseline[key as keyof TextStyle]);
+  const titleModified = Object.keys({ ...style, ...titleBaseline }).some((key) => JSON.stringify(style[key as keyof TextStyle]) !== JSON.stringify(titleBaseline[key as keyof TextStyle]));
   const modified = caption ? Object.keys(caption.styleOverrides).length > 0 || Boolean(captionPreset && caption.highlightColor !== captionPreset.data.highlightColor) : titleModified;
   const activePreset = modified || ids.length > 1 ? undefined : caption ? caption.styleId : element.type === "text" ? element.presetId : undefined;
 
@@ -395,6 +456,7 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
           <PrecisionControl {...numberProps("backgroundCornerRadius", "Roundness (%)")} min={0} max={100} step={1} scale={100} />
         </>}
       </StyleSection>
+      <RichStyle style={style} preview={preview} setStyle={setStyle} cancel={clearDraft} />
       <button type="button" className="ghost text-style-reset" disabled={!modified && ids.length === 1} onClick={() => void commit("setTextStyle", { elementIds: ids, reset: true })}>{t("Reset style")}</button>
     </div>
   );

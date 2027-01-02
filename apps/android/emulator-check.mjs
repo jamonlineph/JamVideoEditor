@@ -132,6 +132,7 @@ const got = await fetch(`${base}/web/file?path=${encodeURIComponent(frame.path)}
 if (!got.ok) throw new Error(`could not fetch the frame (${got.status})`);
 fs.writeFileSync(path.join(outDir, "android-frame.jpg"), Buffer.from(await got.arrayBuffer()));
 
+let exported;
 async function checkExport(args, fileName) {
   const job = await call("export", args);
   console.log(`job ${job.jobId}`);
@@ -152,6 +153,7 @@ async function checkExport(args, fileName) {
   const { streams } = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,nb_frames", "-of", "json", file], { encoding: "utf8" }));
   const picture = streams.find((stream) => stream.codec_type === "video");
   if (!picture || !streams.some((stream) => stream.codec_type === "audio")) throw new Error("the export is missing its video or audio");
+  exported = output.path;
   return picture;
 }
 
@@ -163,6 +165,35 @@ const fast = await checkExport({ preset: "fast-720p", from: 0, to: 1 }, "android
 if (fast.codec_name !== "h264" || fast.width !== 1280 || fast.height !== 720 || Number(fast.nb_frames) !== 30) {
   throw new Error(`unexpected Fast 720p output: ${JSON.stringify(fast)}`);
 }
+
+step("save the export to the device, share it, and open it again from another app");
+const device = await call("deviceFeatures", { checkLink: true });
+console.log(JSON.stringify(device));
+if (device.device !== "android" || !device.features.includes("share") || !device.features.includes("save")) throw new Error("the editor is not linked to the app");
+if (!device.link.editor) throw new Error("a page of the editor did not get the link");
+if (device.link.other) throw new Error("a page of another site got the link to the app");
+const adb = (...args) => execFileSync("adb", args, { encoding: "utf8" });
+const until = async (what, check) => {
+  for (let i = 0; i < 30; i++) {
+    const found = await check();
+    if (found) return found;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+};
+const saved = await call("saveToDevice", { path: exported });
+console.log(`saved to ${saved.folder}`);
+const row = await until("the saved video", () => /_id=(\d+), _display_name=(.*)/.exec(adb("shell", "content query --uri content://media/external/video/media --projection _id:_display_name")));
+await call("shareFile", { path: exported });
+const sheet = await until("the share sheet", () => /(Chooser|Resolver)Activity/.exec(adb("shell", "dumpsys activity activities | grep -iE 'ResumedActivity'")));
+console.log(`share sheet: ${sheet[0]}`);
+execFileSync("bash", ["-c", 'adb exec-out screencap -p >"$0"', path.join(outDir, "android-share.png")]);
+adb("shell", "input keyevent KEYCODE_BACK");
+const files = async () => (await call("mediaPanel", {})).items.length;
+const before = await files();
+adb("shell", `am start -a android.intent.action.VIEW -d content://media/external/video/media/${row[1]} -t video/mp4 -n app.jamcut.studio/.MainActivity`);
+await until("the received file in the project", async () => (await files()) > before);
+console.log(`received ${row[2]}`);
 
 ws.close();
 console.log("android editor OK");

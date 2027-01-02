@@ -1110,6 +1110,54 @@ kbd {
   font-size: 12px;
   color: var(--muted);
 }
+/* Tiles out of view cost nothing to lay out or paint; the size keeps the scrollbar steady. */
+.library .tile.preview,
+.library .with-star { content-visibility: auto; contain-intrinsic-size: auto 92px; }
+.library-groups {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.library-groups button { flex: none; }
+.library-target {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+.library-target > .muted { flex: 1 1 110px; min-width: 0; }
+.with-star { position: relative; display: grid; }
+.save-item {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.save-item.on { color: #ffc940; }
+.tile .save-item,
+.with-star > .save-item {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: #fff;
+  opacity: 0;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / .8));
+}
+.tile .save-item.on,
+.with-star > .save-item.on { color: #ffc940; }
+.tile:hover .save-item,
+.with-star:hover > .save-item,
+.tile .save-item.on,
+.with-star > .save-item.on,
+.save-item:focus-visible { opacity: 1; }
 .media-item {
   display: flex;
   gap: 8px;
@@ -1417,7 +1465,7 @@ kbd {
 }
 .field {
   display: grid;
-  grid-template-columns: 96px 1fr 46px;
+  grid-template-columns: 96px minmax(0, 1fr) 46px;
   align-items: center;
   gap: 8px;
   margin: 7px 0;
@@ -1432,8 +1480,10 @@ kbd {
   text-align: right;
 }
 .field.wide {
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: 96px minmax(0, 1fr);
 }
+/* A slider's own width is wider than its column on narrow panels, which pushed the value off the edge. */
+.field > input, .field > select { width: 100%; min-width: 0; }
 .section-title {
   font-size: 11px;
   text-transform: uppercase;
@@ -1978,6 +2028,7 @@ button.inspector-selection-name {
 }
 .lane .tr {
   position: absolute;
+  z-index: 3;
   top: 0;
   bottom: 0;
   min-height: 0;
@@ -1987,6 +2038,32 @@ button.inspector-selection-name {
   cursor: pointer;
   background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.25) 0 4px, transparent 4px 8px);
 }
+.tr-length {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 11px;
+  pointer-events: none;
+}
+/* Both ends of a transition: shown under the mouse, and on the one that was tapped. */
+.tr-end {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 8px;
+  margin-left: -4px;
+  z-index: 5;
+  border-radius: 3px;
+  background: linear-gradient(var(--bg), var(--bg)) center / 2px 14px no-repeat var(--select);
+  cursor: ew-resize;
+  touch-action: none;
+  opacity: 0;
+}
+.tr-end:hover, .tr-end.on, .tr:hover + .tr-end, .tr:hover + .tr-end + .tr-end { opacity: 1; }
 .lane .tr:hover {
   border-color: var(--select);
   background: repeating-linear-gradient(135deg, rgb(255 122 140 / 40%) 0 4px, transparent 4px 8px);
@@ -2422,7 +2499,7 @@ button.inspector-selection-name {
 }
 .tile.preview .badge {
   position: absolute;
-  right: 6px;
+  left: 6px;
   top: 6px;
   font-size: 10px;
   padding: 1px 5px;
@@ -2653,21 +2730,29 @@ button.inspector-selection-name {
 /* ---------------------------------------------------------------- touch screens (Googlebooks, tablets) */
 @media (pointer: coarse) {
   :root {
-    --control-h: 38px;
+    --control-h: 44px;
   }
   button.icon {
-    min-width: 40px;
+    min-width: 44px;
   }
   .chips button,
   .panel-list button {
-    min-height: 34px;
+    min-height: 44px;
     padding: 4px 13px;
   }
+  /* No hover here: the star always shows, with room for a finger. */
+  .save-item { width: 44px; min-width: 44px; min-height: 44px; }
+  .tile .save-item,
+  .with-star > .save-item { opacity: .85; place-items: start end; padding: 6px; }
+  .library-groups button,
+  .library-target button { min-height: 44px; }
   .clip .trim {
     width: min(16px, 30%);
   }
   .track-head button { min-height: 28px; }
-  .tool-rail button, .editor-tools .import-media, .editor-mcp, .back-projects { min-height: 38px; }
+  .tool-rail button, .editor-tools .import-media, .editor-mcp, .back-projects { min-width: 44px; min-height: 44px; justify-content: center; }
+  .segmented button { min-height: 44px; }
+  .transport .play { min-width: 44px; height: 44px; }
   .mcp-dialog button { min-height: 44px; }
   .mcp-dialog .mcp-forward summary { padding-block: 13px; }
   .gizmo .h {
@@ -2687,6 +2772,137 @@ button.inspector-selection-name {
     margin: 10px 0;
   }
 }
+
+/* Finger-sized trim handles for the selected clip. They replace the thin edges on touch screens. */
+.touch-trim { display: none; }
+.clip.held { box-shadow: 0 6px 18px rgb(0 0 0 / .6); z-index: 4; }
+@media (pointer: coarse) {
+  /* A swipe scrolls the timeline; holding a clip picks it up. */
+  .lanes { touch-action: pan-x pan-y; }
+  .clip { touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; }
+  .clip.selected .trim { display: none; }
+  .touch-trim {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 44px;
+    z-index: 4;
+    touch-action: none;
+    cursor: ew-resize;
+  }
+  .touch-trim::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    width: 12px;
+    background: linear-gradient(var(--bg), var(--bg)) center / 2px 16px no-repeat var(--select);
+  }
+  /* A finger needs more room than the handle shows: it reaches outward, away from the other end. */
+  /* Above the trim handles of a selected clip, which would otherwise take every tap meant for it. */
+  .lane .tr { z-index: 5; }
+  .tr-end:not(.on) { display: none; }
+  .tr-end::after { content: ""; position: absolute; top: -3px; bottom: -3px; width: 44px; }
+  .tr-end.l::after { right: 0; }
+  .tr-end.r::after { left: 0; }
+  .touch-trim.l::after { right: 18px; border-radius: 6px 0 0 6px; }
+  .touch-trim.r::after { left: 18px; border-radius: 0 6px 6px 0; }
+}
+
+/* ---------------------------------------------------------------- phones and upright tablets
+   Preview on top, timeline in the middle, and a toolbar under the thumb. Panels rise over the
+   timeline, and the preview shrinks to stay in view. */
+.editor-shell.phone { grid-template-rows: var(--titlebar-h) minmax(0, 1fr) auto; --control-h: 44px; }
+.phone .editor-layout-actions { display: none; }
+.phone .editor-more summary { display: grid; place-items: center; min-width: 44px; }
+.phone .editor { grid-template-columns: minmax(0, 1fr); --timeline-height: clamp(210px, 36dvh, 460px); }
+.phone .editor.with-sheet { grid-template-rows: minmax(0, 1fr) var(--sheet-height); }
+.phone .editor.with-sheet .timeline { visibility: hidden; }
+.phone .editor-library, .phone .editor-inspector {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  background: var(--panel);
+  border-top: 1px solid var(--line-2);
+  border-radius: 14px 14px 0 0;
+  overflow: hidden;
+}
+.phone .editor-library[hidden], .phone .editor-inspector[hidden] { display: none; }
+.phone .dock, .phone .inspector { flex: 1; height: auto; border: 0; border-radius: 0; }
+.phone .dock-heading, .phone .inspector-tabs, .phone .inspector-actions { display: none; }
+.phone .editor-inspector .inspector > .head { padding: 4px 12px; }
+.phone .inspector > .head button { min-height: 44px; }
+.sheet-header {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr);
+  align-items: center;
+  height: 46px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--line);
+  touch-action: none;
+}
+.sheet-header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; white-space: nowrap; }
+.sheet-header h2 .editor-icon { color: var(--select); }
+.sheet-header .sheet-grip { height: 44px; padding: 0; border: 0; background: linear-gradient(var(--faint), var(--faint)) center / 42px 4px no-repeat; }
+.sheet-header .sheet-close { justify-self: end; width: 44px; height: 44px; }
+.phone-toolbar {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 6px max(5px, env(safe-area-inset-bottom));
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.phone-toolbar::-webkit-scrollbar { display: none; }
+.phone-toolbar button {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 62px;
+  max-width: 110px;
+  min-height: 52px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  font-size: 11px;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.phone-toolbar .selected-tool { color: var(--select); background: var(--select-bg); border-color: var(--select-line); }
+.phone .panel-list { flex-wrap: nowrap; max-height: none; overflow-x: auto; scrollbar-width: none; }
+.phone .panel-list button { flex: none; }
+.phone .timeline .body { grid-template-columns: 46px minmax(0, 1fr); }
+.phone .track-head-caption { padding: 0; font-size: 0; }
+.phone .track-head { padding: 0; }
+.phone .track-head .track-button { flex: 1; height: 100%; min-height: 44px; border-radius: 0; color: var(--muted); }
+.phone .track-head .track-button .editor-icon { width: 18px; height: 18px; }
+.phone .track-head .track-button.flagged { color: var(--warn); }
+.phone .track-menu-name { padding: 4px 8px 2px; }
+.phone .timeline .bar { padding: 2px 4px; }
+.phone .timeline .bar button { min-width: 44px; min-height: 44px; justify-content: center; }
+.phone .timeline .bar .icon-btn > span, .phone .timeline-zoom .icon { display: none; }
+@media (max-width: 540px) {
+  /* No room for words beside a job's progress; the Export button already counts its own. */
+  .phone .job-pill { min-width: 0; padding-inline: 8px; }
+  .phone .job-pill > span:not(.job-dot):not(.job-count) { display: none; }
+  .phone .editor-titlebar .project-heading { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  .phone .editor-titlebar .project-heading > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Five formats do not fit beside the label. */
+  .field.wide:has(> .export-formats) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .export-formats button { gap: 0; min-width: 0; }
+  .export-formats button .editor-icon { display: none; }
+}
+.phone .clip-context-menu { max-height: calc(100dvh - 16px); overflow-y: auto; }
+.phone .clip-context-menu button, .phone .editor-menu button { min-height: 44px; }
 
 @media (prefers-reduced-motion: reduce) {
   button, .tile { transition: none; }
