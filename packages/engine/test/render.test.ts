@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { EFFECTS_CATALOG, TRANSITIONS_CATALOG, addMediaToTimeline, addShape, addText, addTransition, applyEffect, applyLut, setColorGrade, setOpacity, setReversed, setSpeed, setTextAnimation, setTextStyle, setTransform, trimElement, type VideoElement } from "@jamcut/core";
+import { EFFECTS_CATALOG, TRANSITIONS_CATALOG, addMediaToTimeline, addShape, addText, addTransition, applyEffect, applyLut, setColorGrade, setOpacity, setReversed, setSpeed, setTextAnimation, setTextStyle, setTransform, trimElement, type VideoElement, deleteElements, estimateExportBytes, type Project } from "@jamcut/core";
 import { EngineHost, importUserFont, removeUserFont, fpsExpression, type RenderOutput } from "../src/index.js";
 import { ROOT, counterLeftLevel, frameTime, level, readCounter, rgbAt, tempWorkspace, testMedia } from "./media.js";
 
@@ -420,6 +420,37 @@ describe("video rendering", () => {
     expect(Math.min(still.width, still.height)).toBe(720);
     host.mutate("format", "t", (c) => Object.assign(c.draft.exportSettings, { format: "video" }));
   });
+
+  it("exports 2K, and estimates file sizes within 30%", async () => {
+    // Light moving noise, like that of a camera, needs about all the bits an encoder is given.
+    const noisy = path.join(host.paths.cache, "noisy.mp4");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=4,noise=alls=8:allf=t", "-f", "lavfi", "-i", "anoisesrc=duration=4:amplitude=0.4", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", noisy]);
+    const before = { ...host.project.exportSettings };
+    const asset = (await host.importMedia([noisy])).assets[0];
+    host.mutate("only noise", "t", (c) => {
+      deleteElements(c, Object.keys(c.draft.elements));
+      addMediaToTimeline(c, c.draft.media[asset.id], {});
+    });
+    for (const settings of [
+      { format: "video", codec: "h264", resolution: "720p", quality: "low" },
+      { format: "video", codec: "h264", resolution: "720p", quality: "high" },
+      { format: "webm", resolution: "720p", quality: "low" },
+      { format: "audio", audioFormat: "wav" },
+    ] as Partial<Project["exportSettings"]>[]) {
+      host.mutate("settings", "t", (c) => Object.assign(c.draft.exportSettings, settings));
+      const estimate = estimateExportBytes(host.project)!;
+      const job = await host.jobs.wait(host.render.startRender({ mode: "export" }).id, 120_000);
+      expect(job.status, JSON.stringify(job.error)).toBe("done");
+      const { sizeBytes } = job.result as RenderOutput;
+      expect(Math.abs(estimate / sizeBytes - 1), `${JSON.stringify(settings)}: ${estimate} for ${sizeBytes}`).toBeLessThan(0.3);
+    }
+    host.mutate("2K", "t", (c) => Object.assign(c.draft.exportSettings, { format: "video", resolution: "2K", quality: "low" }));
+    const job = await host.jobs.wait(host.render.startRender({ mode: "export", startSeconds: 0, endSeconds: 0.3 }).id, 120_000);
+    const out = job.result as RenderOutput;
+    expect(out).toMatchObject({ width: 2560, height: 1440 });
+    expect(probe(out.path).streams[0]).toMatchObject({ width: 2560, height: 1440 });
+    host.mutate("fps", "t", (c) => Object.assign(c.draft.exportSettings, before));
+  }, 240_000);
 
   it("exports 29.97 fps as an exact 30000/1001 stream with audio in sync", async () => {
     const before = { ...host.project.exportSettings };

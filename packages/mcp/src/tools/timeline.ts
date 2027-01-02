@@ -187,6 +187,26 @@ export const timelineTools = [
     },
   }),
   defineTool({
+    name: "addClips",
+    title: "Add clips",
+    category: "timeline",
+    description: "Add several media files to the timeline in one undo step: videos and images after each other on the main track, audio on a music lane. Each can be limited to a range of its source; the files are not cut, so the clips can be extended later.",
+    input: z.object({
+      clips: z.array(z.object({
+        mediaId: z.string().optional(),
+        path: z.string().optional(),
+        sourceInSourceSeconds: z.number().min(0).optional(),
+        sourceDurationSourceSeconds: z.number().positive().optional(),
+      })).min(1),
+      expectedVersion,
+    }),
+    handler: async (a, ctx) => {
+      const clips: { media: MediaAsset; range: { sourceInSourceSeconds?: number; sourceDurationSourceSeconds?: number } }[] = [];
+      for (const { mediaId, path: file, ...range } of a.clips) clips.push({ media: await mediaFrom(ctx, { mediaId, path: file }), range });
+      return mutate(ctx, clips.length === 1 ? `Add ${clips[0].media.name}` : `Add ${clips.length} clips`, (c) => clips.map(({ media, range }) => addMediaToTimeline(c, c.draft.media[media.id], range).id), { expectedVersion: a.expectedVersion }, (elementIds) => ({ elementIds }));
+    },
+  }),
+  defineTool({
     name: "addOverlay",
     title: "Add overlay",
     category: "timeline",

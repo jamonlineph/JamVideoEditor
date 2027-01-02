@@ -789,9 +789,40 @@ describe("MCP tool surface", () => {
     expect(settings.features).toEqual({ transcription: true, speech: canSpeak, vision: true });
     expect((await call("updateSettings", { shortcutMap: "premiere", minSilenceSeconds: 0.4 })).shortcutMap).toBe("premiere");
     expect((await call("getSettings")).minSilenceSeconds).toBe(0.4);
+    await call("updateSettings", { shortcutMap: "edits" });
+    expect((await call("setShortcut", { action: "split", key: "s" })).shortcuts.split).toBe("s");
+    expect(JSON.stringify(await callError("setShortcut", { action: "copy", key: "s" }))).toContain("split");
+    expect(JSON.stringify(await callError("setShortcut", { action: "copy", key: "Meta+w" }))).toContain("already uses");
+    expect((await call("setShortcut", { action: "copy", key: "s", replace: true })).shortcuts).toMatchObject({ copy: "s", split: "" });
+    expect((await call("getSettings")).shortcuts.copy).toBe("s");
+    expect((await call("resetShortcuts", { action: "copy" })).shortcuts.copy).toBe("Meta+c");
+    expect((await call("resetShortcuts")).shortcuts.split).toBe("Meta+b");
     // Voiceover recording needs the desktop app (tested end to end in apps/desktop/test).
     expect(JSON.stringify(await callError("startVoiceoverRecording", { preRollSeconds: 0 }))).toContain("desktop app");
     expect(JSON.stringify(await callError("stopVoiceoverRecording"))).toContain("desktop app");
+  });
+
+  it("adds parts of several files in one step, and estimates the export", async () => {
+    const m = testMedia();
+    await call("newProject", { name: "Parts" });
+    const added = await call("addClips", { clips: [{ path: m.clipA, sourceInSourceSeconds: 2, sourceDurationSourceSeconds: 2 }, { path: m.photo }, { path: m.music, sourceDurationSourceSeconds: 3 }] });
+    expect(added.elementIds).toHaveLength(3);
+    const [part, photo, music] = added.elementIds.map((id: string) => host.project.elements[id]);
+    expect(part).toMatchObject({ start: 0, duration: 2, sourceInSourceSeconds: 2, sourceDurationSourceSeconds: 2 });
+    expect(photo.start).toBe(2);
+    expect(music).toMatchObject({ type: "audio", duration: 3 });
+    // The file is whole, so the clip can be made longer again.
+    await call("trim", { elementId: part.id, side: "right", deltaSeconds: -1 });
+    expect(host.project.elements[part.id].duration).toBe(3);
+    await call("undo");
+    await call("undo");
+    expect(Object.keys(host.project.elements)).toHaveLength(0);
+    await call("redo");
+    await call("setExportSettings", { resolution: "2K" });
+    const estimate = await call("estimateExport");
+    expect(estimate.bytes).toBeGreaterThan((await call("estimateExport", { preset: "fast-1080p" })).bytes);
+    await call("setExportSettings", { format: "gif" });
+    expect((await call("estimateExport")).bytes).toBeNull();
   });
 
   it("exports captions as SRT and VTT and imports them back", async () => {

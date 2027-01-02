@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { EditError, compositionDuration } from "@jamcut/core";
+import { EditError, compositionDuration, estimateExportBytes } from "@jamcut/core";
 import { expandHome, type JobInfo, type RenderOutput } from "@jamcut/engine";
 import { IMAGES_KEY, defineTool, type ToolContext } from "../defineTool.js";
 import { round } from "./common.js";
@@ -206,6 +206,15 @@ export const renderTools = [
       const job = ctx.host.render.startRender({ mode: "export", startSeconds: a.from, endSeconds: a.to, preset: a.preset });
       return jobView(a.waitSeconds ? await ctx.host.jobs.wait(job.id, a.waitSeconds * 1000) : job);
     },
+  }),
+  defineTool({
+    name: "estimateExport",
+    title: "Estimate export size",
+    category: "export",
+    description: "About how big the export would be with the current export settings (or a fast preset), from its bit rate and length. bytes is null for GIFs and stills, whose size depends on the pictures. Still or very plain videos come out smaller.",
+    input: z.object({ preset: z.enum(["fast-720p", "fast-1080p"]).optional() }),
+    readOnly: true,
+    handler: (a, ctx) => ({ bytes: estimateExportBytes(ctx.host.project, a.preset), durationSeconds: round(compositionDuration(ctx.host.project), 3) }),
   }),
   defineTool({
     name: "exportStatus",

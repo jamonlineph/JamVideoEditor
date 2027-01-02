@@ -1,4 +1,4 @@
-import { ASPECT_RATIOS, FRAME_RATES, mainTrack, type Project } from "@jamcut/core";
+import { ASPECT_RATIOS, FRAME_RATES, RESOLUTIONS, mainTrack, type Project } from "@jamcut/core";
 import { useEffect, useState } from "react";
 import { EditorIcon } from "../EditorIcon.js";
 import { SpeakersPanel } from "../SpeakersPanel.js";
@@ -27,7 +27,7 @@ export function ProjectPanel({ project, startOpen = false }: { project: Project;
         {!startOpen && <button className="ghost inspector-back" onClick={() => setSettingsOpen(false)}><EditorIcon name="back" /> {t("Project settings")}</button>}
         <Title>{t("Canvas")}</Title>
         <Select label={t("Aspect")} value={project.canvas.aspectRatio} options={[...ASPECT_RATIOS]} onChange={(v) => run("setCanvas", { aspectRatio: v })} />
-        <Select label={t("Resolution")} value={project.canvas.resolution} options={["720p", "1080p", "4K"]} onChange={(v) => run("setCanvas", { resolution: v })} />
+        <Select label={t("Resolution")} value={project.canvas.resolution} options={[...RESOLUTIONS]} onChange={(v) => run("setCanvas", { resolution: v })} />
         <Select label={t("Frame rate")} value={String(project.canvas.fps)} options={FRAME_RATES.map(String)} onChange={(v) => run("setCanvas", { fps: Number(v) })} />
         <ColorField label={t("Background")} value={project.canvas.backgroundColor} onChange={(v) => run("setCanvas", { backgroundColor: v })} />
         <Title>{t("Timeline")}</Title>

@@ -54,7 +54,9 @@ describe("screen sizes", () => {
     // Import, and put the clip on the timeline.
     await app.pick([media.clipA]);
     await tool("Import");
-    await app.tap(".dock button", "Add to the main track");
+    await app.waitFor(`document.querySelectorAll(".trim-dialog[open] .trim-handle").length === 2`);
+    expect(await tooSmall()).toEqual([]);
+    await app.tap(".trim-dialog button", "Add to the timeline");
     await until("the clip", async () => (await clips()).length === 1);
     const [video] = await clips();
     await app.tap(".sheet-close");
@@ -118,6 +120,18 @@ describe("screen sizes", () => {
     await until("the scroll", () => app.eval<boolean>(`document.querySelector(".lanes").scrollLeft > 50`));
     await app.eval(`window.jamcut.ui.set({ pxPerSecond: ${zoomed} }); document.querySelector(".lanes").scrollLeft = 0`);
     await use("Select tool");
+
+    // Two fingers on the preview zoom and move it, and Fit brings it back.
+    const fitted = await rect("canvas.preview");
+    const { x: px, y: py } = { x: fitted.x + fitted.width / 2, y: fitted.y + fitted.height / 2 };
+    const saved = await app.eval<string>(`JSON.stringify(window.jamcut.live.state.project.elements)`);
+    await app.touch([{ from: [px - 30, py], to: [px - 90, py] }, { from: [px + 30, py], to: [px + 90, py] }]);
+    await until("the preview zoom", async () => (await rect("canvas.preview")).width > fitted.width * 2);
+    expect(await tooSmall()).toEqual([]);
+    expect(await sideways()).toBe(0);
+    await app.tap(".preview-fit");
+    await until("the whole preview", async () => Math.abs((await rect("canvas.preview")).width - fitted.width) < 1);
+    expect(await app.eval(`JSON.stringify(window.jamcut.live.state.project.elements)`)).toBe(saved);
 
     // Tap the transition on that cut, close its settings, and pull one end with a finger.
     const main = (await clips()).filter((c) => c.type === "video").sort((a, b) => a.start - b.start);

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SavedTextStyleSchema, type SavedTextStyle } from "@jamcut/core";
+import { SavedTextStyleSchema, readShortcutChanges, type SavedTextStyle, type ShortcutChanges, type ShortcutMapId } from "@jamcut/core";
 
 export interface WorkspacePaths {
   root: string;
@@ -32,7 +32,9 @@ export interface Settings {
   cutPaddingSeconds: number;
   defaultCaptionStyle: string;
   httpPort: number;
-  shortcutMap: "edits" | "capcut" | "premiere" | "finalcut" | "resolve";
+  shortcutMap: ShortcutMapId;
+  /** Keys that differ from a layout. */
+  shortcutChanges: ShortcutChanges;
   /** Looks and sounds the person saved or used lately, the same in every project. */
   saved: LibraryItems;
   recent: LibraryItems;
@@ -123,6 +125,7 @@ export function defaultSettings(paths: WorkspacePaths): Settings {
     defaultCaptionStyle: "default",
     httpPort: DEFAULT_HTTP_PORT,
     shortcutMap: "edits",
+    shortcutChanges: {},
     saved: {},
     recent: {},
     textStyles: [],
@@ -180,7 +183,7 @@ export function loadSettings(paths: WorkspacePaths): Settings {
     delete raw.claude;
     // Every settings file was written with the old default port; move it along with the default.
     if (raw.httpPort === 4417) raw.httpPort = DEFAULT_HTTP_PORT;
-    return { ...defaults, ...raw, saved: libraryItems(raw.saved), recent: libraryItems(raw.recent), textStyles: savedTextStyles(raw.textStyles) };
+    return { ...defaults, ...raw, saved: libraryItems(raw.saved), recent: libraryItems(raw.recent), shortcutChanges: readShortcutChanges(raw.shortcutChanges), textStyles: savedTextStyles(raw.textStyles) };
   } catch {
     return defaults;
   }

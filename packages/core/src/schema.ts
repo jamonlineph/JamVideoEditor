@@ -6,14 +6,14 @@ import { HexColor } from "./color.js";
  * Canvas positions are normalized (0..1, origin top-left, +y down) and refer to element centers.
  */
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export const Id = z.string().min(1);
 
 // ---------------------------------------------------------------- canvas
 
-export const AspectRatioSchema = z.enum(["9:16", "16:9", "1:1", "4:5", "4:3", "3:4", "21:9", "2:3"]);
-export const ResolutionSchema = z.enum(["720p", "1080p", "4K"]);
+export const AspectRatioSchema = z.enum(["9:16", "16:9", "1:1", "4:5", "5:4", "4:3", "3:4", "21:9", "2:3"]);
+export const ResolutionSchema = z.enum(["720p", "1080p", "2K", "4K"]);
 /**
  * Project frame rates. 23.976, 29.97 and 59.94 are labels for the exact NTSC rates
  * (24000/1001, 30000/1001, 60000/1001); frame math goes through `exactFps` so long timelines don't drift.

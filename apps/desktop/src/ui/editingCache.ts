@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { EditingProxy } from "@jamcut/core";
 import { live } from "./live.js";
+import { t } from "./i18n.js";
+import { setActiveJob } from "./uiStore.js";
 
 export interface EditingCacheStatus {
   projectId: string | null;
@@ -77,3 +79,27 @@ export function useEditingCache() {
   }, [projectId, media]);
   return current.projectId === projectId ? current : { ...empty, enabled: current.enabled };
 }
+
+export interface ProxyJob {
+  jobId: string;
+  status: "running" | "done" | "failed" | "cancelled";
+  progress: number;
+  message?: string;
+  error?: { message: string };
+}
+
+// Followed here, not in the settings window, so its progress goes on when that is closed.
+let proxyJob: ProxyJob | null = null;
+const jobListeners = new Set<() => void>();
+export function watchProxyJob(job: ProxyJob) {
+  proxyJob = job;
+  setActiveJob("proxies", job.status === "running" ? { label: t("Proxies"), progress: job.progress, kind: "proxies" } : null);
+  for (const listener of jobListeners) listener();
+  if (job.status !== "running") return void editingCache.refresh();
+  setTimeout(async () => {
+    const next = await live.call<ProxyJob>("editingProxyStatus", { jobId: job.jobId }).catch(() => job);
+    // Another answer, such as the one to Cancel, may have come first.
+    if (proxyJob === job) watchProxyJob(next);
+  }, 1000);
+}
+export const useProxyJob = () => useSyncExternalStore((fn) => { jobListeners.add(fn); return () => { jobListeners.delete(fn); }; }, () => proxyJob);

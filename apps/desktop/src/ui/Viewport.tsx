@@ -123,11 +123,17 @@ function withTextStyleDraft(project: Project, draft: UiState["textStyleDraft"]):
 /** How near the middle, in screen pixels, dragged text settles on it. */
 const SNAP_PX = 8;
 
+/** The whole picture, in the middle. x and y are how far it is moved, in screen pixels. */
+const FITTED = { zoom: 1, x: 0, y: 0 };
+const MAX_ZOOM = 8;
+
 export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedia: () => void; onOpenEditingCache: () => void }>(function Viewport({ blocked, onImportMedia, onOpenEditingCache }, ref) {
   const s = useLive();
   const playing = useUi("playing");
   const loop = useUi("loop");
   const showGuides = useUi("showGuides");
+  const reelsGuide = useUi("reelsGuide");
+  const profileGuide = useUi("profileGuide");
   const showRecorder = useUi("recorder");
   const eyedropper = useUi("eyedropper");
   const cropping = useUi("cropping");
@@ -153,7 +159,14 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   const wrap = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [engine, setEngine] = useState<{ preview: Preview; player: Player } | null>(null);
-  const [box, setBox] = useState({ w: 0, h: 0 });
+  /** Size of the whole picture at 100%, when it just fits. */
+  const [fit, setFit] = useState({ w: 0, h: 0 });
+  const [view, setView] = useState(FITTED);
+  const box = { w: fit.w * view.zoom, h: fit.h * view.zoom };
+  const hand = useUi("timelineTool") === "hand" && view.zoom > 1;
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  /** Two fingers, or the hand, are moving the view. */
+  const moving = useRef(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   /** Text being dragged is on the middle of the picture, across or down. */
   const [centred, setCentred] = useState({ x: false, y: false });
@@ -204,11 +217,67 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
       const availW = Math.max(0, el.clientWidth - 24);
       const availH = Math.max(0, el.clientHeight - 24);
       const w = Math.min(availW, availH * aspect);
-      setBox((previous) => previous.w === w && previous.h === w / aspect ? previous : { w, h: w / aspect });
+      setFit((previous) => previous.w === w && previous.h === w / aspect ? previous : { w, h: w / aspect });
     });
     ro.observe(el);
+    setView(FITTED);
     return () => ro.disconnect();
   }, [project.canvas.aspectRatio]);
+
+  /** Zoom by a factor around a point on the screen, or the middle, and move by some pixels. */
+  const look = (factor: number, at?: { x: number; y: number }, by = { x: 0, y: 0 }) => {
+    const r = wrap.current!.getBoundingClientRect();
+    const p = at ? { x: at.x - r.left - r.width / 2, y: at.y - r.top - r.height / 2 } : { x: 0, y: 0 };
+    setView((v) => {
+      const zoom = Math.max(1, Math.min(MAX_ZOOM, v.zoom * factor));
+      if (zoom < 1.01) return FITTED;
+      // The middle of the picture can go as far as its edges reach the middle of the panel.
+      const keep = (pan: number, mid: number, move: number, size: number) => Math.max(-size / 2, Math.min(size / 2, mid - (mid - pan) * (zoom / v.zoom) + move));
+      return { zoom, x: keep(v.x, p.x, by.x, fit.w * zoom), y: keep(v.y, p.y, by.y, fit.h * zoom) };
+    });
+  };
+  const lookNow = useRef(look);
+  lookNow.current = look;
+  useEffect(() => {
+    // React listens to the wheel passively, and then the whole page would zoom too.
+    const el = wrap.current!;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      lookNow.current(Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * 0.007), { x: e.clientX, y: e.clientY });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  // These see the pointer before the picture's handles do.
+  const viewDown = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("button, input, select, textarea")) return;
+    if (e.pointerType === "touch") fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.current.size < 2 && !(hand && e.button === 0)) return;
+    if (drag) clearDrag();
+    moving.current = true;
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    capturePointer(e.currentTarget as HTMLElement, e.pointerId);
+    e.stopPropagation();
+  };
+  const viewMove = (e: React.PointerEvent) => {
+    const before = fingers.current.get(e.pointerId);
+    if (!before) return;
+    const now = { x: e.clientX, y: e.clientY };
+    fingers.current.set(e.pointerId, now);
+    if (!moving.current) return;
+    e.stopPropagation();
+    const other = [...fingers.current].find(([id]) => id !== e.pointerId)?.[1];
+    if (!other) return look(1, undefined, { x: now.x - before.x, y: now.y - before.y });
+    const apart = (p: { x: number; y: number }) => Math.max(20, Math.hypot(p.x - other.x, p.y - other.y));
+    look(apart(now) / apart(before), { x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 }, { x: (now.x - before.x) / 2, y: (now.y - before.y) / 2 });
+  };
+  const viewUp = (e: React.PointerEvent) => {
+    if (!fingers.current.delete(e.pointerId) || !moving.current) return;
+    e.stopPropagation();
+    // The mouse events that follow a press come after this.
+    if (!fingers.current.size) setTimeout(() => { moving.current = false; });
+  };
 
   const maxShortSide = quality === "draft" ? 360 : quality === "high" || !WEB ? 1080 : 720;
   const shortSide = Math.max(180, Math.min(maxShortSide, canvasShortSide(project.canvas), Math.round(Math.min(box.w, box.h) * Math.min(2, devicePixelRatio) / 90) * 90));
@@ -232,14 +301,14 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
     if (!layer || !el || !("transform" in el) || isLocked(project, el)) return;
     e.stopPropagation();
     capturePointer(e.target as Element & HTMLElement, e.pointerId);
-    const r = wrap.current!.getBoundingClientRect();
+    const r = canvasRef.current!.getBoundingClientRect();
     const b = layerBox(layer);
     setDrag({
       mode,
       startX: e.clientX,
       startY: e.clientY,
-      cx: r.left + (r.width - box.w) / 2 + b.cx * scale,
-      cy: r.top + (r.height - box.h) / 2 + b.cy * scale,
+      cx: r.left + b.cx * scale,
+      cy: r.top + b.cy * scale,
       base: { x: el.transform.x, y: el.transform.y, scale: el.transform.scale, rotationDegrees: el.transform.rotationDegrees },
       elementId: el.id,
       ids: mode === "move" && together.length > 1 ? together : undefined,
@@ -332,7 +401,7 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
 
   /** Click on the picture: select the top-most layer under the pointer. */
   const pick = (e: React.MouseEvent) => {
-    if (!scene) return;
+    if (!scene || moving.current || hand) return;
     const r = canvasRef.current!.getBoundingClientRect();
     const px = (e.clientX - r.left) / scale;
     const py = (e.clientY - r.top) / scale;
@@ -481,26 +550,41 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
               <option value="high">{t("High")}</option>
             </select>
           </label>
+          <div className="preview-zoom" role="group" aria-label={t("Preview zoom")}>
+            <button className="ghost icon" aria-label={t("Zoom out of the preview")} title={t("Zoom out of the preview")} disabled={view.zoom === 1} onClick={() => look(1 / 1.5)}><EditorIcon name="zoomOut" size={16} /></button>
+            <button className="ghost preview-fit" title={t("Show the whole picture")} disabled={view.zoom === 1} onClick={() => setView(FITTED)}>{view.zoom === 1 ? t("Fit") : `${t("Fit")} · ${Math.round(view.zoom * 100)}%`}</button>
+            <button className="ghost icon" aria-label={t("Zoom into the preview")} title={t("Zoom into the preview (Ctrl + wheel). Move it with the hand tool.")} disabled={view.zoom === MAX_ZOOM} onClick={() => look(1.5)}><EditorIcon name="zoomIn" size={16} /></button>
+          </div>
           <button className="ghost icon preview-proxies" aria-label={t("Editing proxies")} aria-haspopup="dialog" title={t("Manage smaller video copies for smoother playback")} onClick={onOpenEditingCache}>
             <EditorIcon name="storage" />
             <span>{t("Proxies")}</span>
           </button>
         </div>
       </div>
-      <div className="viewport" ref={wrap} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={clearDrag}>
+      <div
+        className={`viewport${hand ? " hand" : ""}`}
+        ref={wrap}
+        onPointerDownCapture={viewDown}
+        onPointerMoveCapture={viewMove}
+        onPointerUpCapture={viewUp}
+        onPointerCancelCapture={viewUp}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={clearDrag}
+      >
+        <div className="picture" style={{ width: box.w, height: box.h, transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px)` }}>
         <canvas ref={canvasRef} className="preview" style={{ width: box.w, height: box.h }} onMouseDown={pick} />
-        {!duration && !showRecorder && !s.appState?.teleprompterOpen && (
-          <div className="preview-empty">
-            <span>{t("Your timeline is empty")}</span>
-            <button className="ghost" disabled={!s.connected} onClick={onImportMedia}>{t("Import media")}</button>
-          </div>
-        )}
         {eyedropper && (
           <div className="eyedropper-overlay" style={{ width: box.w, height: box.h }} onMouseDown={sampleColor}>
-            <span className="eyedropper-hint" role="status">{t("Click the background color to key it out · Esc to cancel")}</span>
           </div>
         )}
         {showGuides && <div className="guides" style={{ width: box.w, height: box.h, backgroundSize: `${box.w / 10}px ${box.h / 10}px` }} />}
+        {reelsGuide && (
+          <div className="guide-clip" style={{ width: box.w, height: box.h }}>
+            <div className="reels-guide"><i className="top" /><i className="side" /><i className="bottom" /><span>{t("Keep words and faces inside")}</span></div>
+          </div>
+        )}
+        {profileGuide && <div className="guide-clip" style={{ width: box.w, height: box.h }}><div className="profile-guide" style={box.w * 4 > box.h * 3 ? { height: "100%" } : { width: "100%" }}><span>3:4</span></div></div>}
         {drag && (centred.x || centred.y) && (
           <div className="center-guides" style={{ width: box.w, height: box.h }}>
             {centred.x && <span className="v" />}
@@ -532,7 +616,6 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
           const c = cropDraft ?? frame.screenCrop;
           const pct = (v: number) => `${v * 100}%`;
           return (
-            <>
               <div
                 className="crop-frame"
                 style={{ width: frame.w * k, height: frame.h * k, transform: `translate(${(frame.cx - frame.w / 2) * k - box.w / 2}px, ${(frame.cy - frame.h / 2) * k - box.h / 2}px) rotate(${frame.rot}deg)`, left: "50%", top: "50%" }}
@@ -547,6 +630,17 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
                   ))}
                 </div>
               </div>
+          );
+        })()}
+        </div>
+        {!duration && !showRecorder && !s.appState?.teleprompterOpen && (
+          <div className="preview-empty">
+            <span>{t("Your timeline is empty")}</span>
+            <button className="ghost" disabled={!s.connected} onClick={onImportMedia}>{t("Import media")}</button>
+          </div>
+        )}
+        {eyedropper && <span className="eyedropper-hint" role="status">{t("Click the background color to key it out · Esc to cancel")}</span>}
+        {frame && !playing && (
               <div className="crop-bar" role="toolbar" aria-label={t("Crop")}>
                 <div className="segmented" role="radiogroup" aria-label={t("Crop aspect")}>
                   {CROP_ASPECTS.map((a) => (
@@ -556,9 +650,7 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
                 <button className="ghost" onClick={() => void commitCrop(NO_CROP)}>{t("Reset")}</button>
                 <button className="primary" onClick={() => ui.set({ cropping: null })}>{t("Done")}</button>
               </div>
-            </>
-          );
-        })()}
+        )}
         {s.appState?.teleprompterOpen && <Teleprompter />}
         {showRecorder && <RecorderPanel />}
       </div>

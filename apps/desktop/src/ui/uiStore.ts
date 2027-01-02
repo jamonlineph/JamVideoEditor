@@ -41,6 +41,11 @@ export interface UiState {
   /** Open part of the text settings. */
   textTab: "style" | "animation" | "effects" | "speech";
   showGuides: boolean;
+  /** Outlines over the preview: what the Reels interface covers, and the 3:4 crop of a profile. */
+  reelsGuide: boolean;
+  profileGuide: boolean;
+  /** Media just imported, while the person chooses which part of each to use. */
+  trimImport: string[] | null;
   previewQuality: "auto" | "draft" | "high";
   recorder: boolean;
   exportOpen: boolean;
@@ -70,6 +75,9 @@ let state: UiState = {
   selectMore: false,
   timelineTool: "select",
   showGuides: false,
+  reelsGuide: false,
+  profileGuide: false,
+  trimImport: null,
   previewQuality: "auto",
   recorder: false,
   exportOpen: false,

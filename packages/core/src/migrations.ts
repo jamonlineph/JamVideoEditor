@@ -40,6 +40,8 @@ const MIGRATIONS: Record<number, (doc: Raw) => Raw> = {
     const ripple = doc.rippleSettings as Raw | undefined;
     return { ...doc, ...(ripple && { rippleSettings: { ...ripple, linkAudioEnabled: ripple.linkAudioEnabled ?? ripple.tier1RippleEnabled ?? true } }), schemaVersion: 9 };
   },
+  // v10: the 5:4 canvas and the 2K resolution. Nothing changes in older projects.
+  9: (doc) => ({ ...doc, schemaVersion: 10 }),
 };
 
 /** Upgrade any stored document to the current schema and validate it. */
