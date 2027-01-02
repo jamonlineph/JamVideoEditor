@@ -1,7 +1,7 @@
 import { shareFile, useDeviceFeatures } from "./device.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { refreshUserFonts } from "./userFonts.js";
-import { compositionDuration, exactFps, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
+import { compositionDuration, exactFps, isLocked, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
 import { setActiveJob, popSequenceTo, ui, useUi, useMedia, PHONE_LAYOUT, type TimelineTool, type UiState } from "./uiStore.js";
 import { PhoneToolbar, SheetHeader } from "./PhoneToolbar.js";
@@ -252,7 +252,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           break;
         }
         case "duplicate":
-          if (sel.length === 1) void live.run("duplicate", { elementId: sel[0] });
+          if (sel.length) void live.run("duplicate", { elementIds: sel });
           break;
         case "zoomIn":
           ui.set({ pxPerSecond: Math.min(800, ui.get().pxPerSecond * 1.25) });
@@ -294,7 +294,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           void live.run("pasteElements", { atSeconds: ph });
           break;
         case "selectAll":
-          void live.run("setSelection", { elementIds: p.tracks.filter((t) => !t.hidden && !t.locked).flatMap((t) => t.elementIds) });
+          void live.run("setSelection", { elementIds: p.tracks.filter((t) => !t.hidden).flatMap((t) => t.elementIds).filter((id) => !isLocked(p, p.elements[id])) });
           break;
         case "trimStartToPlayhead":
         case "trimEndToPlayhead": {
@@ -314,8 +314,10 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           ui.set({ timelineTool: action.slice(4).toLowerCase() as TimelineTool });
           break;
         case "group":
-          // Until T203 adds groups, clips are held together as one compound clip.
-          if (sel.length > 1 && !ui.get().sequenceStack.length) void live.run("createCompoundClip", { elementIds: sel });
+          if (sel.length > 1 && !ui.get().sequenceStack.length) void live.run("groupClips", { elementIds: sel });
+          break;
+        case "ungroup":
+          if (sel.length && !ui.get().sequenceStack.length) void live.run("ungroupClips", { elementIds: sel });
           break;
         case "loop":
           ui.set({ loop: !ui.get().loop });

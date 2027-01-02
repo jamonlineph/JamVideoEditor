@@ -45,6 +45,7 @@ export function freezeFrame(ctx: EditContext, el: VideoElement, atTime: number, 
   image.color = plainClone(el.color);
   image.effects = plainClone(el.effects);
   image.flip = plainClone(el.flip);
+  if (el.groupId) image.groupId = el.groupId;
   if (el.crop) image.crop = plainClone(el.crop);
   insertIntoMain(ctx, image, { index });
   ctx.created.push(image.id);

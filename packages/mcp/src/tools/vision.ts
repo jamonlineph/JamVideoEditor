@@ -20,6 +20,11 @@ import {
   setCanvas,
   setKeyframe,
   setStabilization,
+  setSmooth,
+  smoothNeeds,
+  smoothProblem,
+  pictureMediaId,
+  assertUnlocked,
   DEFAULT_STABILIZE_STRENGTH,
   sourceToCanvas,
   splitAt,
@@ -30,9 +35,9 @@ import {
   type MediaAsset,
   type VideoElement,
 } from "@jamcut/core";
-import { detectBoundaries, frameSignatures, listVoices, shotsFrom, stabilizeVideo, synthesize, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@jamcut/engine";
+import { detectBoundaries, estimateSmooth, smoothVideo, frameSignatures, listVoices, shotsFrom, stabilizeVideo, synthesize, twoSpeakerSplit, type Box, type JobInfo, type SubjectFrame } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
-import { expectedVersion, hexColor, mutate, round, transformInput } from "./common.js";
+import { expectedVersion, hexColor, mutate, resolveElementId, round, transformInput } from "./common.js";
 
 const box = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0.001).max(1), h: z.number().min(0.001).max(1) });
 const roundBox = (b: Box) => ({ x: round(b.x, 4), y: round(b.y, 4), w: round(b.w, 4), h: round(b.h, 4) });
@@ -397,6 +402,46 @@ export const visionTools = [
           setStabilization(c, c.draft.elements[id], { strength, mediaId: asset.id });
         });
         return { elementId: id, stabilizedMediaId: asset.id, strength, method: out.method, cached: out.cached, version: res.version, undoLabel: res.label };
+      }, { projectId: host.projectId });
+      return jobView(await host.jobs.wait(job.id, (a.waitSeconds ?? 120) * 1000));
+    },
+  }),
+  defineTool({
+    name: "smoothSlowMotion",
+    title: "Smooth slow motion",
+    category: "transform",
+    description: "Make a slowed-down video clip play smoothly: new frames are made from the movement between the old ones, for the part of the source that plays below 1x. A slow background job (a few frames a second at 1080p); the clip plays as before until it lands as one undo step. estimate: true only reports about how many seconds and bytes it takes here. off: true goes back to the original frames. Run it again after making the clip slower or longer. Stabilizing afterwards removes it.",
+    input: z.object({
+      elementId: z.string().optional(),
+      estimate: z.boolean().optional(),
+      off: z.boolean().optional(),
+      waitSeconds: z.number().min(0).max(1800).optional(),
+      expectedVersion,
+    }),
+    handler: async (a, ctx) => {
+      const host = ctx.host;
+      const id = resolveElementId(ctx, a.elementId);
+      const el = requireElement(host.project, id);
+      if (el.type !== "video") throw new EditError("INVALID_ELEMENT_TYPE", `${el.id} is a ${el.type}; smooth slow motion needs a video clip`);
+      if (a.off) return mutate(ctx, "Smooth slow motion off", (c) => setSmooth(c, c.draft.elements[id], undefined), { expectedVersion: a.expectedVersion }, () => ({ elementId: id, smooth: false }));
+      if (a.expectedVersion !== undefined && a.expectedVersion !== host.session.version) throw new EditError("VERSION_CONFLICT", `Project changed (version ${host.session.version}, expected ${a.expectedVersion}); re-read and retry`, { currentVersion: host.session.version });
+      const media = host.project.media[pictureMediaId(el)];
+      const needs = smoothNeeds(host.project, el);
+      const problem = smoothProblem(el, needs, media);
+      if (problem || !needs) throw new EditError("INVALID_ARGUMENT", problem ?? "Nothing to smooth");
+      if (a.estimate) return { elementId: id, fps: needs.fps, ...(await estimateSmooth(media, needs)) };
+      assertUnlocked(host.project, el);
+      const job = host.jobs.start("smooth", async (j) => {
+        const out = await smoothVideo(media, needs, path.join(host.projectDirPath, "cache", "smooth"), j);
+        const { asset, isNew } = await generatedAsset(ctx, out.path, `Smooth: ${host.project.media[el.mediaId]?.name ?? media.name}`);
+        const current = host.project.elements[id];
+        if (!current || current.type !== "video") throw new EditError("ELEMENT_NOT_FOUND", `The clip ${id} was deleted while its frames were being made`);
+        if (pictureMediaId(current) !== media.id) throw new EditError("INVALID_ARGUMENT", "The clip got another picture while its frames were being made; try again");
+        const res = host.mutate("Smooth slow motion", ctx.source, (c) => {
+          if (isNew) addMediaAssets(c, [asset]);
+          setSmooth(c, c.draft.elements[id], { mediaId: asset.id, fromSourceSeconds: needs.fromSourceSeconds, toSourceSeconds: needs.toSourceSeconds, fps: needs.fps });
+        });
+        return { elementId: id, smoothMediaId: asset.id, fps: needs.fps, cached: out.cached, version: res.version, undoLabel: res.label };
       }, { projectId: host.projectId });
       return jobView(await host.jobs.wait(job.id, (a.waitSeconds ?? 120) * 1000));
     },

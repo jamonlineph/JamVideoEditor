@@ -51,7 +51,8 @@ export function copyElements(project: Project, ids: string[]): Clipboard {
   for (const el of [...els, ...sequences.flatMap((seq) => Object.values(seq.elements))]) {
     const mediaId = "mediaId" in el ? el.mediaId : el.type === "caption" ? el.sourceMediaId : undefined;
     if (mediaId && project.media[mediaId]) media.set(mediaId, plainClone(project.media[mediaId]));
-    if (el.type === "video" && el.stabilization && project.media[el.stabilization.mediaId]) media.set(el.stabilization.mediaId, plainClone(project.media[el.stabilization.mediaId]));
+    if (el.type === "video")
+      for (const copy of [el.stabilization, el.smooth]) if (copy && project.media[copy.mediaId]) media.set(copy.mediaId, plainClone(project.media[copy.mediaId]));
   }
   const copied = new Set(unique);
   return {
@@ -82,6 +83,7 @@ export function pasteElements(ctx: EditContext, clip: Clipboard, at: number): st
   const idMap = new Map<string, string>();
   for (const item of clip.items) idMap.set(item.element.id, ctx.ids("el"));
 
+  const groups = new Map<string, string>();
   const created: string[] = [];
   let mainIndex: number | undefined;
   const base = cleanTime(Math.max(0, at));
@@ -91,6 +93,12 @@ export function pasteElements(ctx: EditContext, clip: Clipboard, at: number): st
     if (mediaId && !project.media[mediaId]) throw new EditError("MEDIA_NOT_FOUND", `The copied clip uses media that is not in this project`, { mediaId });
     el.id = idMap.get(item.element.id)!;
     delete el.anchor;
+    delete el.locked;
+    // The copies of a group are a group of their own.
+    if (el.groupId) {
+      if (!groups.has(el.groupId)) groups.set(el.groupId, ctx.ids("grp"));
+      el.groupId = groups.get(el.groupId);
+    }
     if (el.type === "video") {
       const linked = el.linkedAudioId && idMap.get(el.linkedAudioId);
       if (linked) el.linkedAudioId = linked;

@@ -23,6 +23,9 @@ import { HslPanel, CurvesPanel, ColorWheel } from "./ColorPanels.js";
 import { TransitionSettings } from "./TransitionSettings.js";
 import { EffectsPanel } from "./EffectsPanel.js";
 import { KeyframesPanel } from "./KeyframesPanel.js";
+import { AlignButtons } from "./AlignButtons.js";
+import { SmoothPanel } from "./SmoothPanel.js";
+import { SpeedCurve } from "./SpeedCurve.js";
 import { StabilizePanel } from "./StabilizePanel.js";
 import { TextEdit, TtsPanel, CaptionWords } from "./TextPanels.js";
 import {
@@ -81,6 +84,8 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
               ))}
             </div>
           )}
+          <Title>{t("Align")}</Title>
+          <AlignButtons ids={[elementId]} />
           <div className="row" style={{ marginTop: 10 }}>
             <button onClick={() => call("setTransform", { x: 0.5, y: 0.5, scale: 1, rotationDegrees: 0 })}>{t("Reset")}</button>
           </div>
@@ -180,17 +185,22 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
               </button>
             ))}
           </div>
+          {el.type === "video" && <SmoothPanel el={el} project={project} />}
         </>
       );
     }
     case "speedCurve":
       if (el.type !== "video" && el.type !== "audio") return null;
       return (
+        <>
+        <SpeedCurve el={el} />
         <Tiles
           items={[{ id: "none", name: "None" }, ...SPEED_PRESETS.map((p) => ({ id: p, name: p.replace("_", " ").toLowerCase() }))]}
           active={el.speed.mode === "curve" ? (el.speed as { preset?: string }).preset ?? "custom" : "none"}
           onPick={(p) => (p === "none" ? call("setSpeed", { rate: 1 }) : call("setSpeedCurve", { preset: p }))}
         />
+        {el.type === "video" && <SmoothPanel el={el} project={project} />}
+        </>
       );
     case "reverse":
       if (el.type !== "video" && el.type !== "audio") return null;

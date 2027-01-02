@@ -230,3 +230,16 @@ export function rasterKey(layer: TextLayer | CaptionLayer | ShapeLayer | Sticker
 
 /** Key of the pieces of a text: how far they have moved does not matter. */
 export const piecesKey = (layer: TextLayer | CaptionLayer): string => `pieces ${layer.motions!.map((m) => [m.recipe.unit, m.recipe.alt && JSON.stringify(m.recipe.alt), m.recipe.alt && m.color]).join()} ${rasterKey(layer.kind === "text" ? { ...layer, reveal: 1 } : layer)}`;
+
+/** How far the letters of a title or caption, and what is drawn behind them, reach from its centre. */
+export function textBox(layer: TextLayer | CaptionLayer): { left: number; top: number; right: number; bottom: number } {
+  const layout = layer.kind === "text" ? textLayout({ ...layer, reveal: 1 }) : captionLayout(layer);
+  const drawn = [layout.block, ...layout.boxes.filter((box) => !box.accent)];
+  const [cx, cy] = [layout.width / 2, layout.height / 2];
+  return {
+    left: Math.min(...drawn.map((b) => b.x)) - cx,
+    top: Math.min(...drawn.map((b) => b.y)) - cy,
+    right: Math.max(...drawn.map((b) => b.x + b.width)) - cx,
+    bottom: Math.max(...drawn.map((b) => b.y + b.height)) - cy,
+  };
+}

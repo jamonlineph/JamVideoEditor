@@ -32,6 +32,7 @@ export type Action =
   | "toolBlade"
   | "toolHand"
   | "group"
+  | "ungroup"
   | "loop"
   | "export"
   | "playFromStart";
@@ -65,23 +66,23 @@ const withCommon = (keys: Record<BaseAction, string>): Record<Action, string> =>
 export const SHORTCUT_MAPS: Record<ShortcutMapId, { name: string; keys: Record<Action, string> }> = {
   edits: {
     name: "Edits (default)",
-    keys: withCommon({ playPause: "Space", split: "Meta+b", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "p", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "a", toolTrim: "t", toolBlade: "b", group: "Meta+g" }),
+    keys: withCommon({ playPause: "Space", split: "Meta+b", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "p", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "a", toolTrim: "t", toolBlade: "b", group: "Meta+g", ungroup: "Meta+Shift+g" }),
   },
   capcut: {
     name: "CapCut",
-    keys: withCommon({ playPause: "Space", split: "Meta+b", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "p", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "a", toolTrim: "t", toolBlade: "b", group: "Meta+g" }),
+    keys: withCommon({ playPause: "Space", split: "Meta+b", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "p", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "a", toolTrim: "t", toolBlade: "b", group: "Meta+g", ungroup: "Meta+Shift+g" }),
   },
   premiere: {
     name: "Premiere Pro",
-    keys: withCommon({ playPause: "Space", split: "Meta+k", delete: "Shift+Delete", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "=", zoomOut: "-", toggleSnapping: "s", toggleMagnet: "Meta+Shift+m", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "v", toolTrim: "n", toolBlade: "c", group: "Meta+g" }),
+    keys: withCommon({ playPause: "Space", split: "Meta+k", delete: "Shift+Delete", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "=", zoomOut: "-", toggleSnapping: "s", toggleMagnet: "Meta+Shift+m", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "v", toolTrim: "n", toolBlade: "c", group: "Meta+g", ungroup: "Meta+Shift+g" }),
   },
   finalcut: {
     name: "Final Cut Pro",
-    keys: withCommon({ playPause: "Space", split: "Meta+b", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "p", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "a", toolTrim: "t", toolBlade: "b", group: "Alt+g" }),
+    keys: withCommon({ playPause: "Space", split: "Meta+b", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "p", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "a", toolTrim: "t", toolBlade: "b", group: "Alt+g", ungroup: "Alt+Shift+g" }),
   },
   resolve: {
     name: "DaVinci Resolve",
-    keys: withCommon({ playPause: "Space", split: "Meta+\\", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "Meta+Shift+m", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "a", toolTrim: "t", toolBlade: "b", group: "Meta+g" }),
+    keys: withCommon({ playPause: "Space", split: "Meta+\\", delete: "Backspace", undo: "Meta+z", redo: "Meta+Shift+z", stepBack: "ArrowLeft", stepForward: "ArrowRight", prevEdit: "ArrowUp", nextEdit: "ArrowDown", duplicate: "Meta+d", zoomIn: "Meta+=", zoomOut: "Meta+-", toggleSnapping: "n", toggleMagnet: "Meta+Shift+m", goToStart: "Home", goToEnd: "End", jumpForward: "Shift+ArrowRight", toolSelect: "a", toolTrim: "t", toolBlade: "b", group: "Meta+g", ungroup: "Meta+Shift+g" }),
   },
 };
 
@@ -140,6 +141,7 @@ export const ACTION_GROUPS: { title: string; actions: [Action, string][] }[] = [
       ["paste", "Paste at playhead"],
       ["selectAll", "Select all"],
       ["group", "Group clips"],
+      ["ungroup", "Ungroup clips"],
       ["undo", "Undo"],
       ["redo", "Redo"],
     ],

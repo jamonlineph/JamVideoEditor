@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { produce } from "immer";
-import { baselineFit, canvasPixelSize, canvasShortSide, clipBoundaries, frameDuration, compositionDuration, mediaElementPixelRect, sequenceProject, type Crop, type DrawLayer, type Element, type Project } from "@jamcut/core";
+import { baselineFit, canvasPixelSize, canvasShortSide, clipBoundaries, frameDuration, compositionDuration, evaluateProperty, isLocked, mediaElementPixelRect, sequenceProject, withGroups, type Crop, type DrawLayer, type Element, type Project } from "@jamcut/core";
 import { CROP_ASPECTS, dragCrop, fitAspect, lockRatio, toScreenCrop, type CropAspect, type CropHandle } from "./cropMath.js";
 import { useEditingCache } from "./editingCache.js";
 import { EditorIcon } from "./EditorIcon.js";
@@ -14,7 +14,7 @@ export interface ViewportApi {
   player: Player | null;
 }
 
-type Drag = { mode: "move" | "scale" | "rotate"; startX: number; startY: number; cx: number; cy: number; base: { x: number; y: number; scale: number; rotationDegrees: number }; elementId: string };
+type Drag = { mode: "move" | "scale" | "rotate"; startX: number; startY: number; cx: number; cy: number; base: { x: number; y: number; scale: number; rotationDegrees: number }; elementId: string; /** Everything that moves, when that is more than one clip. */ ids?: string[] };
 const ANDROID_PREVIEW = WEB && window.__jamcut?.android === true;
 
 /** A box around a drawn layer, in canvas pixels. Text sizes are estimated (the compositor rasterizes them). */
@@ -226,8 +226,10 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   const layer = scene?.layers.find((l): l is DrawLayer => "elementId" in l && l.elementId === selectedId && l.kind !== "adjustment" && l.kind !== "transition") as DrawLayer | undefined;
   const el: Element | undefined = selectedId ? project.elements[selectedId] : undefined;
 
+  /** The selected clips that a drag on the picture moves. */
+  const together = activeSeq ? [] : (s.appState?.selection.elementIds ?? []).filter((id) => project.elements[id] && "transform" in project.elements[id] && !isLocked(project, project.elements[id]));
   const begin = (mode: Drag["mode"]) => (e: React.PointerEvent) => {
-    if (!layer || !el || !("transform" in el)) return;
+    if (!layer || !el || !("transform" in el) || isLocked(project, el)) return;
     e.stopPropagation();
     capturePointer(e.target as Element & HTMLElement, e.pointerId);
     const r = wrap.current!.getBoundingClientRect();
@@ -240,6 +242,7 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
       cy: r.top + (r.height - box.h) / 2 + b.cy * scale,
       base: { x: el.transform.x, y: el.transform.y, scale: el.transform.scale, rotationDegrees: el.transform.rotationDegrees },
       elementId: el.id,
+      ids: mode === "move" && together.length > 1 ? together : undefined,
     });
   };
 
@@ -274,6 +277,17 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
     setCentred({ x: text && patch.x === 0.5, y: text && patch.y === 0.5 });
     // Live preview of the drag on a local copy; the engine gets one edit on release.
     dragProject.current = produce(previewProject, (p) => {
+      if (drag.ids && "x" in patch) {
+        for (const id of drag.ids) {
+          const member = p.elements[id];
+          if (!member || !("transform" in member)) continue;
+          for (const axis of ["x", "y"] as const) {
+            member.transform[axis] = evaluateProperty(member, axis, ui.get().playhead) + patch[axis]! - drag.base[axis];
+            delete member.keyframes[axis];
+          }
+        }
+        return;
+      }
       const target = p.elements[drag.elementId];
       if (target && "transform" in target) Object.assign(target.transform, patch);
     });
@@ -298,10 +312,22 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
     const moved = Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 2;
     setDrag(null);
     const target = project.elements[drag.elementId];
-    if (moved && target) {
+    if (moved && drag.ids && "x" in patch) {
+      void live.run("moveElements", { elementIds: drag.ids, dx: patch.x! - drag.base.x, dy: patch.y! - drag.base.y, time: ui.get().playhead }).finally(clearDrag);
+    } else if (!moved && drag.mode === "move" && groupSelected(drag.elementId)) {
+      // A second tap on a group takes only the one that was tapped.
+      void live.run("setSelection", { elementIds: [drag.elementId] }).finally(clearDrag);
+    } else if (moved && target) {
       const keyed = Object.keys(patch).some((k) => target.keyframes[k as keyof typeof target.keyframes]?.length);
       void live.run("setTransform", { elementId: drag.elementId, ...patch, ...(keyed ? { time: ui.get().playhead } : {}) }).finally(clearDrag);
     } else clearDrag();
+  };
+
+  /** The selection is this clip's group, no more and no less. */
+  const groupSelected = (id: string) => {
+    const ids = s.appState?.selection.elementIds ?? [];
+    const all = withGroups(project, [id]);
+    return all.length > 1 && all.length === ids.length && all.every((x) => ids.includes(x));
   };
 
   /** Click on the picture: select the top-most layer under the pointer. */
@@ -320,7 +346,11 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
       const ly = dx * Math.sin(a) + dy * Math.cos(a);
       return Math.abs(lx) <= b.w / 2 && Math.abs(ly) <= b.h / 2;
     });
-    void live.run("setSelection", { elementIds: hit ? [hit.elementId] : [] });
+    if (hit && ui.get().selectMore) {
+      const ids = s.appState?.selection.elementIds ?? [];
+      return void live.run("setSelection", { elementIds: ids.includes(hit.elementId) ? ids.filter((id) => id !== hit.elementId) : [...ids, hit.elementId] });
+    }
+    void live.run("setSelection", { elementIds: !hit ? [] : activeSeq ? [hit.elementId] : withGroups(project, [hit.elementId]) });
   };
 
   /** Eyedropper: sample the clip's own (unkeyed) pixels under the pointer and store them in the effect. */
@@ -479,14 +509,14 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
         )}
         {b && !playing && (
           <div
-            className="gizmo"
+            className={`gizmo${el?.locked ? " locked" : ""}`}
             style={{ width: b.w * scale, height: b.h * scale, transform: `translate(${(b.cx - b.w / 2) * scale - box.w / 2}px, ${(b.cy - b.h / 2) * scale - box.h / 2}px) rotate(${b.rot}deg)`, left: "50%", top: "50%" }}
             onPointerDown={begin("move")}
             onDoubleClick={() => {
-              if (el?.type === "video" || el?.type === "image") ui.set({ cropping: el.id });
+              if ((el?.type === "video" || el?.type === "image") && !el.locked) ui.set({ cropping: el.id });
             }}
           >
-            {[
+            {!el?.locked && [
               [0, 0],
               [1, 0],
               [0, 1],
@@ -494,7 +524,7 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
             ].map(([x, y]) => (
               <div key={`${x}${y}`} className="h" style={{ left: `calc(${x * 100}% - 5px)`, top: `calc(${y * 100}% - 5px)`, cursor: x === y ? "nwse-resize" : "nesw-resize" }} onPointerDown={begin("scale")} />
             ))}
-            <div className="rot" onPointerDown={begin("rotate")} title="Rotate (Shift snaps to 15°)" />
+            {!el?.locked && <div className="rot" onPointerDown={begin("rotate")} title="Rotate (Shift snaps to 15°)" />}
           </div>
         )}
         {frame && !playing && (() => {

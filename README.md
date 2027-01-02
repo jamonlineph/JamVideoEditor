@@ -4,7 +4,7 @@
 
 A local-first video editor with a built-in MCP server. Creators edit in the desktop UI, and AI agents inspect and edit the same live composition through MCP tools.
 
-**Status: Phases 1–5.** The composition engine, persistence, a GPU compositor with frame capture, previews and export, audio analysis, word-ID transcript editing, on-device vision, a hands-free autopilot, an MCP server with 206 tools, and the Electron desktop app. Everything is covered by tests, including end-to-end tests that drive the real app window.
+**Status: Phases 1–5.** The composition engine, persistence, a GPU compositor with frame capture, previews and export, audio analysis, word-ID transcript editing, on-device vision, a hands-free autopilot, an MCP server with 212 tools, and the Electron desktop app. Everything is covered by tests, including end-to-end tests that drive the real app window.
 
 ## Install the app
 
@@ -191,7 +191,11 @@ packages/mcp      Tool registry (defineTool), MCP server, HTTP/WebSocket server,
 - **Free tracks** are typed lanes: overlay, adjustment, shape, text, sticker, caption, music, sfx, voiceover and audio. When a new element would overlap one already on a lane, it moves to a new lane.
 - **Ripple tiers:**
   - **Tier 1:** a free element is anchored to the main clip under its start and follows it.
+  - Two switches on the timeline choose what follows: **Link clips** (pictures, text and sound effects) and **Link audio** (music and voice).
   - **Tier 2:** unanchored free elements downstream of a main-track edit shift by the same amount.
+
+- **Groups:** grouped clips are selected, moved, copied and deleted together; a second click takes one of them.
+- **Clip lock:** nothing can change a locked clip, and edits elsewhere do not move it.
 
 ### Persistence
 
@@ -222,6 +226,8 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
   - **Inspector:** the 43 tool panels filtered to the selected clip, with sliders that commit on release, keyframe diamonds at the playhead, curves, HSL, wheels, effects, captions and text-to-speech. With nothing selected it shows canvas, ripple, brief and transcript actions.
   - **Text:** one panel for titles and captions, with Style, Animation, Effects and Voice tabs. Looks can be saved by name and used in every project. Text snaps to the middle of the picture while you drag it (hold Alt to move it freely).
   - **Timeline tools:** Select (A), Trim (T), Blade (B) and Hand (H). In Trim, dragging a cut moves it between two clips without changing the total length, and dragging inside a clip slips its footage; both show the frames at the edges. With a finger, hold a clip before slipping it.
+  - **Several clips:** Ctrl+G groups them (on a phone: **Select more**, then **Group**). Six buttons align the selection to the edges or the middle of the picture, measured as drawn.
+  - **Speed curve and smooth slow motion:** drag, add and remove the points of a speed ramp. **Smooth slow motion** makes the missing frames on the device, after showing how long it takes.
   - **Follow the beat:** effects that pulse can hit every beat or every second beat of the music.
   - **Titles and captions:** the **Style** inspector has previewed presets, a searchable font picker, and controls for spacing, wrapping, outline, shadow and background. 115 open-licence font families, with Greek, Cyrillic and Japanese, are included for offline editing and export. Caption styles can apply to the current selection or all captions.
   - **Timeline:** ruler and beat markers, transitions you drag longer or shorter, scrubbing, lock, mute and hide per track, move, reorder and trim with snapping, moves between the main track and overlays, waveforms, keyframes and transitions, and zoom with Ctrl or Cmd and the wheel.

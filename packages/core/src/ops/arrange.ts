@@ -279,6 +279,8 @@ export function duplicateElement(ctx: EditContext, el: Element): Element {
   const copy = cloneElement(el);
   copy.id = ctx.ids("el");
   delete copy.anchor;
+  delete copy.groupId;
+  delete copy.locked;
   if (copy.type === "video") delete copy.linkedAudioId;
   if (copy.type === "audio") delete copy.linkedVideoId;
   project.elements[copy.id] = copy;
@@ -302,6 +304,7 @@ export function duplicateElement(ctx: EditContext, el: Element): Element {
 export function extractAudio(ctx: EditContext, el: Element): AudioElement {
   const project = ctx.draft;
   if (el.type !== "video") throw new EditError("INVALID_ELEMENT_TYPE", `extractAudio needs a video element; ${el.id} is ${el.type}`);
+  assertUnlocked(project, el);
   const media = project.media[el.mediaId];
   if (!media?.hasAudio) throw new EditError("UNSUPPORTED_MEDIA", `Media for ${el.id} has no audio stream`);
   if (el.audioDetached) throw new EditError("INVALID_ARGUMENT", `Audio for ${el.id} was already extracted`, { linkedAudioId: el.linkedAudioId });
@@ -325,6 +328,7 @@ export function extractAudio(ctx: EditContext, el: Element): AudioElement {
     keyframes: el.keyframes.volume ? { volume: el.keyframes.volume.map((k) => ({ ...k })) } : {},
     role: "extracted",
     linkedVideoId: el.id,
+    ...(el.groupId && { groupId: el.groupId }),
   };
   project.elements[audio.id] = audio;
   const lane = findOrCreateLane(ctx, "audio", audio.start, audio.start + audio.duration, { excludeId: audio.id });
@@ -356,6 +360,7 @@ export function replaceElementMedia(ctx: EditContext, el: Element, media: MediaA
       effects: el.effects,
       flip: el.flip,
       ...(el.anchor ? { anchor: el.anchor } : {}),
+      ...(el.groupId ? { groupId: el.groupId } : {}),
     });
     if (next.type === "video" && el.type === "video") {
       Object.assign(next, {

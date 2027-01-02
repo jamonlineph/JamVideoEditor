@@ -121,7 +121,9 @@ function showAngle(ctx: EditContext, el: VideoElement, group: MulticamGroup, ang
   el.sourceInSourceSeconds = Math.max(0, sourceIn);
   el.multicam = { groupId: group.id, angle };
   el.name = `${group.name} · ${next.label}`;
-  delete el.stabilization; // made from the previous angle's file
+  // Both were made from the previous angle's file.
+  delete el.stabilization;
+  delete el.smooth;
   el.reverseStatus = "none";
   ctx.touch(el.id);
 }

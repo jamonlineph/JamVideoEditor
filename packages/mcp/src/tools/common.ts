@@ -122,6 +122,8 @@ export function summarize(project: Project, el: Element) {
   const animated = Object.entries(el.keyframes).filter(([, k]) => k && k.length).map(([p]) => p);
   if (animated.length) base.keyframed = animated;
   if (el.anchor) base.anchor = el.anchor;
+  if (el.groupId) base.groupId = el.groupId;
+  if (el.locked) base.locked = true;
   return base;
 }
 

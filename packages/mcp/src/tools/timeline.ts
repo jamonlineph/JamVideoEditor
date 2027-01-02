@@ -22,7 +22,12 @@ import {
   type Clipboard,
   convertToOverlay,
   deleteElements,
-  duplicateElement,
+  duplicateElements,
+  groupElements,
+  moveElements,
+  nudgeElements,
+  setLocked,
+  ungroupElements,
   extractAudio,
   findCatalogItem,
   moveElement,
@@ -56,7 +61,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { runFfmpeg, type EngineHost } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
-import { element, expectedVersion, hexColor, mutate, pageInput, paginate, resolveElementId, round, transformInput, used } from "./common.js";
+import { element, elementIdsOpt, expectedVersion, hexColor, mutate, pageInput, paginate, resolveElementId, resolveElementIds, round, transformInput, used } from "./common.js";
 
 async function mediaFrom(ctx: ToolContext, a: { mediaId?: string; path?: string }): Promise<MediaAsset> {
   if (a.mediaId) return requireMedia(ctx.host.project, a.mediaId);
@@ -428,6 +433,52 @@ export const timelineTools = [
     },
   }),
   defineTool({
+    name: "moveElements",
+    title: "Move together",
+    category: "timeline",
+    description: "Move several elements (default: the selection) by the same amount, as one undo step: deltaSeconds along the timeline, and dx, dy on the picture in parts of its width and height. They keep their distances. With the magnet on, main-track clips move as one run to the nearest gap and the rest go as far as they did.",
+    input: z.object({
+      elementIds: z.array(z.string()).min(1).optional(),
+      deltaSeconds: z.number().optional(),
+      dx: z.number().min(-10).max(10).optional(),
+      dy: z.number().min(-10).max(10).optional(),
+      time: z.number().min(0).optional().describe("Where animated positions get their keyframe (default: the playhead)"),
+      expectedVersion,
+    }),
+    handler: (a, ctx) => {
+      const ids = selectedIds(ctx, a.elementIds);
+      if (a.deltaSeconds === undefined && a.dx === undefined && a.dy === undefined) throw new EditError("INVALID_ARGUMENT", "Pass deltaSeconds, dx or dy");
+      return mutate(ctx, `Move ${ids.length} element${ids.length > 1 ? "s" : ""}`, (c) => {
+        if (a.dx || a.dy) nudgeElements(c, ids, { x: a.dx ?? 0, y: a.dy ?? 0 }, a.time ?? ctx.host.appState.playheadSeconds);
+        return a.deltaSeconds === undefined ? 0 : moveElements(c, ids, a.deltaSeconds);
+      }, { expectedVersion: a.expectedVersion }, (moved) => ({ movedSeconds: round(moved) }));
+    },
+  }),
+  defineTool({
+    name: "groupClips",
+    title: "Group clips",
+    category: "timeline",
+    description: "Put at least two elements (default: the selection) in one group, so the app selects, moves and deletes them together. Groups they were in join it whole. Tools that take elementIds still change only the elements you pass; the groupId is in each element's summary.",
+    input: z.object({ elementIds: z.array(z.string()).optional(), expectedVersion }),
+    handler: (a, ctx) => mutate(ctx, "Group clips", (c) => groupElements(c, selectedIds(ctx, a.elementIds)), { expectedVersion: a.expectedVersion }, (groupId) => ({ groupId, elementIds: Object.values(ctx.host.project.elements).filter((el) => el.groupId === groupId).map((el) => el.id) })),
+  }),
+  defineTool({
+    name: "ungroupClips",
+    title: "Ungroup clips",
+    category: "timeline",
+    description: "Take apart the groups that these elements (default: the selection) are in. The elements stay where they are.",
+    input: z.object({ elementIds: z.array(z.string()).optional(), expectedVersion }),
+    handler: (a, ctx) => mutate(ctx, "Ungroup clips", (c) => ungroupElements(c, selectedIds(ctx, a.elementIds)), { expectedVersion: a.expectedVersion }, (elementIds) => ({ elementIds })),
+  }),
+  defineTool({
+    name: "setClipLock",
+    title: "Lock clips",
+    category: "timeline",
+    description: "Lock or unlock single elements (default: the selection). Nothing can change or delete a locked element, and it keeps its time when other clips move; on the main track it still slides to stay without gaps. Edits to it fail with ELEMENT_LOCKED. Lock a whole track with setTrackFlags.",
+    input: z.object({ elementIds: z.array(z.string()).optional(), locked: z.boolean(), expectedVersion }),
+    handler: (a, ctx) => mutate(ctx, a.locked ? "Lock clips" : "Unlock clips", (c) => setLocked(c, selectedIds(ctx, a.elementIds), a.locked), { expectedVersion: a.expectedVersion }),
+  }),
+  defineTool({
     name: "moveToLayer",
     title: "Move to layer",
     category: "timeline",
@@ -475,12 +526,9 @@ export const timelineTools = [
     name: "duplicate",
     title: "Duplicate",
     category: "timeline",
-    description: "Duplicate an element (main clips: inserted right after; others: placed after the original).",
-    input: z.object({ elementId: z.string().optional(), expectedVersion }),
-    handler: (a, ctx) => {
-      const id = resolveElementId(ctx, a.elementId);
-      return mutate(ctx, "Duplicate", (c) => duplicateElement(c, requireElement(c.draft, id)).id, { expectedVersion: a.expectedVersion }, (newId) => ({ elementId: newId }));
-    },
+    description: "Duplicate an element (main clips: inserted right after; others: placed after the original). Several elementIds are copied as a run that keeps its distances; copies of a group are a new group.",
+    input: z.object({ elementId: z.string().optional(), elementIds: elementIdsOpt, expectedVersion }),
+    handler: (a, ctx) => mutate(ctx, "Duplicate", (c) => duplicateElements(c, resolveElementIds(ctx, a)), { expectedVersion: a.expectedVersion }, (ids) => ({ elementId: ids[0], elementIds: ids })),
   }),
   defineTool({
     name: "freezeFrame",
@@ -632,6 +680,13 @@ export const timelineTools = [
     },
   }),
 ];
+
+/** The elements passed, else the selection. */
+function selectedIds(ctx: ToolContext, ids?: string[]): string[] {
+  const found = [...new Set(ids ?? ctx.host.appState.selection.elementIds)];
+  if (!found.length) throw new EditError("INVALID_ARGUMENT", "elementIds is required (nothing is selected)");
+  return found;
+}
 
 const clipboards = new WeakMap<EngineHost, Clipboard>();
 

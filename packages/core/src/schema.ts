@@ -6,7 +6,7 @@ import { HexColor } from "./color.js";
  * Canvas positions are normalized (0..1, origin top-left, +y down) and refer to element centers.
  */
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export const Id = z.string().min(1);
 
@@ -434,6 +434,10 @@ const timedBase = {
   duration: z.number().positive(),
   /** Tier-1 ripple anchor: the main-track clip this free element follows. */
   anchor: z.object({ elementId: Id, offsetSeconds: z.number() }).optional(),
+  /** Elements with the same group are selected, moved and deleted together. */
+  groupId: Id.optional(),
+  /** A locked element cannot be changed until it is unlocked. */
+  locked: z.boolean().optional(),
 };
 
 const visualProps = {
@@ -473,6 +477,8 @@ export const VideoElementSchema = z.object({
    * (0..100) it was made with. Audio and thumbnails still come from the original.
    */
   stabilization: z.object({ strength: z.number().min(0).max(100), mediaId: Id }).optional(),
+  /** A copy of part of the picture with frames in between, drawn where the clip plays slowly. */
+  smooth: z.object({ mediaId: Id, fromSourceSeconds: z.number().min(0), toSourceSeconds: z.number().min(0), fps: z.number().positive() }).optional(),
   /** Part of a multicam clip: which group, and which camera angle this piece shows. */
   multicam: z.object({ groupId: Id, angle: z.number().int().min(0) }).optional(),
 });
@@ -713,7 +719,10 @@ export type Marker = z.infer<typeof MarkerSchema>;
 export const RippleSettingsSchema = z.object({
   magnetEnabled: z.boolean(),
   snappingEnabled: z.boolean(),
+  /** Pictures, titles and sound effects follow the main clip they start on. */
   tier1RippleEnabled: z.boolean(),
+  /** Music, voiceovers and other sound follow the main clip they start on. */
+  linkAudioEnabled: z.boolean(),
   tier2RippleEnabled: z.boolean(),
 });
 export type RippleSettings = z.infer<typeof RippleSettingsSchema>;

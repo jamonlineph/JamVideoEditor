@@ -334,6 +334,47 @@ describe("MCP tool surface", () => {
     await call("convertToMain", { elementId: clipB, index: 0 });
     const dup = (await call("duplicate", { elementId: overlay })).elementId;
     {
+      // Groups, locks and aligning, each one undo step.
+      const before = structuredClone(host.project.elements);
+      const at = (id: string) => host.project.elements[id];
+      const { groupId, elementIds } = await call("groupClips", { elementIds: [text, sticker] });
+      expect(elementIds.sort()).toEqual([text, sticker].sort());
+      expect((await call("elements", { type: "text" })).items[0].groupId).toBe(groupId);
+      const { movedSeconds } = await call("moveElements", { elementIds: [text, sticker], deltaSeconds: 2, dx: 0.1, dy: -0.1 });
+      expect(movedSeconds).toBe(2);
+      for (const id of [text, sticker]) {
+        const [was, is] = [before[id], at(id)] as unknown as { start: number; transform: { x: number; y: number } }[];
+        expect(is.start).toBeCloseTo(was.start + 2);
+        expect(is.transform.x).toBeCloseTo(was.transform.x + 0.1);
+        expect(is.transform.y).toBeCloseTo(was.transform.y - 0.1);
+      }
+      const copies = (await call("duplicate", { elementIds: [text, sticker] })).elementIds as string[];
+      expect(copies).toHaveLength(2);
+      expect(at(copies[0]).groupId).toBe(at(copies[1]).groupId);
+      expect(at(copies[0]).groupId).not.toBe(groupId);
+      await call("undo");
+      await call("undo");
+      expect(at(text).start).toBe(before[text].start);
+
+      await call("setClipLock", { elementIds: [text], locked: true });
+      const refused = await callError("trim", { elementId: text, side: "right", deltaSeconds: 0.5 });
+      expect(refused.error.code).toBe("ELEMENT_LOCKED");
+      expect(refused.error.message).toMatch(/setClipLock/);
+      await call("setClipLock", { elementIds: [text], locked: false });
+
+      const place = (id: string) => (at(id) as unknown as { transform: { x: number; y: number } }).transform;
+      await call("alignElements", { elementIds: [text, sticker], edge: "left" });
+      // Both reach the left edge: the title is wider, so its middle is further in.
+      expect(place(sticker).x).toBeGreaterThan(0.02);
+      expect(place(text).x).toBeGreaterThan(place(sticker).x);
+      const left = place(text).x;
+      await call("alignElements", { elementIds: [text], edge: "right" });
+      expect(place(text).x + left).toBeCloseTo(1, 1);
+      expect((await call("ungroupClips", { elementIds: [sticker] })).elementIds.sort()).toEqual([text, sticker].sort());
+      for (let i = 0; i < 6; i++) await call("undo");
+      expect(host.project.elements).toEqual(before);
+    }
+    {
       const mediaId = Object.values(host.project.media).find((x) => x.kind === "video")!.id;
       const sample = await call("sampleSourceColor", { mediaId, u: 0.5, v: 0.5, sourceSeconds: 0.5 });
       expect(sample.color).toMatch(/^#[0-9A-F]{6}$/);
@@ -385,6 +426,21 @@ describe("MCP tool surface", () => {
       expect(again.result.cached).toBe(true);
       expect(again.result.stabilizedMediaId).toBe(stab.mediaId);
       await call("undo");
+    }
+    {
+      const target = host.project.tracks[0].elementIds.map((id) => host.project.elements[id]).find((e) => e.type === "video")!;
+      expect((await callError("smoothSlowMotion", { elementId: target.id })).error.message).toMatch(/not slowed down/);
+      await call("setSpeed", { elementId: target.id, rate: 0.5 });
+      expect(await call("smoothSlowMotion", { elementId: target.id, estimate: true })).toMatchObject({ seconds: expect.any(Number), bytes: expect.any(Number) });
+      const job = await call("smoothSlowMotion", { elementId: target.id, waitSeconds: 120 });
+      expect(job.status, JSON.stringify(job.error)).toBe("done");
+      const { smooth } = host.project.elements[target.id] as { smooth?: { mediaId: string; fps: number } };
+      expect(host.project.media[smooth!.mediaId].name).toMatch(/^Smooth: /);
+      expect(smooth!.fps).toBe(host.project.canvas.fps * 2);
+      await call("smoothSlowMotion", { elementId: target.id, off: true });
+      expect((host.project.elements[target.id] as { smooth?: unknown }).smooth).toBeUndefined();
+      for (let i = 0; i < 3; i++) await call("undo");
+      expect(host.project.elements[target.id]).toEqual(target);
     }
     {
       const mainBefore = host.project.tracks[0].elementIds.length;

@@ -1,7 +1,7 @@
 import type { Element, Project } from "../schema.js";
 import type { EditContext } from "../ops/context.js";
 import { EPS, cleanTime } from "../units.js";
-import { compatibleKinds, defaultKindFor, mainTrack } from "./query.js";
+import { compatibleKinds, defaultKindFor, isAudioKind, mainTrack } from "./query.js";
 import { attachToTrack, findOrCreateLane, hasRoom } from "./tracks.js";
 import { maxTransitionDuration } from "./handles.js";
 
@@ -58,8 +58,8 @@ export function layoutMainTrack(project: Project) {
 
 function applyRipple(ctx: EditContext, before: MainSnapshot) {
   const project = ctx.draft;
-  const { tier1RippleEnabled, tier2RippleEnabled } = project.rippleSettings;
-  if (!tier1RippleEnabled && !tier2RippleEnabled) return;
+  const { tier1RippleEnabled, linkAudioEnabled, tier2RippleEnabled } = project.rippleSettings;
+  if (!tier1RippleEnabled && !linkAudioEnabled && !tier2RippleEnabled) return;
   const main = mainTrack(project);
 
   // Surviving main elements, sorted by their old start, with their ripple delta.
@@ -94,12 +94,14 @@ function applyRipple(ctx: EditContext, before: MainSnapshot) {
 
   for (const track of project.tracks) {
     if (track.behavior !== "free") continue;
+    const linked = isAudioKind(track.kind) && track.kind !== "sfx" ? linkAudioEnabled : tier1RippleEnabled;
     for (const id of track.elementIds) {
       if (ctx.positioned.has(id)) continue;
       const el = project.elements[id];
-      if (!el) continue;
+      // A locked element keeps its place.
+      if (!el || el.locked) continue;
       const anchorEl = el.anchor ? project.elements[el.anchor.elementId] : undefined;
-      if (tier1RippleEnabled && el.anchor && anchorEl && anchorEl.trackId === main.id) {
+      if (linked && el.anchor && anchorEl && anchorEl.trackId === main.id) {
         const next = cleanTime(Math.max(0, anchorEl.start + el.anchor.offsetSeconds));
         if (Math.abs(next - el.start) > EPS) {
           el.start = next;
@@ -133,7 +135,7 @@ function resolveOverlaps(ctx: EditContext) {
         const cur = els[i];
         if (cur.start < prev.start + prev.duration - EPS) {
           // Prefer moving the element this op touched; otherwise move the later one.
-          const mover = ctx.touched.has(prev.id) && !ctx.touched.has(cur.id) ? prev : cur;
+          const mover = !cur.locked !== !prev.locked ? (cur.locked ? prev : cur) : ctx.touched.has(prev.id) && !ctx.touched.has(cur.id) ? prev : cur;
           const kind = compatibleKinds(mover).includes(track.kind) ? track.kind : defaultKindFor(mover);
           const lane = findOrCreateLane(ctx, kind, mover.start, mover.start + mover.duration, {
             preferTrackId: track.id,
@@ -198,6 +200,13 @@ function cleanTransitions(ctx: EditContext) {
   for (let k = project.transitions.length - 1; k >= 0; k--) if (project.transitions[k].durationSeconds <= EPS) project.transitions.splice(k, 1);
 }
 
+/** A group of one is no group. */
+function pruneGroups(project: Project) {
+  const members = new Map<string, Element[]>();
+  for (const el of Object.values(project.elements)) if (el.groupId) members.set(el.groupId, [...(members.get(el.groupId) ?? []), el]);
+  for (const els of members.values()) if (els.length < 2) for (const el of els) delete el.groupId;
+}
+
 /**
  * Restores every timeline invariant after an op: main-track layout, ripple tiers,
  * free-lane overlaps, empty-lane pruning, anchors and transition validity.
@@ -212,6 +221,7 @@ export function finalize(ctx: EditContext, before: MainSnapshot) {
   pruneAndSortTracks(project);
   reanchor(project);
   cleanTransitions(ctx);
+  pruneGroups(project);
 }
 
 export { hasRoom };

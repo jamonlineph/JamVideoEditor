@@ -34,6 +34,12 @@ const MIGRATIONS: Record<number, (doc: Raw) => Raw> = {
   6: (doc) => ({ ...doc, schemaVersion: 7 }),
   // v8: effects on every second beat, and how many words and lines a caption shows. All optional.
   7: (doc) => ({ ...doc, schemaVersion: 8 }),
+  // v9: groups, locked clips and smooth slow motion (all optional), and a switch of its own for
+  // sound that follows a clip, which one switch used to decide for everything.
+  8: (doc) => {
+    const ripple = doc.rippleSettings as Raw | undefined;
+    return { ...doc, ...(ripple && { rippleSettings: { ...ripple, linkAudioEnabled: ripple.linkAudioEnabled ?? ripple.tier1RippleEnabled ?? true } }), schemaVersion: 9 };
+  },
 };
 
 /** Upgrade any stored document to the current schema and validate it. */

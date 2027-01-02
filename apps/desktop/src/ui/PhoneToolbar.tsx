@@ -31,6 +31,7 @@ export function PhoneToolbar({ panel, onPanel, onTool, onImport }: {
   const activePanel = useUi("panel");
   useUi("panelPicks");
   const recording = useUi("recorder");
+  const selectMore = useUi("selectMore");
   const selected = selectedElements(s);
   let tools: ReactNode;
   if (selected.length) {
@@ -41,6 +42,7 @@ export function PhoneToolbar({ panel, onPanel, onTool, onImport }: {
       <>
         <Tool icon="back" label={t("Done")} onClick={() => {
           if (panel) onPanel(panel, false);
+          ui.set({ selectMore: false });
           void live.call("setSelection", { elementIds: [] }).catch(() => {});
         }} />
         {sections
@@ -52,8 +54,13 @@ export function PhoneToolbar({ panel, onPanel, onTool, onImport }: {
               }} />;
             })
           : <Tool icon="sliders" label={t("Edit")} on={settingsOpen} onClick={() => onPanel("inspector", !settingsOpen)} />}
-        {sections && <Tool icon="copy" label={t("Duplicate")} onClick={() => run("duplicate", { elementId: el.id })} />}
-        {sections && (el.type === "video" || el.type === "image" || el.type === "audio") && <Tool icon="replace" label={t("Replace")} onClick={() => {
+        <Tool icon="check" label={t("Select more")} on={selectMore} onClick={() => ui.set({ selectMore: !selectMore })} />
+        {selected.length > 1 && !(el.groupId && selected.every((x) => x.groupId === el.groupId)) && <Tool icon="group" label={t("Group")} onClick={() => {
+          ui.set({ selectMore: false });
+          run("groupClips", { elementIds: selected.map((x) => x.id) });
+        }} />}
+        {!el.locked && <Tool icon="copy" label={t("Duplicate")} onClick={() => run("duplicate", { elementIds: selected.map((x) => x.id) })} />}
+        {sections && !el.locked && (el.type === "video" || el.type === "image" || el.type === "audio") && <Tool icon="replace" label={t("Replace")} onClick={() => {
           openPanel(el.type, "replace");
           onPanel("inspector", true);
         }} />}

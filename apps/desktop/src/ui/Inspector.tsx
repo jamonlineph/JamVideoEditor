@@ -41,6 +41,20 @@ export function Inspector({ settingsFirst = false }: { settingsFirst?: boolean }
   const { panel, tabs, tab, openTab } = clipSections(el, activePanel, s.appState?.activeTool);
   const onMain = mainTrack(project).elementIds.includes(el.id);
   if (panel) lastPanelInTab.set(tab.id, panel.id);
+  if (el.locked)
+    return (
+      <div className="inspector">
+        <div className="head">
+          <div className="kind">{el.type}</div>
+          <div className="inspector-locked-name">{el.name ?? (el.type === "text" ? el.text : "mediaId" in el ? project.media[el.mediaId]?.name ?? el.type : el.type)}</div>
+        </div>
+        <div className="pane clip-locked">
+          <EditorIcon name="lock" size={22} />
+          <p>{t("This clip is locked, so nothing can change it.")}</p>
+          <button className="primary" onClick={() => void live.run("setClipLock", { elementIds: [el.id], locked: false })}>{t("Unlock clip")}</button>
+        </div>
+      </div>
+    );
   const choose = (id: string) => openPanel(el.type, id);
   return (
     <div className="inspector">
