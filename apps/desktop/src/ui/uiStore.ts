@@ -9,6 +9,8 @@ export type InspectorDraft =
   | { kind: "lut"; elementId: string; intensity: number }
   | { kind: "effect"; elementId: string; instanceId: string; param: string; value: number };
 
+export type TimelineTool = "select" | "trim" | "blade" | "hand";
+
 export interface ActiveJob {
   label: string;
   /** 0..1 when known, or -1 for indeterminate. */
@@ -31,6 +33,11 @@ export interface UiState {
   pxPerSecond: number;
   dockTab: "media" | "audio" | "text" | "captions" | "effects" | "transitions" | "filters" | "luts" | "stickers";
   panel: string | null;
+  panelPicks: number;
+  /** What the pointer does on the timeline. */
+  timelineTool: TimelineTool;
+  /** Open part of the text settings. */
+  textTab: "style" | "animation" | "effects" | "speech";
   showGuides: boolean;
   previewQuality: "auto" | "draft" | "high";
   recorder: boolean;
@@ -56,6 +63,9 @@ let state: UiState = {
   pxPerSecond: 60,
   dockTab: "media",
   panel: null,
+  panelPicks: 0,
+  textTab: "style",
+  timelineTool: "select",
   showGuides: false,
   previewQuality: "auto",
   recorder: false,

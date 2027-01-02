@@ -82,7 +82,7 @@ export interface MediaLayer extends LayerCommon {
   sourceInSourceSeconds: number;
   sourceDurationSourceSeconds: number;
   /** Per-frame subject masks for subject effects (mask video media and the matching mask time). */
-  subjectMasks: { instanceId: string; maskMediaId: string; maskSeconds: number }[];
+  subjectMasks: { instanceId: string; maskMediaId: string; maskSeconds: number; /** Where the subject was at other moments. */ moments?: { offset: number; maskSeconds: number }[] }[];
   /** Other moments of the clip its effects are drawn with. */
   sourceFrames?: { offset: number; sourceSeconds: number }[];
 }
@@ -125,6 +125,8 @@ export interface CaptionLayer extends LayerCommon {
   maxWidthPx: number;
   mode: CaptionStyleData["mode"];
   maxWords: number;
+  /** Starts a new line after this many words. */
+  wordsPerLine?: number;
   highlightColor: string;
   activeWordScale: number;
   motions?: TextMotion[];
@@ -274,7 +276,12 @@ function resolveMask(el: Element & { mask: Mask }, t: number): Mask {
 
 /** Time of the frame on the outermost timeline, also inside compound clips (evaluation is synchronous). */
 let frameSeconds = 0;
-const clipClock = (el: Element, t: number): ClipClock => ({ localSeconds: t - el.start, durationSeconds: el.duration, timelineSeconds: frameSeconds });
+/** The project's beats around that frame, on the outermost timeline. */
+let frameBeats: readonly number[] = [];
+const clipClock = (el: Element, t: number): ClipClock => ({
+  localSeconds: t - el.start, durationSeconds: el.duration, timelineSeconds: frameSeconds,
+  ...("effects" in el && el.effects.some((fx) => fx.timing?.mode === "beat") && { beats: frameBeats.map((b) => b - frameSeconds + t - el.start) }),
+});
 
 type Visual = Exclude<Element, { type: "audio" | "adjustment" }>;
 
@@ -317,7 +324,7 @@ function mediaLayer(project: Project, el: VideoElement | ImageElement, t: number
     reversed: el.type === "video" ? el.reversed : false,
     sourceInSourceSeconds: el.type === "video" ? el.sourceInSourceSeconds : 0,
     sourceDurationSourceSeconds: el.type === "video" ? el.sourceDurationSourceSeconds : 0,
-    subjectMasks: subjectMasks(project, el, sourceSeconds),
+    subjectMasks: subjectMasks(project, el, t, sourceSeconds, base.subjectEffects),
     ...sourceFrames(project, el, t, base.effects, extrapolate),
   };
 }
@@ -340,14 +347,20 @@ function withTransitionEffects(project: Project, type: string, progress: number,
 }
 
 /** Subject effects reference a mask video; its frame 0 matches `maskStartSourceSeconds` of the clip's source. */
-function subjectMasks(project: Project, el: VideoElement | ImageElement, sourceSeconds: number) {
+function subjectMasks(project: Project, el: VideoElement | ImageElement, t: number, sourceSeconds: number, resolved: ResolvedEffect[]): MediaLayer["subjectMasks"] {
   return el.effects
     .filter((fx) => fx.subjectMaskId && project.media[fx.subjectMaskId])
-    .map((fx) => ({
-      instanceId: fx.instanceId,
-      maskMediaId: fx.subjectMaskId!,
-      maskSeconds: Math.max(0, sourceSeconds - (typeof fx.params.maskStartSourceSeconds === "number" ? fx.params.maskStartSourceSeconds : 0)),
-    }));
+    .map((fx) => {
+      const inMask = (seconds: number) => Math.max(0, seconds - (typeof fx.params.maskStartSourceSeconds === "number" ? fx.params.maskStartSourceSeconds : 0));
+      const offsets = resolved.find((r) => r.instanceId === fx.instanceId && r.frames)?.frames;
+      const at = (offset: number) => Math.max(el.start, Math.min(el.start + el.duration, t + offset));
+      return {
+        instanceId: fx.instanceId,
+        maskMediaId: fx.subjectMaskId!,
+        maskSeconds: inMask(sourceSeconds),
+        ...(offsets && { moments: offsets.map((offset) => ({ offset, maskSeconds: inMask(el.type === "video" ? sourceTimeAt(project, el, at(offset)) : 0) })) }),
+      };
+    });
 }
 
 /** A cutout sticker is drawn like an image: its cutout PNG is a media asset. */
@@ -551,6 +564,13 @@ export function resolveCaptionStyle(el: CaptionElement): { style: TextStyle; dat
   return { style: defaultTextStyle({ ...data.style, ...el.styleOverrides }), data };
 }
 
+/** Words in a line and lines on a page, when the person chose either; the other follows from the style. */
+export function captionLines(el: Pick<CaptionElement, "wordsPerLine" | "linesPerPage">, data: Pick<CaptionStyleData, "maxWords">): { words: number; lines: number } | null {
+  if (!el.wordsPerLine && !el.linesPerPage) return null;
+  const lines = el.linesPerPage ?? Math.max(1, Math.round(data.maxWords / el.wordsPerLine!));
+  return { words: el.wordsPerLine ?? Math.max(1, Math.ceil(data.maxWords / lines)), lines };
+}
+
 /** Nesting depth of the compound clip being evaluated (evaluation is synchronous). */
 let nesting = 0;
 
@@ -607,6 +627,7 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
     case "caption": {
       const { scale, ...base } = common(el, t, size);
       const { style, data } = resolveCaptionStyle(el);
+      const layout = captionLines(el, data);
       return {
         ...base,
         kind: "caption",
@@ -615,8 +636,9 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
         style,
         fontPx: style.fontSizeNorm * short * scale,
         maxWidthPx: style.maxWidthNorm * size.width * scale,
-        mode: data.mode,
-        maxWords: data.maxWords,
+        mode: el.highlightWords === false && data.mode !== "typewriter" ? "line" : data.mode,
+        maxWords: layout ? layout.words * layout.lines : data.maxWords,
+        ...(layout && { wordsPerLine: layout.words }),
         highlightColor: el.highlightColor,
         activeWordScale: data.activeWordScale,
         ...(data.look && { look: data.look.palette && el.highlightColor !== data.highlightColor ? { ...data.look, palette: undefined } : data.look }),
@@ -689,7 +711,10 @@ function mainLayers(project: Project, t: number, size: RenderSize, opts: SceneOp
 
 /** Everything the compositor needs to draw one frame, bottom layer first. */
 export function evaluateScene(project: Project, timeSeconds: number, size: RenderSize, opts: SceneOptions = {}): Scene {
-  if (!nesting) frameSeconds = timeSeconds;
+  if (!nesting) {
+    frameSeconds = timeSeconds;
+    frameBeats = project.beatMarkers.map((m) => m.timeSeconds);
+  }
   const layers: SceneLayer[] = mainLayers(project, timeSeconds, size, opts);
   for (let i = 1; i < project.tracks.length; i++) {
     const track = project.tracks[i];

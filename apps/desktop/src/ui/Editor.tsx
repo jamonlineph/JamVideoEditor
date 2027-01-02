@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { refreshUserFonts } from "./userFonts.js";
 import { compositionDuration, exactFps, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
-import { setActiveJob, popSequenceTo, ui, useUi, useMedia, PHONE_LAYOUT, type UiState } from "./uiStore.js";
+import { setActiveJob, popSequenceTo, ui, useUi, useMedia, PHONE_LAYOUT, type TimelineTool, type UiState } from "./uiStore.js";
 import { PhoneToolbar, SheetHeader } from "./PhoneToolbar.js";
 import { Dock, DOCK_LABEL, DOCK_RAIL, importFiles } from "./Dock.js";
 import { Viewport, type ViewportApi } from "./Viewport.js";
@@ -171,6 +171,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           popSequenceTo(ui.get().sequenceStack.length - 2);
           return;
         }
+        ui.set({ timelineTool: "select" });
         setCompactPanel(null);
       }
       if (t?.closest("input, textarea, select, [contenteditable=true]")) return;
@@ -305,6 +306,27 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
         }
         case "addMarker":
           void live.run("addMarker", { timeSeconds: ph });
+          break;
+        case "toolSelect":
+        case "toolTrim":
+        case "toolBlade":
+        case "toolHand":
+          ui.set({ timelineTool: action.slice(4).toLowerCase() as TimelineTool });
+          break;
+        case "group":
+          // Until T203 adds groups, clips are held together as one compound clip.
+          if (sel.length > 1 && !ui.get().sequenceStack.length) void live.run("createCompoundClip", { elementIds: sel });
+          break;
+        case "loop":
+          ui.set({ loop: !ui.get().loop });
+          break;
+        case "export":
+          ui.set({ exportOpen: true });
+          break;
+        case "playFromStart":
+          player?.pause();
+          player?.seek(0);
+          player?.shuttle(1);
           break;
         case "showShortcuts":
           setShortcutsOpen(true);

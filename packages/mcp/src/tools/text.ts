@@ -2,7 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import {
+  applySavedTextStyle,
   applyTextPreset,
+  savedTextStyle,
+  setCaptionLayout,
+  requireElement,
   captionsToTitles,
   EditError,
   formatSubtitles,
@@ -136,10 +140,12 @@ export const textTools = [
     title: "Set text position",
     category: "text",
     description: `Position a text/caption element by normalized center (x, y) or a preset: ${Object.keys(TEXT_POSITIONS).join(", ")}.`,
-    input: z.object({ elementId: z.string().optional(), x: z.number().optional(), y: z.number().optional(), preset: z.enum(Object.keys(TEXT_POSITIONS) as [string, ...string[]]).optional(), expectedVersion }),
-    handler: ({ elementId, expectedVersion: ev, ...pos }, ctx) => {
-      const id = resolveElementId(ctx, elementId);
-      return mutate(ctx, "Text position", (c) => setTextPosition(c, id, pos), { expectedVersion: ev });
+    input: z.object({ elementId: z.string().optional(), elementIds: z.array(z.string()).min(1).optional(), x: z.number().optional(), y: z.number().optional(), preset: z.enum(Object.keys(TEXT_POSITIONS) as [string, ...string[]]).optional(), expectedVersion }),
+    handler: ({ elementId, elementIds, expectedVersion: ev, ...pos }, ctx) => {
+      const ids = resolveElementIds(ctx, { elementId, elementIds });
+      return mutate(ctx, "Text position", (c) => {
+        for (const id of ids) setTextPosition(c, id, pos);
+      }, { expectedVersion: ev });
     },
   }),
   defineTool({
@@ -184,7 +190,69 @@ export const textTools = [
       return mutate(ctx, "Text animation", (c) => setTextAnimation(c, id, anim), { expectedVersion: a.expectedVersion });
     },
   }),
+  defineTool({
+    name: "listTextStyles",
+    title: "List saved text styles",
+    category: "text",
+    description: "Looks saved from titles and captions (saveTextStyle), newest first, the same in every project. Use them with applyTextStyle.",
+    input: z.object({}),
+    readOnly: true,
+    handler: (_a, ctx) => ({ styles: ctx.host.settings.textStyles }),
+  }),
+  defineTool({
+    name: "saveTextStyle",
+    title: "Save text style",
+    category: "text",
+    description: "Save the look of a title (with its animation) or a caption (with its caption style, highlight and layout) under a name, for every project. The same name replaces the older one. Not an edit, so there is nothing to undo.",
+    input: z.object({ elementId: z.string().optional(), name: z.string().trim().min(1).max(60) }),
+    handler: (a, ctx) => {
+      const el = requireElement(ctx.host.project, resolveElementId(ctx, a.elementId));
+      const styles = ctx.host.settings.textStyles;
+      const same = (s: { name: string }) => s.name.toLowerCase() === a.name.toLowerCase();
+      const style = savedTextStyle(el, styles.find(same)?.id ?? ctx.host.ids("sty"), a.name);
+      ctx.host.setTextStyles([style, ...styles.filter((s) => !same(s))]);
+      return { styleId: style.id, name: style.name };
+    },
+  }),
+  defineTool({
+    name: "applyTextStyle",
+    title: "Apply saved text style",
+    category: "text",
+    description: "Give titles or captions a saved look (listTextStyles) as one undo step. The words and the place stay. Between a title and a caption only the style itself carries over.",
+    input: z.object({ styleId: z.string(), elementId: z.string().optional(), elementIds: z.array(z.string()).min(1).optional(), expectedVersion }),
+    handler: (a, ctx) => {
+      const style = ctx.host.settings.textStyles.find((s) => s.id === a.styleId);
+      if (!style) throw new EditError("INVALID_ARGUMENT", `No saved text style ${a.styleId}`);
+      const ids = resolveElementIds(ctx, a);
+      return mutate(ctx, `Saved style ${style.name}`, (c) => applySavedTextStyle(c, ids, style), { expectedVersion: a.expectedVersion });
+    },
+  }),
+  defineTool({
+    name: "removeTextStyle",
+    title: "Remove saved text style",
+    category: "text",
+    description: "Take a saved text style off the list. Text that has the look keeps it.",
+    input: z.object({ styleId: z.string() }),
+    handler: (a, ctx) => {
+      const styles = ctx.host.settings.textStyles;
+      if (!styles.some((s) => s.id === a.styleId)) throw new EditError("INVALID_ARGUMENT", `No saved text style ${a.styleId}`);
+      ctx.host.setTextStyles(styles.filter((s) => s.id !== a.styleId));
+      return { removed: a.styleId };
+    },
+  }),
   // ------------------------------------------------------------ captions
+  defineTool({
+    name: "setCaptionLayout",
+    title: "Set caption layout",
+    category: "text",
+    description: "How captions (default: all) show their words: wordsPerLine, linesPerPage (null goes back to the caption style), and highlightWords: false to leave the spoken word unmarked. A line too long for the text width still wraps.",
+    input: z.object({ elementIds: z.array(z.string()).min(1).optional(), wordsPerLine: z.number().int().min(1).max(12).nullable().optional(), linesPerPage: z.number().int().min(1).max(4).nullable().optional(), highlightWords: z.boolean().optional(), expectedVersion }),
+    handler: ({ elementIds, expectedVersion: ev, ...patch }, ctx) => {
+      const ids = captionIds(ctx, elementIds);
+      if (!ids.length) throw new EditError("INVALID_ARGUMENT", "There are no captions");
+      return mutate(ctx, "Caption layout", (c) => setCaptionLayout(c, ids, patch), { expectedVersion: ev });
+    },
+  }),
   defineTool({
     name: "addCaptions",
     title: "Add captions",

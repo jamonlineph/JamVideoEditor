@@ -3,7 +3,7 @@ import { CURVE_CHANNELS, HSL_BANDS, WHEELS } from "../schema.js";
 import { filterIntensity } from "../catalog/filters.js";
 import { EditError } from "../errors.js";
 import { assertUnlocked } from "../timeline/query.js";
-import { SAFE_FLASH_RATE, flashRate } from "../render/effectRecipes.js";
+import { SAFE_FLASH_RATE, beatRate, flashRate } from "../render/effectRecipes.js";
 import type { EditContext } from "./context.js";
 
 type Colorable = Extract<Element, { color: ColorSettings }>;
@@ -122,6 +122,6 @@ export function applyEffect(
 }
 
 function warnAboutFlashes(ctx: EditContext, fx: EffectInstance) {
-  const rate = flashRate(fx);
+  const rate = flashRate(fx, beatRate(ctx.draft.beatMarkers));
   if (rate !== null && rate > SAFE_FLASH_RATE) ctx.warn(`${fx.effectId} flashes ${rate} times a second; more than ${SAFE_FLASH_RATE} can trigger seizures in people with photosensitive epilepsy`);
 }

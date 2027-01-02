@@ -1,3 +1,4 @@
+import type { SavedTextStyle } from "@jamcut/core";
 import { ipcRenderer } from "electron";
 import { applyPatches, enablePatches, type Patch } from "immer";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -21,6 +22,8 @@ export interface AppState {
   /** Saved and recently used looks and sounds: ids by kind, newest first. */
   saved: LibraryItems;
   recent: LibraryItems;
+  /** Looks saved from titles and captions, newest first. */
+  textStyles: SavedTextStyle[];
 }
 
 export interface Toast {

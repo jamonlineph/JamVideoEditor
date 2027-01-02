@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EFFECTS_CATALOG, EFFECT_RECIPES, SAFE_FLASH_RATE, addMediaToTimeline, applyEffect, flashRate, resolveEffects, type EffectInstance, type ResolvedEffect } from "../src/index.js";
+import { EFFECTS_CATALOG, evaluateScene, EFFECT_RECIPES, SAFE_FLASH_RATE, addMediaToTimeline, applyEffect, flashRate, resolveEffects, type EffectInstance, type ResolvedEffect } from "../src/index.js";
 import { makeSession } from "./fixtures.js";
 
 const fx = (effectId: string, params: EffectInstance["params"] = {}, intensity = 100): EffectInstance => ({ instanceId: effectId, effectId, intensity, params });
@@ -74,5 +74,34 @@ describe("flashing", () => {
     };
     expect(warnings(3)).not.toMatch(/seizure|epilep/i);
     expect(warnings(8)).toMatch(/seizure|epilep/i);
+  });
+});
+
+describe("following the beat", () => {
+  const scaleAt = (every: number, beats: number[], t: number) => {
+    const session = makeSession();
+    let id = "";
+    session.transact("x", "t", (ctx) => {
+      const el = addMediaToTimeline(ctx, ctx.draft.media.med_a, {});
+      id = el.id;
+      applyEffect(ctx, el, { effectId: "zoom_pulse", timing: { mode: "beat", every } });
+      ctx.draft.beatMarkers = beats.map((timeSeconds, i) => ({ id: `bm_${i}`, timeSeconds, strength: 1, source: "manual" as const }));
+    });
+    const layer = evaluateScene(session.state, t, { width: 1080, height: 1920 }).layers.find((l) => l.elementId === id) as unknown as Record<string, unknown>;
+    return JSON.stringify([layer.width, layer.height, layer.cx, layer.cy, layer.effects]);
+  };
+  const rest = (every: number, beats: number[]) => scaleAt(every, beats, 0.2);
+
+  it("moves the pulse when a beat marker moves", () => {
+    expect(scaleAt(1, [1, 2], 1.05)).not.toBe(rest(1, [1, 2]));
+    expect(scaleAt(1, [1.5, 2], 1.05)).toBe(rest(1, [1.5, 2]));
+    expect(scaleAt(1, [1.5, 2], 1.55)).toBe(scaleAt(1, [1, 2], 1.05));
+  });
+
+  it("uses every second beat for Less", () => {
+    const beats = [1, 2, 3];
+    expect(scaleAt(2, beats, 1.05)).not.toBe(rest(2, beats));
+    expect(scaleAt(2, beats, 2.05)).toBe(rest(2, beats));
+    expect(scaleAt(2, beats, 3.05)).not.toBe(rest(2, beats));
   });
 });

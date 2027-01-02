@@ -443,8 +443,13 @@ export class MediaManager implements SceneResources {
         }
         reader.configureMemory(readerBudget);
         reader.lastUsed = this.tick;
-        const tex = await reader.textureAt(ref.maskSeconds, layer.reversed && ref.maskSeconds > 0);
-        if (tex) this.maskTextures.set(`${layer.elementId}:${ref.instanceId}`, tex);
+        reader.releaseMoments();
+        // Earliest first, so the decoder only moves forward.
+        for (const m of [...pickFrames(ref.moments ?? [], sourceFrames), { offset: null, maskSeconds: ref.maskSeconds }].sort((a, b) => a.maskSeconds - b.maskSeconds)) {
+          const before = layer.reversed && m.maskSeconds > 0;
+          const tex = m.offset === null ? await reader.textureAt(m.maskSeconds, before) : await reader.momentAt(m.maskSeconds, before);
+          if (tex) this.maskTextures.set(`${layer.elementId}:${ref.instanceId}${m.offset === null ? "" : `:${m.offset}`}`, tex);
+        }
       }
     }
     for (const layer of layers) {
@@ -493,8 +498,8 @@ export class MediaManager implements SceneResources {
     return this.momentTextures.get(`${layer.elementId}:${offset}`) ?? (layer.mediaKind === "image" ? this.media(layer) : null);
   }
 
-  mask(layer: MediaLayer, instanceId: string): TextureInfo | null {
-    return this.maskTextures.get(`${layer.elementId}:${instanceId}`) ?? null;
+  mask(layer: MediaLayer, instanceId: string, offset?: number): TextureInfo | null {
+    return this.maskTextures.get(`${layer.elementId}:${instanceId}${offset === undefined ? "" : `:${offset}`}`) ?? null;
   }
 
   lut(ref: { id: string; cubePath?: string }): LutTexture | null {

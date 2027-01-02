@@ -150,8 +150,9 @@ export const colorTools = [
       instanceId: z.string().optional(),
       timing: z
         .object({
-          mode: z.enum(["in", "out", "through", "loop"]).describe("in: strongest at the clip's start, then gone. out: builds up at the clip's end. through: builds up across the clip. loop: comes and goes."),
-          seconds: z.number().min(0.05).max(60).optional().describe("Length of the start, the end or one loop"),
+          mode: z.enum(["in", "out", "through", "loop", "beat"]).describe("beat: on each beat marker, then settles (zoom_pulse, color_pulse, bounce, exposure_pulse, flash, light_pulse, blackout, subject_pulse and negative_flash pulse with it; others fade with it). in: strongest at the clip's start, then gone. out: builds up at the clip's end. through: builds up across the clip. loop: comes and goes."),
+          seconds: z.number().min(0.05).max(60).optional().describe("Length of the start, the end or one loop, or how long it settles after a beat"),
+          every: z.number().int().min(1).max(4).optional().describe("beat: 1 acts on every beat (More), 2 on every second one (Less)"),
           easing: EffectEasingSchema.optional(),
         })
         .nullable()
@@ -169,7 +170,7 @@ export const colorTools = [
         }, { expectedVersion: ev });
       }
       const item = getCatalogItem("effects", a.effectId);
-      if ((item.data as { requiresSubjectMask: boolean }).requiresSubjectMask && !a.remove) {
+      if ((item.data as { requiresSubjectMask: boolean }).requiresSubjectMask && !a.remove && !a.instanceId) {
         throw new EditError("INVALID_ARGUMENT", `"${a.effectId}" is a subject effect: use applySubjectEffect, which computes the subject mask`);
       }
       const result = mutate(

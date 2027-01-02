@@ -20,7 +20,7 @@ describe("shortcut maps", () => {
 
   it("maps each editor's split key", () => {
     const split: Record<ShortcutMapId, ReturnType<typeof key>> = {
-      edits: key("s"),
+      edits: key("b", { metaKey: true }),
       capcut: key("b", { metaKey: true }),
       premiere: key("k", { metaKey: true }),
       finalcut: key("b", { metaKey: true }),
@@ -37,6 +37,14 @@ describe("shortcut maps", () => {
       expect(actionFor(id, key("v", { ctrlKey: true })), id).toBe("paste");
       expect(actionFor(id, key("?", { shiftKey: true })), id).toBe("showShortcuts");
     }
+  });
+
+  it("switches timeline tools in every layout", () => {
+    for (const id of Object.keys(SHORTCUT_MAPS) as ShortcutMapId[]) {
+      const keys = id === "premiere" ? ["v", "n", "c", "h"] : ["a", "t", "b", "h"];
+      expect(keys.map((k) => actionFor(id, key(k))), id).toEqual(["toolSelect", "toolTrim", "toolBlade", "toolHand"]);
+    }
+    expect([key("g", { ctrlKey: true }), key("l", { ctrlKey: true }), key("e", { ctrlKey: true }), key("Enter")].map((k) => actionFor("edits", k))).toEqual(["group", "loop", "export", "playFromStart"]);
   });
 
   it("labels every action and renders keys for people", () => {

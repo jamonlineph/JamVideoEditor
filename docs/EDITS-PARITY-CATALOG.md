@@ -16,10 +16,10 @@ These are original recreations from the written descriptions. Statuses come from
 | Text presets | 35 | 34 | 34 | 0 | 0 | 0 | 1 |
 | Text animations | 77 | 36 | 28 | 8 | 0 | 0 | 41 |
 | Video effects | 148 | 61 | 56 | 5 | 0 | 0 | 87 |
-| Cutout effects | 13 | 13 | 0 | 2 | 0 | 11 | 0 |
+| Cutout effects | 13 | 13 | 11 | 2 | 0 | 0 | 0 |
 | Transitions | 51 | 49 | 49 | 0 | 0 | 0 | 2 |
 | Filters | 80 | 41 | 41 | 0 | 0 | 0 | 39 |
-| **Total** | **443** | **273** | **244** | **18** | **0** | **11** | **170** |
+| **Total** | **443** | **273** | **255** | **18** | **0** | **0** | **170** |
 
 ## Caption styles
 
@@ -390,7 +390,7 @@ Task: [T116](tasks/T116-video-effects-light-texture-and-other-groups.md)
 
 ## Cutout effects
 
-Drawn with the subject mask that already exists (Apple Vision on macOS, ONNX elsewhere). The subject pass must learn to move the subject apart from its background.
+Drawn with the subject mask that already exists (Apple Vision on macOS, ONNX elsewhere). Effects that move the subject fill the hole behind it from its surroundings.
 
 ### All
 
@@ -400,17 +400,17 @@ Task: [T119](tasks/T119-cutout-effects.md)
 |---|---|---|---|
 | Outline | Have | `outline` | As is |
 | Outer Glow | Have | `subject_glow` | As is |
-| Inner Glow | New |  | Glow inside the mask edge |
-| Light Rays | New |  | Radial shafts from the mask |
-| Sparkles | New |  | Sparkles along the mask edge |
-| Scribble | New |  | Jittered strokes that follow the contour |
-| Pulse | New |  | Subject scale and glow, beat sync |
-| Shake | New |  | Shake on the subject layer only |
-| Float | New |  | Slow bob on the subject layer |
-| Clone Slide | New |  | Offset silhouettes behind the subject |
-| Color Echo | New |  | Tinted earlier frames (needs the frame history pass) |
-| Negative Flash | New |  | Inverted colour inside the mask |
-| Amplify | New |  | Contrast and scale inside the mask |
+| Inner Glow | Done | `inner_glow` | Glow inside the mask edge |
+| Light Rays | Done | `subject_light_rays` | Radial shafts from the mask |
+| Sparkles | Done | `subject_sparkles` | Sparkles along the mask edge |
+| Scribble | Done | `scribble` | Jittered strokes that follow the contour |
+| Pulse | Done | `subject_pulse` | Subject scale and glow, beat sync |
+| Shake | Done | `subject_shake` | Shake on the subject layer only |
+| Float | Done | `subject_float` | Slow bob on the subject layer |
+| Clone Slide | Done | `clone_slide` | Offset silhouettes behind the subject |
+| Color Echo | Done | `color_echo` | Tinted earlier frames (needs the frame history pass) |
+| Negative Flash | Done | `negative_flash` | Inverted colour inside the mask |
+| Amplify | Done | `amplify` | Contrast and scale inside the mask |
 
 ## Transitions
 

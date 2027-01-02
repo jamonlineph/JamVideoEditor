@@ -12,7 +12,7 @@ import { ui, useUi } from "./uiStore.js";
 
 /** The sections a clip has, and the panel that is open. The Inspector and the phone toolbar share it. */
 export function clipSections(el: Element, activePanel: string | null, activeTool?: string | null) {
-  const styleAliases = ["textFont", "textPreset", "captionStyle"];
+  const styleAliases = ["textFont", "textPreset", "captionStyle", "textAnimation", "textToSpeech"];
   const panels = TOOL_PANELS.filter((p) => p.data.appliesTo.includes(el.type) && !styleAliases.includes(p.id) && !HEADER_ACTIONS.includes(p.id));
   const defaultPanel = el.type === "text" || el.type === "caption" ? "textStyle" : panels[0]?.id;
   // The panel you last opened for this kind of clip; another kind's choice does not carry over
@@ -30,6 +30,7 @@ export function clipSections(el: Element, activePanel: string | null, activeTool
 export function Inspector({ settingsFirst = false }: { settingsFirst?: boolean }) {
   const s = useLive();
   const activePanel = useUi("panel");
+  useUi("panelPicks");
   const project = s.project!;
   const sel = selectedElements(s);
 
@@ -143,7 +144,7 @@ const INSPECTOR_TABS = [
 ] as const satisfies readonly { id: string; label: string; icon: EditorIconName }[];
 
 function tabOf(panelId: string, category: string): (typeof INSPECTOR_TABS)[number]["id"] {
-  if (panelId === "keyframeEasing" || panelId === "textAnimation") return "animate";
+  if (panelId === "keyframeEasing") return "animate";
   if (panelId === "replace") return "layout";
   if (category === "captions" || category === "text") return "text";
   return (INSPECTOR_TABS.some((t) => t.id === category) ? category : "layout") as (typeof INSPECTOR_TABS)[number]["id"];
@@ -184,8 +185,6 @@ const PANEL_ICONS: Record<string, EditorIconName> = {
   subjectEffect: "spark",
   textEdit: "edit",
   textStyle: "text",
-  textAnimation: "animate",
-  textToSpeech: "sound",
   captionsTranscript: "captions",
   keyframeEasing: "keyframe",
 };

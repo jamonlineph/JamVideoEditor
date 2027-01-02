@@ -78,6 +78,47 @@ describe("screen sizes", () => {
     await app.tap(".timeline .bar button", "Split at playhead");
     await until("the split", async () => (await clips()).filter((c) => c.type === "video").length === 2);
 
+    // The timeline tools, with a finger.
+    const videos = async () => (await clips()).filter((c) => c.type === "video").sort((a, b) => a.start - b.start);
+    const use = async (name: string) => {
+      await app.eval(`document.querySelector('.timeline-tools button[aria-label="${name}"]').scrollIntoView({ inline: "center", block: "nearest" })`);
+      await app.tap(`.timeline-tools button[aria-label="${name}"]`);
+      await app.waitFor(`document.querySelector('.timeline-tools button[aria-label="${name}"]').getAttribute("aria-checked") === "true"`);
+    };
+    const [left, right] = await videos();
+    const on = async (seconds: number): Promise<[number, number]> => {
+      const r = await rect(".lane.main");
+      return [r.x + seconds * (await app.eval<number>("window.jamcut.ui.get().pxPerSecond")), r.y + 50];
+    };
+    await use("Blade tool");
+    await app.touch([{ from: await on(right.start + right.duration / 2) }]);
+    await until("the blade's cut", async () => (await videos()).length === 3);
+    await app.call("undo");
+    await until("the cut undone", async () => (await videos()).length === 2);
+    await use("Trim tool");
+    await app.touch([{ from: await on(left.start + 0.4) }]);
+    await until("the left clip selected", async () => (await selection()).includes(left.id));
+    const edge = await rect(".touch-trim.r");
+    await app.touch([{ from: [edge.x + 25, edge.y + 30], to: [edge.x + 45, edge.y + 30] }]);
+    await until("the rolled cut", async () => (await videos())[1].start > right.start + 0.1);
+    expect((await videos()).reduce((sum, c) => sum + c.duration, 0)).toBeCloseTo(left.duration + right.duration, 4);
+    await app.call("undo");
+    const inPoint = () => app.eval<number>(`window.jamcut.live.state.project.elements[${JSON.stringify(right.id)}].sourceInSourceSeconds`);
+    const before = await inPoint();
+    const from = await on(right.start + right.duration / 2);
+    await app.touch([{ from, to: [from[0] + 25, from[1]] }], 600);
+    await until("the slip", async () => (await inPoint()) < before - 0.1);
+    await app.call("undo");
+    await use("Hand tool");
+    const zoomed = await app.eval<number>("window.jamcut.ui.get().pxPerSecond");
+    await app.eval(`window.jamcut.ui.set({ pxPerSecond: 400 })`);
+    await app.waitFor(`document.querySelector(".lanes").scrollWidth > 900`);
+    const lane = await rect(".lanes");
+    await app.touch([{ from: [lane.x + 200, (await on(0))[1]], to: [lane.x + 100, (await on(0))[1]] }]);
+    await until("the scroll", () => app.eval<boolean>(`document.querySelector(".lanes").scrollLeft > 50`));
+    await app.eval(`window.jamcut.ui.set({ pxPerSecond: ${zoomed} }); document.querySelector(".lanes").scrollLeft = 0`);
+    await use("Select tool");
+
     // Tap the transition on that cut, close its settings, and pull one end with a finger.
     const main = (await clips()).filter((c) => c.type === "video").sort((a, b) => a.start - b.start);
     await app.call("addTransition", { fromElementId: main[0].id, type: "dissolve", durationSeconds: 0.2 });

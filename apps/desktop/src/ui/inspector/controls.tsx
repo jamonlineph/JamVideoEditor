@@ -165,5 +165,6 @@ export const panelForType = new Map<string, string>();
 
 export function openPanel(type: string, id: string) {
   panelForType.set(type, id);
-  ui.set({ panel: id });
+  // Counted, so the Inspector follows even when another kind of clip had the same panel open.
+  ui.set({ panel: id, panelPicks: ui.get().panelPicks + 1 });
 }

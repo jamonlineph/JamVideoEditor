@@ -120,6 +120,9 @@ function withTextStyleDraft(project: Project, draft: UiState["textStyleDraft"]):
   });
 }
 
+/** How near the middle, in screen pixels, dragged text settles on it. */
+const SNAP_PX = 8;
+
 export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedia: () => void; onOpenEditingCache: () => void }>(function Viewport({ blocked, onImportMedia, onOpenEditingCache }, ref) {
   const s = useLive();
   const playing = useUi("playing");
@@ -152,6 +155,8 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   const [engine, setEngine] = useState<{ preview: Preview; player: Player } | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [drag, setDrag] = useState<Drag | null>(null);
+  /** Text being dragged is on the middle of the picture, across or down. */
+  const [centred, setCentred] = useState({ x: false, y: false });
   const [drawnShortSide, setDrawnShortSide] = useState(0);
   const previousShortSide = useRef(0);
   const [androidMediaCodec, setAndroidMediaCodec] = useState(false);
@@ -239,7 +244,16 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   };
 
   const nextTransform = (d: Drag, e: React.PointerEvent) => {
-    if (d.mode === "move") return { x: d.base.x + (e.clientX - d.startX) / box.w, y: d.base.y + (e.clientY - d.startY) / box.h };
+    if (d.mode === "move") {
+      const to = { x: d.base.x + (e.clientX - d.startX) / box.w, y: d.base.y + (e.clientY - d.startY) / box.h };
+      const kind = project.elements[d.elementId]?.type;
+      // Text settles on the middle of the picture; Alt moves it freely.
+      if ((kind === "text" || kind === "caption") && !e.altKey) {
+        if (Math.abs(to.x - 0.5) * box.w < SNAP_PX) to.x = 0.5;
+        if (Math.abs(to.y - 0.5) * box.h < SNAP_PX) to.y = 0.5;
+      }
+      return to;
+    }
     if (d.mode === "scale") {
       const d0 = Math.hypot(d.startX - d.cx, d.startY - d.cy);
       const d1 = Math.hypot(e.clientX - d.cx, e.clientY - d.cy);
@@ -255,6 +269,9 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   const onMove = (e: React.PointerEvent) => {
     if (!drag || !engine) return;
     const patch = nextTransform(drag, e);
+    const kind = project.elements[drag.elementId]?.type;
+    const text = drag.mode === "move" && (kind === "text" || kind === "caption") && "x" in patch;
+    setCentred({ x: text && patch.x === 0.5, y: text && patch.y === 0.5 });
     // Live preview of the drag on a local copy; the engine gets one edit on release.
     dragProject.current = produce(previewProject, (p) => {
       const target = p.elements[drag.elementId];
@@ -265,6 +282,7 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
   };
 
   const clearDrag = () => {
+    setCentred({ x: false, y: false });
     dragProject.current = null;
     setDrag(null);
     if (engine) {
@@ -453,6 +471,12 @@ export const Viewport = forwardRef<ViewportApi, { blocked: boolean; onImportMedi
           </div>
         )}
         {showGuides && <div className="guides" style={{ width: box.w, height: box.h, backgroundSize: `${box.w / 10}px ${box.h / 10}px` }} />}
+        {drag && (centred.x || centred.y) && (
+          <div className="center-guides" style={{ width: box.w, height: box.h }}>
+            {centred.x && <span className="v" />}
+            {centred.y && <span className="h" />}
+          </div>
+        )}
         {b && !playing && (
           <div
             className="gizmo"

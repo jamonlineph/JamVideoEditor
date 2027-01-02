@@ -29,6 +29,7 @@ export function PhoneToolbar({ panel, onPanel, onTool, onImport }: {
   const s = useLive();
   const dockTab = useUi("dockTab");
   const activePanel = useUi("panel");
+  useUi("panelPicks");
   const recording = useUi("recorder");
   const selected = selectedElements(s);
   let tools: ReactNode;

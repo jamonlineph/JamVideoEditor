@@ -256,15 +256,20 @@ describe("desktop app", () => {
     expect(await app.eval(clickButton("Turn into a title", ".inspector"))).toBe(true);
     await expect.poll(async () => (await titles())[0]?.wordTimes).toEqual([0, 1]);
     const { id } = (await titles())[0];
-    await open(id, "Animate", "Animation", "Loop");
+    await open(id, "Text", "Style", "Saved styles");
+    await app.waitFor(clickButton("Animation", ".text-tabs"));
     await app.waitFor(`!!document.querySelector('.text-animation select[aria-label="Out"]')`);
     await app.eval(`(() => { const s = document.querySelector('.text-animation select[aria-label="Out"]'); s.value = "slide_out"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     await app.waitFor(`[...document.querySelectorAll(".inspector .field label")].some((l) => l.textContent === "Direction")`);
     expect(await app.eval(setSlider("Direction", 180))).toBe(true);
     await expect.poll(async () => (await titles())[0].animation).toMatchObject({ in: { id: "karaoke" }, out: { id: "slide_out", params: { angle: 180 } } });
     await shot("text-animation");
-    // The inspector reopens the section used last, so go back to the text.
-    await app.eval(clickButton("Text", ".inspector-tabs"));
+    // Word by word and plain entrances share the start of a title, so choosing one replaces the other.
+    await app.eval(`(() => { const s = document.querySelector('.text-animation select[aria-label="In"]'); s.value = "pop_in"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await app.waitFor(`document.querySelector('.text-animation select[aria-label="Word by Word"]').value === "none"`);
+    expect(await app.eval(setSlider("Duration", 0.8))).toBe(true);
+    await expect.poll(async () => (await titles())[0].animation).toMatchObject({ in: { id: "pop_in", durationSeconds: 0.8 } });
+    await app.eval(clickButton("Style", ".text-tabs"));
     await app.waitFor(`!document.querySelector(".text-animation")`);
     await app.call("delete", { elementIds: [id] });
   });
@@ -393,7 +398,7 @@ describe("desktop app", () => {
     await app.call("setPlayhead", { seconds: 2 });
     await app.waitFor(`document.querySelector(".transport .time")?.textContent.startsWith("00:02:00")`);
     const count = (await mainIds()).length;
-    await app.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "s" }))`);
+    await app.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true }))`);
     await app.waitFor(`document.querySelectorAll(".lane.main .clip").length === ${count + 1}`);
     await app.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true }))`);
     await app.waitFor(`document.querySelectorAll(".lane.main .clip").length === ${count}`);
@@ -472,6 +477,7 @@ describe("desktop app", () => {
     expect(await app.eval<number>("window.jamcut.live.state.version")).toBe(before + 1);
 
     // A gradient on and off, from its switch.
+    expect(await app.eval(clickButton("Effects", ".text-tabs"))).toBe(true);
     const gradient = () => app.eval<{ colors: string[] } | undefined>(`window.jamcut.live.state.project.elements[${titleId}].style.gradient`);
     const toggle = `[...document.querySelectorAll(".text-style-effect-toggle")].find((l) => l.textContent === "Color the letters with a gradient").querySelector("input").click()`;
     await app.eval(toggle);
@@ -499,6 +505,211 @@ describe("desktop app", () => {
     })()`);
     await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].name === "Opening title"`);
   });
+
+  it("changes every text control, saves the look and gives it to another title", async () => {
+    await app.call("newProject", { name: "Text panel" });
+    const { elementId: first } = await app.call<{ elementId: string }>("addText", { text: "First title", start: 0, duration: 3 });
+    const { elementId: second } = await app.call<{ elementId: string }>("addText", { text: "Second title", start: 3, duration: 3 });
+    const el = (id: string) => app.eval<Record<string, never> & { style: Record<string, unknown>; transform: { x: number; y: number } }>(`window.jamcut.live.state.project.elements[${JSON.stringify(id)}]`);
+    const select = async (id: string) => {
+      await app.call("setPlayhead", { seconds: (await el(id)).start as number + 1 });
+      await app.call("setSelection", { elementIds: [id] });
+      // Wait for this clip's panel: the one of the clip before it has the same buttons.
+      const { start, type } = await el(id);
+      await app.waitFor(`document.querySelector(".inspector .kind")?.textContent.startsWith("${type}") && document.querySelector(".inspector .head .muted.small")?.textContent.startsWith("${(start as number).toFixed(2)}s")`);
+      await app.eval(clickButton("Style", ".inspector .panel-list"));
+      await app.waitFor(`!!document.querySelector(".text-tabs")`);
+      await app.eval(clickButton("Style", ".text-tabs"));
+      await app.waitFor(`!!document.querySelector(".saved-styles")`);
+    };
+    /** The preview's picture, once it has stopped changing. */
+    const picture = async () => {
+      const read = () => app.eval<string>(`document.querySelector("canvas.preview").toDataURL()`);
+      let last = await read();
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 120));
+        const now = await read();
+        if (now === last) return now;
+        last = now;
+      }
+      return last;
+    };
+    const slide = (label: string, value: number) => app.eval(`(() => {
+      const range = [...document.querySelectorAll(".text-style-control")].find((f) => f.querySelector("label")?.textContent === ${JSON.stringify(label)})?.querySelector('input[type="range"]');
+      if (!range) return false;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(range, "${value}");
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+      range.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      return true;
+    })()`);
+    /** Does something in the panel, and checks the project and the preview both follow. */
+    const changes = async (id: string, what: string, act: () => Promise<unknown>) => {
+      const before = [JSON.stringify(await el(id)), await picture()];
+      expect(await act(), what).toBeTruthy();
+      await expect.poll(async () => JSON.stringify(await el(id)), { message: what, timeout: 5000 }).not.toBe(before[0]);
+      await expect.poll(picture, { message: `${what} in the preview`, timeout: 10_000 }).not.toBe(before[1]);
+    };
+    await select(first);
+    await changes(first, "size", () => slide("Size (%)", 12));
+    await changes(first, "swatch", () => app.eval(`(() => { const b = document.querySelector('.text-style-swatches button[aria-label="#FF3B5C"]'); b?.click(); return !!b; })()`));
+    expect((await el(first)).style.color).toBe("#FF3B5C");
+    await changes(first, "capitals", () => app.eval(clickButton("Uppercase", ".text-style-panel")));
+    await app.eval(`document.querySelectorAll(".text-style-section").forEach((d) => (d.open = true))`);
+    await changes(first, "letter spacing", () => slide("Letter spacing (em)", 0.2));
+
+    // Save it under a name, and use it on the other title.
+    expect(await app.eval(clickButton("Save this style", ".saved-styles"))).toBe(true);
+    await app.waitFor(`!!document.querySelector('.saved-styles input')`);
+    await app.eval(`(() => { const i = document.querySelector(".saved-styles input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, "My look"); i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    await app.waitFor(clickButton("Save", ".saved-styles"));
+    await app.waitFor(`!!document.querySelector('.saved-styles button[aria-label="Use My look"]')`);
+    await select(second);
+    await changes(second, "saved style", () => app.eval(`(() => { const b = document.querySelector('button[aria-label="Use My look"]'); b?.click(); return !!b; })()`));
+    expect((await el(second)).style).toEqual((await el(first)).style);
+    await shot("text-panel");
+
+    // Dragging near the middle settles on it and shows the lines.
+    await app.call("setTextPosition", { elementId: second, x: 0.4, y: 0.3 });
+    await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(second)}].transform.x === 0.4 && !!document.querySelector(".gizmo")`);
+    const drag = (type: string, dx: number, dy: number) => app.eval(`(() => {
+      const c = document.querySelector("canvas.preview").getBoundingClientRect();
+      const target = document.querySelector(${JSON.stringify(type === "pointerdown" ? ".gizmo" : ".viewport")});
+      target.dispatchEvent(new PointerEvent("${type}", { bubbles: true, button: 0, pointerId: 1, clientX: c.left + c.width * ${0.4 + dx}, clientY: c.top + c.height * ${0.3 + dy} }));
+    })()`);
+    await drag("pointerdown", 0, 0);
+    await drag("pointermove", 0.09, 0.1);
+    await app.waitFor(`!!document.querySelector(".center-guides .v") && !document.querySelector(".center-guides .h")`);
+    await drag("pointerup", 0.09, 0.1);
+    await expect.poll(async () => (await el(second)).transform.x).toBe(0.5);
+    expect((await el(second)).transform.y).toBeCloseTo(0.4, 1);
+    await app.waitFor(`!document.querySelector(".center-guides")`);
+
+    // Captions have the same panel, with their own controls.
+    const { elementIds: [caption] } = await app.call<{ elementIds: string[] }>("addCaptions", { segments: [{ start: 7, end: 9, words: ["one", "two", "three", "four", "five", "six"].map((text, i) => ({ text, start: 7 + i * 0.3, end: 7.3 + i * 0.3 })) }], styleId: "word_highlight" });
+    await app.waitFor(`!!window.jamcut.live.state.project.elements[${JSON.stringify(caption)}]`);
+    await select(caption);
+    const choose = (id: string, value: string) => app.eval(`(() => { const s = document.querySelector("#${id}"); if (!s) return false; s.value = "${value}"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`);
+    await changes(caption, "highlight", () => app.eval(`(() => { const l = [...document.querySelectorAll(".text-style-effect-toggle")].find((x) => x.textContent === "Highlight the spoken word"); l?.querySelector("input").click(); return !!l; })()`));
+    await changes(caption, "words per line", () => choose("caption-wordsPerLine", "1"));
+    await changes(caption, "lines per page", () => choose("caption-linesPerPage", "1"));
+    await changes(caption, "position", () => app.eval(clickButton("Top", ".text-style-panel")));
+    await changes(caption, "caption size", () => slide("Size (%)", 11));
+    await shot("caption-panel");
+    for (const tab of ["Animation", "Effects", "Voice", "Style"]) expect(await app.eval(clickButton(tab, ".text-tabs")), tab).toBe(true);
+  }, 120_000);
+
+  it("makes an effect follow the beat", async () => {
+    await app.call("newProject", { name: "Beat" });
+    const imp = await app.call<{ media: { id: string }[] }>("importToMediaPanel", { paths: [media.clipA] });
+    const { elementId } = await app.call<{ elementId: string }>("addMedia", { mediaId: imp.media[0].id });
+    await app.call("applyEffect", { elementId, effectId: "zoom_pulse" });
+    await app.call("setSelection", { elementIds: [elementId] });
+    await app.waitFor(`!!document.querySelector(".inspector-tabs")`);
+    await app.waitFor(clickButton("Effects", ".inspector-tabs"));
+    await app.waitFor(clickButton("Effects", ".inspector .panel-list"));
+    await app.waitFor(`!!document.querySelector(".beat-choice")`);
+    const timing = `window.jamcut.live.state.project.elements[${JSON.stringify(elementId)}].effects[0].timing`;
+    expect(await app.eval(clickButton("More", ".beat-choice"))).toBe(true);
+    await app.waitFor(`${timing}?.mode === "beat" && ${timing}.every === 1`);
+    await app.waitFor(`document.querySelector(".beat-missing")?.textContent.includes("Add music first")`);
+    expect(await app.eval(clickButton("Less", ".beat-choice"))).toBe(true);
+    await app.waitFor(`${timing}?.every === 2`);
+    await app.call("addBeatMarker", { time: 0.5 });
+    await app.waitFor(`!document.querySelector(".beat-missing")`);
+    await shot("beat");
+    expect(await app.eval(clickButton("Off", ".beat-choice"))).toBe(true);
+    await app.waitFor(`!${timing}`);
+  });
+
+  it("cuts, rolls, slips and scrolls with the timeline tools", async () => {
+    await app.call("newProject", { name: "Tools" });
+    const imp = await app.call<{ media: { id: string }[] }>("importToMediaPanel", { paths: [media.clipA] });
+    await app.call("addMedia", { mediaId: imp.media[0].id });
+    await app.waitFor(`!!document.querySelector(".lane.main .clip")`);
+    const press = (key: string) => app.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}" }))`);
+    const main = async () => {
+      const p = await project();
+      return p.tracks.find((x) => x.kind === "main")!.elementIds.map((id) => p.elements[id] as { id: string; start: number; duration: number; sourceInSourceSeconds: number });
+    };
+    /** A real mouse, over a moment on the main track. */
+    const mouse = async (type: string, seconds: number, dx = 0) => {
+      const at = await app.eval<{ x: number; y: number }>(`(() => { const r = document.querySelector(".lane.main").getBoundingClientRect(); return { x: r.left + ${seconds} * window.jamcut.ui.get().pxPerSecond, y: r.top + 50 }; })()`);
+      await app.cdp("Input.dispatchMouseEvent", { type, x: at.x + dx, y: at.y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    };
+    await app.eval(`window.jamcut.ui.set({ pxPerSecond: 100 })`);
+    const [whole] = await main();
+
+    // Blade: a click cuts, in two places.
+    await press("b");
+    await app.waitFor(`document.querySelector('.timeline-tools button[aria-label="Blade tool"]').getAttribute("aria-checked") === "true"`);
+    for (const [i, t] of [1, 2].entries()) {
+      await mouse("mousePressed", t);
+      await mouse("mouseReleased", t);
+      await app.waitFor(`document.querySelectorAll(".lane.main .clip").length === ${i + 2}`);
+    }
+    expect((await main()).map((c) => c.start)).toEqual([0, expect.closeTo(1, 1), expect.closeTo(2, 1)]);
+
+    // Trim: dragging a cut rolls it, and shows the frames on both sides.
+    await press("t");
+    const before = await main();
+    await mouse("mousePressed", before[1].start, 3);
+    await mouse("mouseMoved", before[1].start, 20);
+    await mouse("mouseMoved", before[1].start, 43);
+    await app.waitFor(`document.querySelectorAll(".edge-frames img").length === 2`);
+    await shot("roll");
+    await mouse("mouseReleased", before[1].start, 43);
+    await expect.poll(async () => (await main())[1].start).toBeCloseTo(before[1].start + 0.4, 1);
+    const rolled = await main();
+    expect(rolled[2]).toEqual(before[2]);
+    expect(rolled.reduce((sum, c) => sum + c.duration, 0)).toBeCloseTo(whole.duration, 5);
+    await app.waitFor(`!document.querySelector(".edge-frames")`);
+
+    // A transition on the cut does not get in the way.
+    await app.call("addTransition", { fromElementId: rolled[0].id, type: "dissolve", durationSeconds: 0.3 });
+    await app.waitFor(`!!document.querySelector(".lane .tr")`);
+    await mouse("mousePressed", rolled[1].start);
+    await mouse("mouseMoved", rolled[1].start, -20);
+    await mouse("mouseMoved", rolled[1].start, -30);
+    await mouse("mouseReleased", rolled[1].start, -30);
+    await expect.poll(async () => (await main())[1].start).toBeCloseTo(rolled[1].start - 0.3, 1);
+    await app.call("undo");
+    await app.call("undo");
+    await expect.poll(main).toEqual(rolled);
+    await app.waitFor(`!document.querySelector(".lane .tr")`);
+
+    // Dragging inside a clip slips it, without moving it.
+    await mouse("mousePressed", 1.7);
+    await mouse("mouseMoved", 1.7, -20);
+    await mouse("mouseMoved", 1.7, -30);
+    await mouse("mouseReleased", 1.7, -30);
+    await expect.poll(async () => (await main())[1].sourceInSourceSeconds).toBeCloseTo(rolled[1].sourceInSourceSeconds + 0.3, 1);
+    expect((await main()).map((c) => c.start)).toEqual(rolled.map((c) => c.start));
+
+    // Hand: scrolls and changes nothing.
+    await press("h");
+    await app.eval(`window.jamcut.ui.set({ pxPerSecond: 500 })`);
+    await app.waitFor(`document.querySelector(".lanes").scrollWidth > 1500`);
+    const version = await app.eval<number>("window.jamcut.live.state.version");
+    await mouse("mousePressed", 1);
+    await mouse("mouseMoved", 1, -120);
+    await mouse("mouseReleased", 1, -120);
+    expect(await app.eval(`document.querySelector(".lanes").scrollLeft`)).toBe(120);
+    expect(await app.eval("window.jamcut.live.state.version")).toBe(version);
+
+    // Select is back with A.
+    await press("a");
+    await app.waitFor(`window.jamcut.ui.get().timelineTool === "select"`);
+    await app.eval(`window.jamcut.ui.set({ pxPerSecond: 60 })`);
+
+    // Q with the magnet off leaves the footage where it is.
+    await app.call("setRippleTiers", { magnetEnabled: false });
+    await app.call("setSelection", { elementIds: [] });
+    const last = (await main())[2];
+    await app.call("setPlayhead", { seconds: last.start + 0.5 });
+    await app.waitFor(`Math.abs(window.jamcut.ui.get().playhead - ${last.start + 0.5}) < 0.01`);
+    await press("q");
+    await expect.poll(async () => (await main())[2].start).toBeCloseTo(last.start + 0.5, 2);
+  }, 60_000);
 
   it("cuts a multicam clip between angles from the inspector and the number keys", async () => {
     const imp = await agent.call<{ media: { id: string }[] }>("importToMediaPanel", { paths: [media.clipA, media.clipB] });

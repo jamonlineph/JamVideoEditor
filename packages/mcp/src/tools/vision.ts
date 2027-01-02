@@ -9,6 +9,8 @@ import {
   addMediaToTimeline,
   addSticker,
   applyEffect,
+  captionText,
+  EFFECTS_CATALOG,
   baselineFit,
   canvasPixelSize,
   croppedSize,
@@ -74,6 +76,8 @@ async function analyze(ctx: ToolContext, a: { elementId?: string; mediaId?: stri
   return { sig, boundaries, map, timeBase: video ? "timeline" : "source", media, el: video };
 }
 
+const SUBJECT_EFFECTS = EFFECTS_CATALOG.filter((e) => e.data.requiresSubjectMask).map((e) => e.id) as [string, ...string[]];
+
 export const visionTools = [
   defineTool({
     name: "detectShots",
@@ -119,7 +123,7 @@ export const visionTools = [
     name: "applyTextToSpeech",
     title: "Text to speech",
     category: "text",
-    description: "Speak a text element (or `text`) with a system voice (macOS, Windows or eSpeak NG on Linux) and place it as a voiceover clip at the text's start (or `start`), in one undo step. With a text element, its duration is extended to cover the speech when needed. Lists the installed voices if `voice` is unknown.",
+    description: "Speak a title or caption (or `text`) with a system voice (macOS, Windows or eSpeak NG on Linux) and place it as a voiceover clip at the text's start (or `start`), in one undo step. A title's duration is extended to cover the speech when needed. Lists the installed voices if `voice` is unknown.",
     input: z.object({
       elementId: z.string().optional(),
       text: z.string().max(5000).optional(),
@@ -131,8 +135,8 @@ export const visionTools = [
     handler: async (a, ctx) => {
       const project = ctx.host.project;
       const textEl = a.elementId ? requireElement(project, a.elementId) : undefined;
-      if (textEl && textEl.type !== "text") throw new EditError("INVALID_ELEMENT_TYPE", `${textEl.id} is a ${textEl.type}; pass a text element or \`text\``);
-      const text = a.text ?? (textEl?.type === "text" ? textEl.text : undefined);
+      if (textEl && textEl.type !== "text" && textEl.type !== "caption") throw new EditError("INVALID_ELEMENT_TYPE", `${textEl.id} is a ${textEl.type}; pass a text element or \`text\``);
+      const text = a.text ?? (textEl?.type === "text" ? textEl.text : textEl?.type === "caption" ? captionText(textEl) : undefined);
       if (!text?.trim()) throw new EditError("INVALID_ARGUMENT", "Provide a text element or `text`");
       const start = a.start ?? textEl?.start ?? ctx.host.appState.playheadSeconds;
       const hash = createHash("sha1").update(JSON.stringify([text, a.voice ?? "", a.rate ?? 0])).digest("hex").slice(0, 12);
@@ -327,15 +331,16 @@ export const visionTools = [
     name: "applySubjectEffect",
     title: "Subject effect",
     category: "color",
-    description: "Effects that follow a person or the main subject frame by frame: background_blur (blur everything but the subject), subject_glow (halo around the subject) or outline (stroke around the subject). Masks are computed on-device (Apple Vision on macOS; ONNX models elsewhere, on keyframes about 8 to 15 times a second with blending between) for the clip's source window (a background job; cached). One undo step when it lands.",
+    description: "Effects that follow a person or the main subject frame by frame: background_blur, subject_glow, outline, inner_glow, subject_light_rays, subject_sparkles, scribble, subject_pulse, subject_shake, subject_float, clone_slide, color_echo, negative_flash or amplify (listCatalog kind effects, query subject, shows their params). Moving effects fill the place behind the subject. Change one later with applyEffect and its instanceId. Masks are computed on-device (Apple Vision on macOS; ONNX models elsewhere, on keyframes about 8 to 15 times a second with blending between) for the clip's source window (a background job; cached). One undo step when it lands.",
     input: z.object({
       elementId: z.string(),
-      effectId: z.enum(["background_blur", "subject_glow", "outline"]),
+      effectId: z.enum(SUBJECT_EFFECTS),
       kind: z.enum(["person", "subject"]).optional(),
       intensity: z.number().min(0).max(100).optional(),
       color: hexColor.optional(),
       radius: z.number().min(0).max(100).optional(),
-      width: z.number().min(0).max(50).optional(),
+      width: z.number().min(0).max(100).optional(),
+      params: z.record(z.string(), z.union([z.number(), hexColor])).optional().describe("Any other setting of the effect"),
       waitSeconds: z.number().min(0).max(1800).optional(),
     }),
     handler: async (a, ctx) => {
@@ -347,7 +352,7 @@ export const visionTools = [
       const job = host.jobs.start("subject_effect", async (j) => {
         const mask = await host.vision.subjectMask(host.project.elements[el.id] as VideoElement, kind, j);
         const { asset, isNew } = await generatedAsset(ctx, mask.path, `Subject mask (${kind}): ${host.project.media[el.mediaId].name}`);
-        const params: Record<string, number | string> = { maskStartSourceSeconds: mask.startSourceSeconds };
+        const params: Record<string, number | string> = { ...a.params, maskStartSourceSeconds: mask.startSourceSeconds };
         if (a.color) params.color = a.color;
         if (a.radius !== undefined) params.radius = a.radius;
         if (a.width !== undefined) params.width = a.width;

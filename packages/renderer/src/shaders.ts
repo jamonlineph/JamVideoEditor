@@ -803,7 +803,193 @@ void main() {
   }
 }`;
 
-export const SUBJECT_TYPES: Record<string, number> = { background_blur: 1, subject_glow: 2, outline: 3 };
+export const SUBJECT_TYPES: Record<string, number> = {
+  background_blur: 1,
+  subject_glow: 2,
+  outline: 3,
+  // The passes of the cutout recipes (core/render/effectRecipes.ts), one program each: CUTOUT_FS.
+  "subject.inner_glow": 4,
+  "subject.rays": 5,
+  "subject.sparkles": 6,
+  "subject.scribble": 7,
+  "subject.move": 8,
+  "subject.clones": 9,
+  "subject.echo": 10,
+  "subject.negative": 11,
+  "subject.amplify": 12,
+};
+/** Helpers of the passes above. */
+export const CUTOUT_HOLE = 20;
+export const CUTOUT_CENTER = 21;
+export const CUTOUT_MOVED_MASK = 22;
+/** How many earlier moments of the subject a color echo shows. */
+export const ECHOES = 3;
+
+export const cutoutShader = (type: number) => `#version 300 es
+#define CUTOUT_TYPE ${type}
+precision highp float;
+uniform sampler2D uTex;
+uniform sampler2D uBlurTex;  // the background without the subject, blurred (premultiplied)
+uniform sampler2D uMask;
+uniform sampler2D uMaskBlur;
+uniform sampler2D uCenter;   // one pixel: the middle of the subject
+uniform sampler2D uEcho0;
+uniform sampler2D uEcho1;
+uniform sampler2D uEcho2;
+uniform vec3 uColor;
+uniform float uAmount;
+uniform vec4 uParams;
+uniform float uRotation;
+uniform float uAspect;       // width over height
+in vec2 vUv;
+out vec4 outColor;
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float valueNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float maskAt(vec2 uv) { return clamp(textureLod(uMask, uv, 0.0).r, 0.0, 1.0); }
+float softAt(vec2 uv) { return textureLod(uMaskBlur, uv, 0.0).r; }
+// One short side of the picture, in uv.
+vec2 shortUv() { return uAspect > 1.0 ? vec2(1.0 / uAspect, 1.0) : vec2(1.0, uAspect); }
+vec3 screen(vec3 base, vec3 add) { return base + add - base * add; }
+// Where a point of the moved subject comes from: uParams = scale, x, y.
+vec2 before(vec2 uv) {
+  vec2 center = texture(uCenter, vec2(0.5)).xy;
+  vec2 p = (uv - center) / shortUv() - uParams.yz;
+  float c = cos(-uRotation);
+  float s = sin(-uRotation);
+  p = vec2(p.x * c - p.y * s, p.x * s + p.y * c) / max(uParams.x, 0.01);
+  // A subject cut off by the frame keeps reaching its edge.
+  return clamp(center + p * shortUv(), 0.0, 1.0);
+}
+vec3 turnHue(vec3 c, float a) {
+  vec3 k = vec3(0.57735);
+  return clamp(c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a)), 0.0, 1.0);
+}
+void main() {
+  vec4 c = texture(uTex, vUv);
+  float m = maskAt(vUv);
+#if CUTOUT_TYPE == 4 // inner glow
+  float rim = m * smoothstep(0.0, 0.55, 1.0 - softAt(vUv));
+  c.rgb = screen(c.rgb, uColor * rim * uAmount * c.a);
+#elif CUTOUT_TYPE == 5 // rays: length, phase
+  vec2 center = texture(uCenter, vec2(0.5)).xy;
+  vec2 dir = vUv - center;
+  vec2 round_ = dir / shortUv();
+  float start = hash(gl_FragCoord.xy);
+  float light = 0.0;
+  for (int i = 0; i < 24; i++) {
+    float at = (float(i) + start) / 24.0;
+    light += maskAt(vUv - dir * at * uParams.x) * (1.0 - at * 0.55);
+  }
+  light = min(1.0, light / 11.0);
+  float angle = atan(round_.y, round_.x);
+  // Around the circle without a seam.
+  vec2 ring = vec2(cos(angle), sin(angle));
+  float streak = valueNoise(ring * 7.0 + uParams.y * 0.6 + 9.0) * 0.55 + valueNoise(ring * 19.0 - uParams.y * 0.9 + 40.0) * 0.45;
+  light *= 0.12 + 1.15 * smoothstep(0.3, 0.72, streak);
+  c.rgb = screen(c.rgb, uColor * light * (1.0 - m) * uAmount * c.a);
+#elif CUTOUT_TYPE == 6 // sparkles: density, size, phase
+  vec2 cells = uParams.x / shortUv();
+  vec2 g = vUv * cells;
+  float light = 0.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 cell = floor(g) + vec2(float(x), float(y));
+      float turns = uParams.z * (0.7 + 0.6 * hash(cell + 3.3)) + hash(cell + 11.9);
+      float turn = floor(turns);
+      vec2 at = cell + vec2(hash(cell + turn * 1.3), hash(cell.yx + turn * 2.1 + 5.3));
+      float near = softAt(at / cells);
+      float on = pow(sin(3.14159 * fract(turns)), 1.2) * smoothstep(0.02, 0.12, near) * (1.0 - smoothstep(0.6, 0.9, near));
+      if (on < 0.01) continue;
+      float r = uParams.y * (0.5 + 0.8 * hash(cell + 23.1)) * (0.5 + 0.5 * on);
+      vec2 d = abs(g - at) / max(r, 1e-3);
+      light += (max(0.0, 1.0 - d.x) * exp(-d.y * 13.0) + max(0.0, 1.0 - d.y) * exp(-d.x * 13.0) + exp(-dot(d, d) * 30.0) * 1.3 + exp(-dot(d, d) * 5.0) * 0.3) * on;
+    }
+  }
+  c.rgb = screen(c.rgb, mix(uColor, vec3(1.0), clamp(light - 0.7, 0.0, 1.0)) * min(light, 1.0) * uAmount * c.a);
+#elif CUTOUT_TYPE == 7 // scribble: half width of a line in short sides, drawing number
+  float ink = 0.0;
+  vec2 unit = shortUv();
+  for (int i = 0; i < 3; i++) {
+    float n = float(i);
+    vec2 p = vUv / unit;
+    vec2 seed = vec2(n * 17.3 + uParams.y * 5.7, n * 9.1 + uParams.y * 3.3);
+    vec2 off = (vec2(valueNoise(p * 9.0 + seed), valueNoise(p * 9.0 + seed + 40.0)) - 0.5) * 0.05;
+    vec2 q = vUv + off * unit;
+    float level = 0.34 - 0.13 * n;
+    const float e = 0.004;
+    float here = softAt(q);
+    vec2 slope = vec2(softAt(q + vec2(e, 0.0) * unit) - here, softAt(q + vec2(0.0, e) * unit) - here) / e;
+    float away = abs(here - level) / max(length(slope), 1.0);
+    // The pen presses harder in some places, and lifts in a few.
+    float press = 0.55 + 0.75 * valueNoise(p * 6.0 + seed + 80.0);
+    float lift = smoothstep(0.16, 0.26, valueNoise(p * 5.0 + seed + 120.0));
+    float w = uParams.x * press;
+    ink = max(ink, (1.0 - smoothstep(w, w * 1.25 + 0.0012, away)) * lift);
+  }
+  c = mix(c, vec4(uColor, 1.0) * c.a, ink * uAmount);
+#elif CUTOUT_TYPE == 8 // move: scale, x, y
+  vec4 fill = texture(uBlurTex, vUv);
+  float gone = smoothstep(0.02, 0.3, max(m, softAt(vUv))) * smoothstep(0.004, 0.02, fill.a);
+  vec4 behind = mix(c, vec4(fill.rgb / max(fill.a, 0.004), 1.0) * c.a, gone);
+  vec2 q = before(vUv);
+  outColor = mix(behind, texture(uTex, q), maskAt(q));
+  return;
+#elif CUTOUT_TYPE == 9 // clones: distance between them in short sides
+  vec4 o = c;
+  for (int i = 3; i >= 1; i--) {
+    float n = float(i);
+    vec2 off = vec2(uParams.x * n, 0.0) * shortUv();
+    vec3 tint = turnHue(uColor, (n - 1.0) * 0.7);
+    for (int side = -1; side <= 1; side += 2) {
+      vec2 q = vUv - off * float(side);
+      if (q.x < 0.0 || q.x > 1.0) continue;
+      vec4 copy = texture(uTex, q);
+      vec3 shade = tint * (0.45 + 0.75 * dot(copy.rgb, LUMA));
+      c = mix(c, vec4(min(shade, vec3(1.0)), 1.0) * c.a, maskAt(q) * (1.0 - 0.17 * n) * uAmount * smoothstep(0.0, 0.03, abs(uParams.x)));
+    }
+  }
+  c = mix(c, o, m);
+#elif CUTOUT_TYPE == 10 // color echo
+  vec4 o = c;
+  vec2 center = texture(uCenter, vec2(0.5)).xy;
+  for (int i = 2; i >= 0; i--) {
+    float n = float(i) + 1.0;
+    // Each echo is a little larger, so it also shows around a subject that stands still.
+    vec2 q = center + (vUv - center) / (1.0 + 0.075 * n);
+    float was = i == 0 ? texture(uEcho0, q).r : i == 1 ? texture(uEcho1, q).r : texture(uEcho2, q).r;
+    vec3 tint = turnHue(uColor, n * 2.0944 - 2.0944);
+    c.rgb = mix(c.rgb, tint * (0.5 + 0.5 * dot(c.rgb, LUMA)) * c.a, was * (0.85 - 0.15 * n) * uAmount);
+  }
+  c = mix(c, o, m);
+#elif CUTOUT_TYPE == 11 // negative
+  c.rgb = mix(c.rgb, vec3(c.a) - c.rgb, m * uAmount);
+#elif CUTOUT_TYPE == 12 // amplify: strength
+  float k = uParams.x * uAmount;
+  vec3 v = c.a > 1e-4 ? c.rgb / c.a : vec3(0.0);
+  vec3 strong = (v - 0.45) * (1.0 + 0.28 * k) + 0.47;
+  strong = mix(vec3(dot(strong, LUMA)), strong, 1.0 + 0.08 * k);
+  vec3 quiet = mix(vec3(dot(v, LUMA)), v, 1.0 - 0.4 * min(k, 1.5)) * (1.0 - 0.22 * min(k, 1.5));
+  c.rgb = clamp(mix(quiet, strong, m), 0.0, 1.0) * c.a;
+#elif CUTOUT_TYPE == ${CUTOUT_HOLE} // the background alone
+  c *= 1.0 - smoothstep(0.02, 0.3, max(m, softAt(vUv)));
+#elif CUTOUT_TYPE == ${CUTOUT_CENTER} // the middle of the mask
+  vec3 sum = vec3(0.0);
+  for (int y = 0; y < 24; y++) for (int x = 0; x < 24; x++) {
+    vec2 q = (vec2(float(x), float(y)) + 0.5) / 24.0;
+    sum += vec3(q, 1.0) * maskAt(q);
+  }
+  c = vec4(sum.z > 0.5 ? sum.xy / sum.z : vec2(0.5), 0.0, 1.0);
+#elif CUTOUT_TYPE == ${CUTOUT_MOVED_MASK} // the mask of the moved subject
+  c = vec4(vec3(maskAt(before(vUv))), 1.0);
+#endif
+  outColor = c;
+}`;
 
 /** Composites a premultiplied layer over the opaque backdrop with a blend mode. */
 export const BLEND_FS = `#version 300 es
@@ -1362,8 +1548,8 @@ export const EFFECT_TYPES: Record<string, number> = {
 export const GLOW_ADD = 12;
 
 /** Effects the compositor can draw today (blur is separable, the rest single-pass). */
-export const SUPPORTED_EFFECTS = ["blur", ...Object.keys(EFFECT_TYPES).filter((id) => !id.startsWith("pass.")), ...Object.keys(EFFECT_RECIPES).filter((id) => !id.startsWith("pass."))];
-export const SUPPORTED_SUBJECT_EFFECTS = Object.keys(SUBJECT_TYPES);
+export const SUPPORTED_EFFECTS = ["blur", ...Object.keys(EFFECT_TYPES).filter((id) => !id.startsWith("pass.")), ...Object.keys(EFFECT_RECIPES).filter((id) => !id.startsWith("pass.") && !EFFECT_RECIPES[id].passes.some((p) => p.effect?.startsWith("subject.")))];
+export const SUPPORTED_SUBJECT_EFFECTS = [...Object.keys(SUBJECT_TYPES), ...Object.keys(EFFECT_RECIPES).filter((id) => EFFECT_RECIPES[id].passes.some((p) => p.effect?.startsWith("subject.")))].filter((id) => !id.startsWith("subject."));
 
 /**
  * HDR (PQ or HLG, BT.2020) to SDR (BT.709): decode to light, tone-map with the BT.2390 EETF in

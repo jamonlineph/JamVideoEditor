@@ -206,3 +206,10 @@ it("draws a project saved before the drawings on titles exactly as before", () =
   const project = migrateProject(saved.project);
   for (const scene of saved.scenes) expect(JSON.parse(JSON.stringify(evaluateScene(project, scene.timeSeconds, saved.size)))).toEqual(scene);
 });
+
+it("draws a project saved before effects followed the beat exactly as before", () => {
+  const saved = JSON.parse(fs.readFileSync(new URL("./fixtures-data/project-v7.json", import.meta.url), "utf8")) as { project: unknown; size: typeof SIZE; scenes: Scene[] };
+  expect((saved.project as { schemaVersion: number }).schemaVersion).toBe(7);
+  const project = migrateProject(saved.project);
+  for (const scene of saved.scenes) expect(JSON.parse(JSON.stringify(evaluateScene(project, scene.timeSeconds, saved.size)))).toEqual(scene);
+});

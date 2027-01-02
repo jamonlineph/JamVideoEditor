@@ -6,7 +6,7 @@ import { HexColor } from "./color.js";
  * Canvas positions are normalized (0..1, origin top-left, +y down) and refer to element centers.
  */
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const Id = z.string().min(1);
 
@@ -267,6 +267,8 @@ export const EffectTimingSchema = z.object({
   /** Length of the start, the end, one loop, or the fall after a beat. Not used by `through`. */
   seconds: z.number().min(0.05).max(60).optional(),
   easing: EffectEasingSchema.optional(),
+  /** beat: act on every beat (1, the default) or only on every second, third or fourth one. */
+  every: z.number().int().min(1).max(4).optional(),
 });
 export type EffectTiming = z.infer<typeof EffectTimingSchema>;
 
@@ -517,6 +519,11 @@ export const CaptionElementSchema = z.object({
   styleOverrides: TextStyleSchema.partial(),
   highlightColor: HexColor,
   sourceMediaId: Id.optional(),
+  /** How the words are laid out; without them the caption style decides. */
+  wordsPerLine: z.number().int().min(1).max(12).optional(),
+  linesPerPage: z.number().int().min(1).max(4).optional(),
+  /** false: the word being spoken looks like the others. */
+  highlightWords: z.boolean().optional(),
 });
 
 export const ShapeKindSchema = z.enum(["rectangle", "ellipse", "line", "scrim"]);

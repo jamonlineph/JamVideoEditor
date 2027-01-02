@@ -5,19 +5,24 @@ import { ColorField, run, Slider, Toggle } from "./controls.js";
 
 type TitleElement = Extract<Element, { type: "text" }>;
 
+/** A title has one animation at its start: a plain one or a word by word one. */
+const ROWS = ["in", "loop", "words", "out"] as const;
+const WORDS = "Word by Word";
+
 /** The in, out and loop animation of a title: which one, how long it takes and what it lets you adjust. */
 export function TextAnimationSettings({ el }: { el: TitleElement }) {
   return (
     <>
-      {(["in", "out", "loop"] as const).map((slot) => {
-        const label = slot === "in" ? t("In") : slot === "out" ? t("Out") : t("Loop");
-        const ref = el.animation[slot];
-        const all = TEXT_ANIMATIONS.filter((a) => a.data.slot === slot);
-        const item = all.find((a) => a.id === ref?.id);
+      {ROWS.map((row) => {
+        const slot = row === "words" ? "in" : row;
+        const label = { in: t("In"), loop: t("Emphasis"), words: t("Word by Word"), out: t("Out") }[row];
+        const all = TEXT_ANIMATIONS.filter((a) => a.data.slot === slot && (slot !== "in" || (a.group === WORDS) === (row === "words")));
+        const item = all.find((a) => a.id === el.animation[slot]?.id);
+        const ref = item && el.animation[slot];
         const change = (args: Record<string, unknown>) => run("setTextAnimation", { elementId: el.id, [slot]: { ...ref, ...args } });
         const setting = (name: string, value: unknown) => change({ params: { ...ref?.params, [name]: value } });
         return (
-          <div key={slot} className="text-animation">
+          <div key={row} className="text-animation">
             <div className="field wide">
               <label>{label}</label>
               <select aria-label={label} value={ref?.id ?? "none"} onChange={(e) => run("setTextAnimation", { elementId: el.id, [slot]: { id: e.target.value } })}>
