@@ -26,6 +26,7 @@ import { isAudioKind, mainTrack, mainTrackDuration, compositionDuration } from "
 import { findCatalogItem } from "../catalog/index.js";
 import { defaultTextStyle } from "../defaults.js";
 import type { CaptionStyleData } from "../catalog/captionStyles.js";
+import type { FilterData } from "../catalog/filters.js";
 import { TEXT_RECIPES, type TextMotion } from "./textMotion.js";
 import { TRANSITION_RECIPES } from "./effectRecipes.js";
 import { motionPasses, resolveEffects, type ClipClock, type ResolvedEffect } from "./recipes.js";
@@ -44,6 +45,8 @@ export interface ResolvedColor {
   wheels: ColorSettings["wheels"];
   hsl: ColorSettings["hsl"];
   curves: ColorSettings["curves"];
+  /** What the filter adds to the wheels, and the curves it applies first, at its intensity. */
+  look?: { wheels: Partial<ColorSettings["wheels"]>; curves?: ColorSettings["curves"] };
   lut?: { id: string; cubePath?: string; intensity: number };
 }
 
@@ -181,22 +184,42 @@ function isIdentityCurve(points: { x: number; y: number }[]) {
   return points.every((p) => Math.abs(p.x - p.y) < 1e-6);
 }
 
+const STRAIGHT = [{ x: 0, y: 0 }, { x: 1, y: 1 }];
+const IDENTITY_CURVES: ColorSettings["curves"] = { luma: STRAIGHT, red: STRAIGHT, green: STRAIGHT, blue: STRAIGHT };
+
+const filterOf = ({ filter }: ColorSettings): { data: Partial<FilterData>; amount: number } | null =>
+  filter ? { data: (findCatalogItem("filters", filter.id)?.data as FilterData | undefined) ?? {}, amount: filter.intensity / 100 } : null;
+
+/** Grain, glow and the like that come with a filter, at its intensity. Drawn before the clip's own effects. */
+function filterEffects(color: ColorSettings): EffectInstance[] {
+  const filter = filterOf(color);
+  if (!filter?.data.effects || filter.amount <= 0) return [];
+  return filter.data.effects.map((fx) => ({ ...fx, instanceId: "filter", intensity: fx.intensity * filter.amount }));
+}
+
 /** Folds the filter look into the grade; returns null when nothing would change the image. */
 export function resolveColor(color: ColorSettings): ResolvedColor | null {
   const grade = { ...color.grade };
-  if (color.filter) {
-    const look = (findCatalogItem("filters", color.filter.id)?.data as { grade?: Partial<ColorGrade> } | undefined)?.grade ?? {};
+  const filter = filterOf(color);
+  let look: ResolvedColor["look"];
+  if (filter) {
+    const { data, amount } = filter;
     for (const k of COLOR_GRADE_KEYS) {
-      const add = (look[k] ?? 0) * (color.filter.intensity / 100);
+      const add = (data.grade?.[k] ?? 0) * amount;
       grade[k] = Math.max(k === "fade" ? 0 : -100, Math.min(100, grade[k] + add));
     }
+    if (amount > 0 && (data.wheels || data.curves))
+      look = {
+        wheels: Object.fromEntries(Object.entries(data.wheels ?? {}).map(([k, w]) => [k, { ...w, intensity: w.intensity * amount }])),
+        ...(data.curves && { curves: { ...IDENTITY_CURVES, ...Object.fromEntries(Object.entries(data.curves).map(([k, pts]) => [k, pts.map((p) => ({ x: p.x, y: p.x + (p.y - p.x) * amount }))])) } }),
+      };
   }
   const gradeIdentity = COLOR_GRADE_KEYS.every((k) => grade[k] === 0);
   const wheelsIdentity = Object.values(color.wheels).every((w) => w.intensity === 0);
   const hslIdentity = Object.values(color.hsl).every((b) => b.hue === 0 && b.saturation === 0 && b.luminance === 0);
   const curvesIdentity = Object.values(color.curves).every(isIdentityCurve);
-  if (gradeIdentity && wheelsIdentity && hslIdentity && curvesIdentity && !color.lut) return null;
-  return { grade, wheels: color.wheels, hsl: color.hsl, curves: color.curves, ...(color.lut ? { lut: color.lut } : {}) };
+  if (gradeIdentity && wheelsIdentity && hslIdentity && curvesIdentity && !look && !color.lut) return null;
+  return { grade, wheels: color.wheels, hsl: color.hsl, curves: color.curves, ...(look && { look }), ...(color.lut ? { lut: color.lut } : {}) };
 }
 
 type Looks = Extract<Element, { color: ColorSettings; effects: EffectInstance[] }>;
@@ -241,7 +264,7 @@ type Visual = Exclude<Element, { type: "audio" | "adjustment" }>;
 
 function common(el: Visual, t: number, size: RenderSize): LayerCommon & { scale: number } {
   const look = animatedLook(el, t);
-  const { effects, motion } = resolveEffects(look.effects, clipClock(el, t));
+  const { effects, motion } = resolveEffects([...filterEffects(look.color), ...look.effects], clipClock(el, t));
   return {
     elementId: el.id,
     cx: (evaluateProperty(el, "x", t) + motion.x) * size.width,
@@ -553,7 +576,7 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
     }
     case "adjustment": {
       const look = animatedLook(el, t);
-      const { effects, motion } = resolveEffects(look.effects, clipClock(el, t));
+      const { effects, motion } = resolveEffects([...filterEffects(look.color), ...look.effects], clipClock(el, t));
       return { kind: "adjustment", elementId: el.id, opacity: Math.max(0, Math.min(1, evaluateProperty(el, "opacity", t))), color: resolveColor(look.color), effects: [...effects, ...motionPasses(motion)] };
     }
     default:

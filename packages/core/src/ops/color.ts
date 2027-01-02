@@ -1,5 +1,6 @@
 import type { ColorGrade, ColorSettings, CurvePoint, Element, EffectInstance, EffectTiming } from "../schema.js";
 import { CURVE_CHANNELS, HSL_BANDS, WHEELS } from "../schema.js";
+import { filterIntensity } from "../catalog/filters.js";
 import { EditError } from "../errors.js";
 import { assertUnlocked } from "../timeline/query.js";
 import type { EditContext } from "./context.js";
@@ -44,7 +45,7 @@ export function setCurve(ctx: EditContext, el: Element, channel: (typeof CURVE_C
   ctx.touch(el.id);
 }
 
-export function applyFilter(ctx: EditContext, el: Element, filterId: string, intensity: number) {
+export function applyFilter(ctx: EditContext, el: Element, filterId: string, intensity = filterIntensity(filterId)) {
   requireColorable(el);
   assertUnlocked(ctx.draft, el);
   if (filterId === "none") delete el.color.filter;

@@ -222,7 +222,7 @@ export const timelineTools = [
       if (a.effectId && (getCatalogItem("effects", a.effectId).data as { requiresSubjectMask: boolean }).requiresSubjectMask) throw new EditError("INVALID_ARGUMENT", `"${a.effectId}" follows a subject, so it needs a video clip (applySubjectEffect)`);
       const result = mutate(ctx, "Add adjustment layer", (c) => {
         const el = addAdjustmentLayer(c, a);
-        if (a.filterId) applyFilter(c, el, a.filterId, 100);
+        if (a.filterId) applyFilter(c, el, a.filterId);
         if (a.lutId) applyLut(c, el, { id: a.lutId, intensity: 100 });
         if (a.effectId) applyEffect(c, el, { effectId: a.effectId });
         if (a.grade) setColorGrade(c, el, a.grade);

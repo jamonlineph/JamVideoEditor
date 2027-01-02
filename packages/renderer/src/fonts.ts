@@ -1,4 +1,4 @@
-import { FONTS, type Scene, type UserFont } from "@jamcut/core";
+import { FONTS, fontStandIn, preferStandIns, usesStandIn, type Scene, type UserFont } from "@jamcut/core";
 
 const bundled = new Set(FONTS.filter(({ data }) => data.builtIn).map(({ data }) => data.family));
 /** Catalog system fonts have a chosen fallback stack, so a missing one is expected on some systems. */
@@ -8,6 +8,9 @@ const catalog = new Set(FONTS.map(({ data }) => data.family));
 const registered = new Map<string, Promise<void>>();
 const userFamilies = new Map<string, Set<string>>();
 const failed = new Set<string>();
+// A font file the person imported wins over the stand-in of the same name.
+const android = typeof navigator !== "undefined" && /Android/.test(navigator.userAgent);
+preferStandIns((family) => android && !userFamilies.has(family));
 let generation = 0;
 
 /** Bumped whenever an imported face finishes loading, so text drawn with a fallback is redrawn. */
@@ -71,7 +74,9 @@ export async function loadSceneFonts(scene: Scene): Promise<string[]> {
     families.add(fontFamily);
     const files = userFamilies.get(fontFamily);
     if (files) for (const file of files) waits.push(registered.get(file)!);
-    if (!bundled.has(fontFamily)) continue;
+    const standIn = fontStandIn(fontFamily);
+    const face = bundled.has(fontFamily) ? fontFamily : standIn && !files && (usesStandIn(fontFamily) || !familyAvailable(fontFamily)) ? standIn : undefined;
+    if (!face) continue;
     const weights = new Set([fontWeight]);
     if (layer.kind === "text") {
       for (const range of layer.emphasis) {
@@ -79,7 +84,7 @@ export async function loadSceneFonts(scene: Scene): Promise<string[]> {
       }
     }
     for (const weight of weights) {
-      const font = `${italic ? "italic" : "normal"} ${weight} 16px "${fontFamily}"`;
+      const font = `${italic ? "italic" : "normal"} ${weight} 16px "${face}"`;
       // Not document.fonts.check(): Chromium can answer true for a face it has not loaded, and the
       // first text would then be drawn with a fallback font.
       if (!loaded.has(font)) pending.add(font);

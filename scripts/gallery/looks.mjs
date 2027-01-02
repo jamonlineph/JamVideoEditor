@@ -39,7 +39,7 @@ const words = (text, start, end) => {
   return list.map((w, i) => ({ text: w, start: start + i * each, end: start + (i + 1) * each }));
 };
 // Large, so a change to the letters is a change to much of the picture.
-const text = (c, style) => core.addText(c, { text: "Sample text", start: 0, duration: CLIP, style: { ...style, maxWidthNorm: 1 }, transform: { scale: style.fontSizeNorm > 0.12 ? 1.2 : style.fontSizeNorm < 0.04 ? 3.5 : 2 } });
+const text = (c, style, words = "Sample text") => core.addText(c, { text: words, start: 0, duration: CLIP, style: { ...style, maxWidthNorm: 1 }, transform: { scale: style.fontSizeNorm > 0.12 ? 1.2 : style.fontSizeNorm < 0.04 ? 3.5 : 2 } });
 
 /** Per catalog: the moments to draw, and how to put an item on the clip (`s` holds the sample media and clip ids). */
 const KINDS = {
@@ -79,7 +79,7 @@ const KINDS = {
       core.setTextAnimation(c, el.id, { [item.data.slot]: { id: item.id, durationSeconds: 1.2 } });
     },
   },
-  fonts: { times: [1], items: core.FONTS.filter((f) => f.data.builtIn), apply: (c, item) => text(c, { fontFamily: item.data.family, fontWeight: item.data.weights.at(-1) }) },
+  fonts: { times: [1], items: core.FONTS.filter((f) => f.data.builtIn), apply: (c, item) => text(c, { fontFamily: item.data.family, fontWeight: item.data.weights.at(-1), ...(item.category === "handwritten" && { fontSizeNorm: 0.1 }) }, item.tags?.includes("japanese") ? "こんにちは" : item.category === "languages" ? "Καλημέρα κόσμε" : undefined) },
   stickers: { times: [1], apply: (c, item) => core.addSticker(c, { stickerId: item.id, start: 0, duration: CLIP, transform: { scale: 0.6 } }) },
   shapes: { times: [1], apply: (c, item) => core.addShape(c, { shape: item.data.shape, start: 0, duration: CLIP, ...item.data.defaultSize, fillColor: "#FF3B5C" }) },
   maskTypes: { times: [1], apply: (c, item, s) => core.setMask(c, c.draft.elements[s.clip], { type: item.data.type }) },

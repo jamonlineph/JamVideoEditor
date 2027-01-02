@@ -471,11 +471,27 @@ export class Compositor {
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
-  private curvesTexture(curves: ResolvedColor["curves"]): WebGLTexture {
-    const key = JSON.stringify(curves);
+  /** `first` holds a filter's curves: the person's own curves are applied to what comes out of them. */
+  private curvesTexture(curves: ResolvedColor["curves"], first?: ResolvedColor["curves"]): WebGLTexture {
+    const key = JSON.stringify([curves, first]);
     let tex = this.curves.get(key);
     if (tex) return tex;
     const [r, g, b, luma] = [sampleCurve(curves.red), sampleCurve(curves.green), sampleCurve(curves.blue), sampleCurve(curves.luma)];
+    if (first) {
+      // Both sets in one: the per-channel curves carry everything, and the shared one stays straight.
+      const at = (table: Float32Array, v: number) => {
+        const x = v * 255;
+        const i = Math.min(254, Math.floor(x));
+        return table[i] + (table[i + 1] - table[i]) * (x - i);
+      };
+      const shared = sampleCurve(first.luma);
+      for (const [out, pts] of [[r, first.red], [g, first.green], [b, first.blue]] as const) {
+        const own = out.slice();
+        const channel = sampleCurve(pts);
+        for (let i = 0; i < 256; i++) out[i] = at(own, at(luma, at(channel, shared[i])));
+      }
+      for (let i = 0; i < 256; i++) luma[i] = i / 255;
+    }
     const data = new Uint8Array(256 * 4);
     for (let i = 0; i < 256; i++) {
       data[i * 4] = Math.round(r[i] * 255);
@@ -502,7 +518,7 @@ export class Compositor {
       if (!lut) this.warnings.add(`LUT "${color.lut.id}" is not available; it was skipped`);
     }
     const curvesIdentity = Object.values(color.curves).every((pts) => pts.every((p) => Math.abs(p.x - p.y) < 1e-6));
-    const curves = this.curvesTexture(color.curves);
+    const curves = this.curvesTexture(color.curves, color.look?.curves);
     this.pass(this.programs.color, out, (p) => {
       this.bind(0, src.tex);
       gl.uniform1i(p.loc("uTex"), 0);
@@ -511,12 +527,16 @@ export class Compositor {
       this.bind(2, lut?.tex ?? this.identityLut, gl.TEXTURE_3D);
       gl.uniform1i(p.loc("uLut"), 2);
       gl.uniform1fv(p.loc("uGrade"), GRADE_ORDER.map((k) => color.grade[k] / 100));
-      const wheels = (["shadows", "midtones", "highlights", "global"] as const).flatMap((k) => hueToRgb(color.wheels[k].hue).map((v) => v * (color.wheels[k].intensity / 100) * 0.3));
+      const wheels = (["shadows", "midtones", "highlights", "global"] as const).flatMap((k) => {
+        const added = color.look?.wheels[k];
+        const look = added ? hueToRgb(added.hue).map((v) => v * (added.intensity / 100) * 0.3) : [0, 0, 0];
+        return hueToRgb(color.wheels[k].hue).map((v, i) => v * (color.wheels[k].intensity / 100) * 0.3 + look[i]);
+      });
       gl.uniform3fv(p.loc("uWheels"), wheels);
       const hsl = HSL_ORDER.flatMap((k) => [color.hsl[k].hue / 100, color.hsl[k].saturation / 100, color.hsl[k].luminance / 100]);
       gl.uniform3fv(p.loc("uHsl"), hsl);
       gl.uniform1f(p.loc("uHasHsl"), hsl.some((v) => v !== 0) ? 1 : 0);
-      gl.uniform1f(p.loc("uHasCurves"), curvesIdentity ? 0 : 1);
+      gl.uniform1f(p.loc("uHasCurves"), curvesIdentity && !color.look?.curves ? 0 : 1);
       gl.uniform1f(p.loc("uLutIntensity"), lut ? color.lut!.intensity / 100 : 0);
       gl.uniform1f(p.loc("uLutSize"), lut?.size ?? 2);
     });

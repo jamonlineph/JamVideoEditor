@@ -21,6 +21,7 @@ const GROUP_NAMES: Record<string, () => string> = {
   blur: () => t("Blur"), light: () => t("Light"), color: () => t("Color"), info: () => t("Info"), music: () => t("Music"), sfx: () => t("Sound effects"),
   basic: () => t("Basic"), cinematic: () => t("Cinematic"), mono: () => t("Black and white"), detail: () => t("Detail"), retro: () => t("Retro"), subject: () => t("Subject"),
   texture: () => t("Texture"), glitch: () => t("Glitch"), stylize: () => t("Stylized"), distort: () => t("Distortion"), motion: () => t("Motion"), key: () => t("Green screen"),
+  Natural: () => t("Natural"), Warm: () => t("Warm"), Cool: () => t("Cool"), Film: () => t("Film"), Vivid: () => t("Vivid"), "Black & White": () => t("Black and white"), "City looks": () => t("City looks"),
   slide: () => t("Slide"), zoom: () => t("Zoom"), wipe: () => t("Wipe"), custom: () => t("Custom"),
   arrows: () => t("Arrows"), shapes: () => t("Shapes"), marks: () => t("Marks"), callouts: () => t("Callouts"), doodles: () => t("Doodles"), ui: () => t("Buttons"),
   label: () => t("Labels"), title: () => t("Titles"), elegant: () => t("Elegant"), neon: () => t("Neon"), fun: () => t("Fun"),
