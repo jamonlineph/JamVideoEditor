@@ -6,7 +6,6 @@ import {
   filterIntensity,
   LUTS_CATALOG,
   SPEED_PRESETS,
-  TEXT_ANIMATIONS,
   TRANSITIONS_CATALOG,
   WHEELS,
   type Element,
@@ -21,6 +20,7 @@ import { ui } from "../uiStore.js";
 import { useState } from "react";
 import { EditorIcon } from "../EditorIcon.js";
 import { HslPanel, CurvesPanel, ColorWheel } from "./ColorPanels.js";
+import { TextAnimationSettings } from "./TextAnimationSettings.js";
 import { TransitionSettings } from "./TransitionSettings.js";
 import { EffectsPanel } from "./EffectsPanel.js";
 import { KeyframesPanel } from "./KeyframesPanel.js";
@@ -395,19 +395,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       return <TextStylePanel element={el} captionIds={el.type === "caption" ? Object.values(project.elements).filter((item) => item.type === "caption").map((item) => item.id) : []} />;
     case "textAnimation": {
       if (el.type !== "text") return null;
-      return (
-        <>
-          {(["in", "out", "loop"] as const).map((slot) => (
-            <Select
-              key={slot}
-              label={slot === "in" ? "In" : slot === "out" ? "Out" : "Loop"}
-              value={el.animation[slot]?.id ?? "none"}
-              options={[["none", "None"], ...TEXT_ANIMATIONS.filter((a) => a.data.slot === slot).map((a) => [a.id, a.name] as [string, string])]}
-              onChange={(v) => call("setTextAnimation", { [slot]: { id: v } })}
-            />
-          ))}
-        </>
-      );
+      return <TextAnimationSettings el={el} />;
     }
     case "textToSpeech":
       if (el.type !== "text") return null;

@@ -38,6 +38,8 @@ export * from "./render/timeMap.js";
 export * from "./render/audioPlan.js";
 export * from "./render/recipes.js";
 export * from "./render/textMotion.js";
+export * from "./render/textBlocks.js";
+export * from "./render/wordFocus.js";
 export * from "./render/effectRecipes.js";
 export * from "./render/scene.js";
 export * from "./render/support.js";

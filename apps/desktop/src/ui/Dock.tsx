@@ -10,6 +10,7 @@ import { PreviewTile } from "./PreviewTile.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { MediaThumbnail } from "./TimelineFilmstrip.js";
 import { t } from "./i18n.js";
+import { sampleStyle } from "./textSample.js";
 
 type DockTab = UiState["dockTab"];
 type LookTab = "effects" | "transitions" | "filters" | "luts" | "stickers";
@@ -302,18 +303,7 @@ function TextTab({ captions }: { captions: boolean }) {
             <div key={p.id} className="with-star">
             <button className="tile text-style" onClick={() => add(p.id)} title={`Add "${p.name}" text at the playhead`}>
               <span
-                style={{
-                  fontFamily: fontStack(st.fontFamily),
-                  fontWeight: st.fontWeight,
-                  fontStyle: st.italic ? "italic" : undefined,
-                  color: st.color ?? "#fff",
-                  background: st.backgroundColor,
-                  padding: st.backgroundColor ? "2px 6px" : undefined,
-                  borderRadius: 4,
-                  textTransform: st.uppercase ? "uppercase" : undefined,
-                  WebkitTextStroke: st.strokeColor ? `1px ${st.strokeColor}` : undefined,
-                  textShadow: st.shadowColor ? `0 0 6px ${st.shadowColor}` : undefined,
-                }}
+                style={{ ...sampleStyle(st), padding: st.backgroundColor ? "2px 6px" : undefined, borderRadius: 4 }}
               >
                 {p.name}
               </span>
@@ -345,7 +335,7 @@ function TextTab({ captions }: { captions: boolean }) {
             title={`Captions: ${c.name} (${c.data.mode})`}
           >
             <span style={{ fontFamily: fontStack(c.data.style.fontFamily), fontWeight: c.data.style.fontWeight, textTransform: c.data.style.uppercase ? "uppercase" : undefined, fontSize: 13 }}>
-              word <span style={{ color: c.data.mode === "box" ? "#fff" : c.data.highlightColor, background: c.data.mode === "box" ? c.data.highlightColor : undefined, padding: "0 3px", borderRadius: 3 }}>by</span> word
+              word <span style={{ color: c.data.look?.spokenColor ?? (c.data.mode === "box" ? "#fff" : c.data.highlightColor), background: c.data.mode === "box" || c.data.mode === "marker" ? c.data.highlightColor : undefined, opacity: c.data.mode === "ghost" || c.data.mode === "fade" ? 0.5 : undefined, padding: "0 3px", borderRadius: 3 }}>by</span> word
             </span>
             <span className="label">{c.name}</span>
           </button>

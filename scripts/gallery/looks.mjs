@@ -63,7 +63,14 @@ const KINDS = {
       core.addTransition(c, { fromElementId: s.clip, type: item.id, durationSeconds: 1 });
     },
   },
-  textPresets: { times: [1], apply: (c, item) => text(c, bundledFont(item.data.style)) },
+  textPresets: {
+    times: [1],
+    apply: (c, item) => {
+      const el = text(c, bundledFont(item.data.style));
+      if (item.data.animation) core.setTextAnimation(c, el.id, item.data.animation);
+      if (item.data.rotationDegrees) c.draft.elements[el.id].transform.rotationDegrees = item.data.rotationDegrees;
+    },
+  },
   captionStyles: {
     times: [0.3, 1.1, 1.7],
     apply: (c, item) => {
@@ -103,7 +110,11 @@ const KINDS = {
 const SOURCES = { "effects/chroma_key": "green", "effects/denoise": "noisy", "effects/sharpen": "noisy" };
 
 /** Looks that come and go need their own moments, or their picture shows nothing. */
-const TIMES = { "effects/glitch": [0.04, 0.62, 1.2] };
+const TIMES = {
+  "effects/glitch": [0.04, 0.62, 1.2],
+  // Presets that may come with an animation: on the way in, or going round.
+  ...Object.fromEntries(core.TEXT_PRESETS.filter((p) => ["Bold", "Clean", "Playful"].includes(p.category)).map((p) => [`textPresets/${p.id}`, [0.15, 0.6, 1.3]])),
+};
 
 /** The building blocks of effect recipes (core/render/effectRecipes.ts): not in the catalog, but drawn and checked like looks. */
 const PASSES = [
@@ -145,7 +156,7 @@ KINDS.transitionSettings = {
 KINDS.textMotion = {
   times: KINDS.textAnimations.times,
   items: [
-    ...Object.entries(core.TEXT_RECIPES).map(([id, recipe]) => ({ id: id.replace("pass.", ""), data: { id, slot: recipe.lag ? "loop" : id.includes("fall") ? "out" : "in" } })),
+    ...Object.entries(core.TEXT_RECIPES).filter(([id]) => id.startsWith("pass.")).map(([id, recipe]) => ({ id: id.replace("pass.", ""), data: { id, slot: recipe.lag ? "loop" : id.includes("fall") ? "out" : "in" } })),
     // Joined scripts and emoji are covered by text.test.ts: their fonts differ from machine to machine.
     { id: "accents_by_letter", data: { id: "pass.letters_rise", slot: "in", text: "office Żółć é" } },
     { id: "outline_by_letter", data: { id: "pass.letters_spin", slot: "in", style: { strokeColor: "#000000", strokeWidth: 0.12, shadowColor: "#FF3B5C", shadowBlur: 0.2, backgroundColor: "#2EB8FF" } } },

@@ -102,6 +102,7 @@ export function splitElement(ctx: EditContext, el: Element, at: number): Element
     el.words = captionWords.left;
     right.words = captionWords.right;
   }
+  if (right.type === "text" && right.wordTimes) right.wordTimes = right.wordTimes.map((w) => cleanTime(w - local));
 
   project.elements[right.id] = right;
   const track = trackOf(project, el);
@@ -340,6 +341,7 @@ export function trimElement(ctx: EditContext, el: Element, side: "left" | "right
   }
   trimKeyframesAll(el, side, removed);
   if (el.type === "caption") trimCaptionWords(ctx, el, side, removed);
+  if (el.type === "text" && el.wordTimes && side === "left") el.wordTimes = el.wordTimes.map((w) => cleanTime(w - removed));
   if (isSourced(el)) {
     el.fadeInSeconds = Math.min(el.fadeInSeconds, el.duration);
     el.fadeOutSeconds = Math.min(el.fadeOutSeconds, el.duration);

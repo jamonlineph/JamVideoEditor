@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import {
+  applyTextPreset,
+  captionsToTitles,
   EditError,
   formatSubtitles,
   parseSubtitles,
@@ -31,15 +33,27 @@ import { expandHome, importUserFont, listUserFonts, removeUserFont, uniquePath }
 import { defineTool } from "../defineTool.js";
 import { expectedVersion, hexColor, inRange, mutate, pageInput, paginate, rangeInput, resolveElementId, resolveElementIds, round, used } from "./common.js";
 
-const animRef = z.object({ id: z.string(), durationSeconds: z.number().positive().max(10).optional() });
+const animRef = z.object({
+  id: z.string(),
+  durationSeconds: z.number().positive().max(10).optional(),
+  params: z.record(z.string(), z.union([z.number(), z.boolean(), hexColor])).optional().describe("The animation's own settings (listCatalog shows them as settings)"),
+});
 
-function animation(slot: "in" | "out" | "loop", ref?: { id: string; durationSeconds?: number }) {
+function animation(slot: "in" | "out" | "loop", ref?: z.infer<typeof animRef>) {
   if (!ref) return undefined;
   if (ref.id === "none") return { id: "none", durationSeconds: 0.4 };
   const item = getCatalogItem("textAnimations", ref.id);
   const data = item.data as { slot: string; defaultDurationSeconds: number };
   if (data.slot !== slot) throw new EditError("INVALID_ARGUMENT", `Animation "${ref.id}" is a ${data.slot} animation, not ${slot}`);
-  return { id: ref.id, durationSeconds: ref.durationSeconds ?? data.defaultDurationSeconds };
+  const params = Object.entries(ref.params ?? {});
+  for (const [name, value] of params) {
+    const setting = item.settings?.find((s) => s.name === name);
+    if (!setting) throw new EditError("INVALID_ARGUMENT", `Animation "${ref.id}" has no setting "${name}"`, { settings: item.settings ?? [] });
+    const kind = typeof value === "string" ? "color" : typeof value;
+    if (kind !== setting.type) throw new EditError("INVALID_ARGUMENT", `Setting "${name}" takes a ${setting.type}`);
+    if (typeof value === "number" && (value < (setting.min ?? -Infinity) || value > (setting.max ?? Infinity))) throw new EditError("INVALID_ARGUMENT", `Setting "${name}" goes from ${setting.min} to ${setting.max}`);
+  }
+  return { id: ref.id, durationSeconds: ref.durationSeconds ?? data.defaultDurationSeconds, ...(params.length && { params: ref.params }) };
 }
 
 function captionIds(ctx: { host: { project: { elements: Record<string, { type: string }> } } }, ids?: string[]) {
@@ -147,17 +161,13 @@ export const textTools = [
     name: "applyTextPreset",
     title: "Apply text preset",
     category: "text",
-    description: "Apply one of the 34 text presets (listCatalog kind textPresets) to a text element.",
+    description: "Apply a text preset (listCatalog kind textPresets) to a text element: its look, and the animation and lean some presets have.",
     input: z.object({ elementId: z.string().optional(), presetId: z.string(), replaceStyle: z.boolean().optional().describe("Replace the full style with the preset's defaults."), expectedVersion }),
     handler: (a, ctx) => {
       const item = getCatalogItem("textPresets", a.presetId);
       const id = resolveElementId(ctx, a.elementId);
       return mutate(ctx, `Text preset ${item.name}`, (c) => {
-        const el = c.draft.elements[id];
-        if (!el || el.type !== "text") throw new EditError("INVALID_ELEMENT_TYPE", `${id} is not a text element`);
-        el.presetId = a.presetId;
-        if (a.replaceStyle) resetTextStyle(c, id);
-        else setTextStyle(c, id, (item.data as { style: Partial<TextStyle> }).style);
+        applyTextPreset(c, id, a.presetId, { replaceStyle: a.replaceStyle });
       }, { expectedVersion: a.expectedVersion });
     },
   }),
@@ -165,7 +175,7 @@ export const textTools = [
     name: "setTextAnimation",
     title: "Set text animation",
     category: "text",
-    description: "Set in / out / loop animations (listCatalog kind textAnimations); id \"none\" clears a slot.",
+    description: "Set in / out / loop animations (listCatalog kind textAnimations); id \"none\" clears a slot. durationSeconds is how long it takes (loop: one round). The Word by Word group spreads the words over it, or follows the spoken words of a title made from a caption.",
     input: z.object({ elementId: z.string().optional(), in: animRef.optional(), out: animRef.optional(), loop: animRef.optional(), expectedVersion }),
     handler: (a, ctx) => {
       const id = resolveElementId(ctx, a.elementId);
@@ -288,10 +298,22 @@ export const textTools = [
     handler: (a, ctx) => mutate(ctx, "Merge captions", (c) => mergeCaptions(c, a.elementIds).id, { expectedVersion: a.expectedVersion }, (id) => ({ elementId: id })),
   }),
   defineTool({
+    name: "convertCaptionsToTitles",
+    title: "Turn captions into titles",
+    category: "text",
+    description: "Replace captions (default: all) with titles that keep their text, look and place. The titles remember when each word is spoken, so Word by Word animations follow the voice.",
+    input: z.object({ elementIds: z.array(z.string()).min(1).optional(), expectedVersion }),
+    handler: (a, ctx) => {
+      const ids = captionIds(ctx, a.elementIds);
+      if (!ids.length) throw new EditError("INVALID_ARGUMENT", "There are no captions");
+      return mutate(ctx, "Captions to titles", (c) => captionsToTitles(c, ids), { expectedVersion: a.expectedVersion }, (els) => ({ elementIds: els.map((e) => e.id) }));
+    },
+  }),
+  defineTool({
     name: "setCaptionStyle",
     title: "Set caption style",
     category: "text",
-    description: "Apply one of the 39 caption styles (listCatalog kind captionStyles) to captions (default: all), with optional style overrides.",
+    description: "Apply a caption style (listCatalog kind captionStyles) to captions (default: all), with optional style overrides.",
     input: z.object({ styleId: z.string(), elementIds: z.array(z.string()).optional(), overrides: TextStyleSchema.partial().optional(), usePresetHighlight: z.boolean().optional(), expectedVersion }),
     handler: (a, ctx) => {
       const style = getCatalogItem("captionStyles", a.styleId);

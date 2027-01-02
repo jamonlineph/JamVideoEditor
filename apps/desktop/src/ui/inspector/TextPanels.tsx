@@ -84,6 +84,10 @@ export function CaptionWords({ el }: { el: Extract<Element, { type: "caption" }>
       <button style={{ marginTop: 8 }} onClick={() => run("generateCaptions", {})}>
         {t("Regenerate all captions")}
       </button>
+      <button style={{ marginTop: 8 }} onClick={() => run("convertCaptionsToTitles", { elementIds: [el.id] })}>
+        {t("Turn into a title")}
+      </button>
+      <div className="muted small" style={{ marginTop: 4 }}>{t("A title can have animations. Word by Word ones follow the voice.")}</div>
     </>
   );
 }

@@ -1,11 +1,12 @@
-import type { TextStyle } from "../schema.js";
+import type { TextElement, TextStyle } from "../schema.js";
 import type { CatalogItem } from "./types.js";
 
 type S = Partial<TextStyle>;
+type TextAnimation = TextElement["animation"];
 const W = "#FFFFFF";
 const K = "#000000";
 
-/** [id, name, category, style] — 34 original text presets. */
+/** [id, name, category, style] */
 const PRESETS: [string, string, string, S][] = [
   ["classic", "Classic", "basic", { fontFamily: "Helvetica Neue", fontWeight: 700, color: W }],
   ["classic_outline", "Classic Outline", "basic", { fontFamily: "Helvetica Neue", fontWeight: 800, color: W, strokeColor: K, strokeWidth: 0.12 }],
@@ -43,9 +44,44 @@ const PRESETS: [string, string, string, S][] = [
   ["wide_spaced", "Wide Spaced", "elegant", { fontFamily: "Futura", fontWeight: 500, color: W, letterSpacing: 0.35, uppercase: true, fontSizeNorm: 0.045 }],
 ];
 
-export const TEXT_PRESETS: CatalogItem<{ style: S }>[] = PRESETS.map(([id, name, category, style]) => ({
-  id,
-  name,
-  category,
-  data: { style },
-}));
+export interface TextPresetData {
+  style: S;
+  /** Comes with the preset, and leaves with it unless it was changed. */
+  animation?: TextAnimation;
+  /** The title leans by this many degrees. */
+  rotationDegrees?: number;
+}
+
+const big = { fontSizeNorm: 0.1, color: W } as const;
+const anim = (slot: keyof TextAnimation, id: string, durationSeconds: number): TextAnimation => ({ [slot]: { id, durationSeconds } });
+const layer = (color: string, offset: number, blur = 0) => ({ color, blur, offsetX: offset, offsetY: offset });
+
+/** [id, name, group, style, animation, rotation] */
+const MORE_PRESETS: [string, string, string, S, TextAnimation?, number?][] = [
+  ["super_serious", "Super serious", "Bold", { ...big, fontFamily: "Anton", fontWeight: 400, color: "#0A0A0A", fontSizeNorm: 0.12, uppercase: true, letterSpacing: -0.025, lineHeight: 1, outerStroke: { color: W, width: 0.045 } }],
+  ["heavy_metal", "HEAVY METAL", "Bold", { ...big, fontFamily: "Pirata One", fontWeight: 400, fontSizeNorm: 0.14, uppercase: true, letterSpacing: 0.02, color: "#C9D2E0", gradient: { colors: ["#F4F7FB", "#8993A5", "#E3E8F0", "#59616F"], angle: 90 }, texture: { type: "metal", amount: 70 }, strokeColor: "#14161B", strokeWidth: 0.05, shadowColor: "#000000CC", shadowBlur: 0.12, shadowOffsetY: 0.05 }, anim("in", "stamp", 0.5)],
+  ["boiling_point", "Boiling point", "Bold", { ...big, fontFamily: "Bowlby One", fontWeight: 400, color: "#FF5A1F", gradient: { colors: ["#FFD23F", "#FF6A13", "#D9121B"], angle: 90 }, strokeColor: "#4A0505", strokeWidth: 0.05, extraShadows: [{ color: "#FF3B00AA", blur: 0.3, offsetX: 0, offsetY: 0 }] }, anim("loop", "heat", 1.2)],
+  ["squishy_city", "SQUISHY CITY", "Bold", { ...big, fontFamily: "Chango", fontWeight: 400, uppercase: true, letterSpacing: -0.03, color: "#FF8AD8", gradient: { colors: ["#FFB3E8", "#FF5FC4"], angle: 90 }, texture: { type: "gloss", amount: 70 }, strokeColor: "#6B1B5B", strokeWidth: 0.07 }, anim("in", "landing", 0.8)],
+
+  ["strictly_business", "Strictly business", "Clean", { ...big, fontFamily: "Inter", fontWeight: 600, fontSizeNorm: 0.07, letterSpacing: -0.01, rule: { color: "#FFFFFFCC", width: 0.03 } }, anim("in", "reveal", 0.6)],
+  ["book_smart", "Book smart", "Clean", { ...big, fontFamily: "EB Garamond", fontWeight: 500, fontSizeNorm: 0.085, color: "#FBF6EA", leadCaps: true, shadowColor: "#00000080", shadowBlur: 0.2 }, anim("in", "fade_in", 0.6)],
+  ["first_draft", "FIRST DRAFT", "Clean", { ...big, fontFamily: "Special Elite", fontWeight: 400, fontSizeNorm: 0.07, uppercase: true, color: "#26231F", backgroundColor: "#F1EADB", backgroundPadding: 0.35, backgroundCornerRadius: 0.02, texture: { type: "grain", amount: 35 } }, { in: { id: "typewriter", durationSeconds: 1, params: { cursor: true } } }],
+  ["print_shop", "PRINT SHOP", "Clean", { ...big, fontFamily: "Archivo Black", fontWeight: 400, uppercase: true, letterSpacing: -0.01, color: "#2B4BE0", texture: { type: "grain", amount: 20 }, extraShadows: [layer("#FF4F5E", 0.055), { color: "#FFF7E6", blur: 0.02, offsetX: -0.03, offsetY: -0.03 }] }],
+  ["secret_society", "Secret society", "Clean", { ...big, fontFamily: "Cinzel", fontWeight: 600, fontSizeNorm: 0.065, letterSpacing: 0.22, color: "#F2D78F", gradient: { colors: ["#FFF3CC", "#E6BC62", "#FFEBB0"], angle: 60 }, shadowColor: "#000000E6", shadowBlur: 0.25 }, anim("in", "fade_in", 1)],
+
+  ["hot_take", "Hot take", "Playful", { ...big, fontFamily: "Poppins", fontWeight: 900, fontSizeNorm: 0.085, backgroundColor: "#FF3D2E", backgroundPadding: 0.3, backgroundCornerRadius: 0.2, letterSpacing: -0.02 }, anim("in", "snap", 0.3), -5],
+  ["pool_party", "POOL PARTY", "Playful", { ...big, fontFamily: "Titan One", fontWeight: 400, uppercase: true, color: "#2FC8F0", gradient: { colors: ["#B6F5FF", "#2FC8F0", "#0A7BD1"], angle: 90 }, texture: { type: "ripple", amount: 75 }, strokeColor: W, strokeWidth: 0.07, shadowColor: "#06457A", shadowOffsetY: 0.07 }, anim("loop", "wave", 1.6)],
+  ["slime_time", "SLIME TIME", "Playful", { ...big, fontFamily: "Rammetto One", fontWeight: 400, uppercase: true, color: "#7BE51E", gradient: { colors: ["#D2FF57", "#55C414"], angle: 90 }, texture: { type: "drip", amount: 85 }, strokeColor: "#17400A", strokeWidth: 0.05 }, anim("in", "bounce_in", 0.8)],
+  ["bubble_float", "Bubble float", "Playful", { ...big, fontFamily: "Baloo 2", fontWeight: 800, color: "#8FD3FF", gradient: { colors: ["#8AD4FF", "#4796FF", "#8257F5"], angle: 90 }, texture: { type: "gloss", amount: 90 }, strokeColor: W, strokeWidth: 0.06, shadowColor: "#4B5FC877", shadowBlur: 0.2, shadowOffsetY: 0.06 }, anim("loop", "float", 2.5)],
+  ["doodle_art", "Doodle art", "Playful", { ...big, fontFamily: "Gloria Hallelujah", fontWeight: 400, color: W, strokeColor: "#1A1A1A", strokeWidth: 0.05, letterTilt: 3 }, anim("loop", "boil", 1)],
+  ["roller_rink", "Roller rink", "Playful", { ...big, fontFamily: "Lobster", fontWeight: 400, fontSizeNorm: 0.12, color: "#FFF3DC", strokeColor: "#3B1457", strokeWidth: 0.025, extraShadows: [layer("#FF4F9A", 0.05), layer("#FF9A3D", 0.1), layer("#FFD94A", 0.15)] }, anim("in", "slide_left", 0.5)],
+  ["dance_party", "Dance party", "Playful", { ...big, fontFamily: "Luckiest Guy", fontWeight: 400, letterSpacing: 0.02, strokeColor: "#20104A", strokeWidth: 0.07 }, anim("loop", "dance", 1.4)],
+  ["vibe_alert", "Vibe alert", "Playful", { ...big, fontFamily: "Inter", fontWeight: 600, fontSizeNorm: 0.055, color: "#16161A", align: "left", backgroundColor: "#FFFFFFF2", backgroundPadding: 0.6, backgroundCornerRadius: 0.55, backgroundCard: true, maxWidthNorm: 0.7 }, anim("in", "slide_down", 0.4)],
+  ["fuzzy_logic", "Fuzzy logic", "Playful", { ...big, fontFamily: "Sniglet", fontWeight: 800, color: "#FF9CC7", gradient: { colors: ["#FFC1DC", "#C79BFF"], angle: 20 }, texture: { type: "fuzzy", amount: 90 } }, anim("loop", "wiggle", 1.6)],
+  ["hot_glue", "Hot glue", "Playful", { ...big, fontFamily: "Caveat Brush", fontWeight: 400, fontSizeNorm: 0.13, color: "#F6E3B4", gradient: { colors: ["#FFF6DC", "#E8C67E"], angle: 90 }, texture: { type: "gloss", amount: 100 }, strokeColor: "#A9792F", strokeWidth: 0.02, shadowColor: "#00000099", shadowBlur: 0.08, shadowOffsetY: 0.05, letterTilt: 4, letterOffset: 0.03 }],
+];
+
+export const TEXT_PRESETS: CatalogItem<TextPresetData>[] = [
+  ...PRESETS.map(([id, name, category, style]) => ({ id, name, category, data: { style } })),
+  ...MORE_PRESETS.map(([id, name, category, style, animation, rotationDegrees]) => ({ id, name, category, data: { style, ...(animation && { animation }), ...(rotationDegrees && { rotationDegrees }) } })),
+];
