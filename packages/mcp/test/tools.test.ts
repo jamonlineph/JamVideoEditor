@@ -232,7 +232,7 @@ describe("MCP tool surface", () => {
     expect(caps.rendering.effects).toContain("blur");
     await call("appState");
     expect((await call("listCatalogKinds")).kinds.length).toBeGreaterThan(10);
-    expect((await call("listCatalog", { kind: "captionStyles", query: "box" })).total).toBe(4);
+    expect((await call("listCatalog", { kind: "captionStyles", query: "box" })).total).toBe(7);
     expect((await call("getCatalogItem", { kind: "luts", id: "apple_log_to_rec709" })).data.vendor).toBe("Apple");
     expect((await call("get_style_guide")).markdown).toMatch(/Style Guide/);
     await call("save_style_guide", { markdown: "# Style\n- Captions bold\n" });
@@ -479,6 +479,18 @@ describe("MCP tool surface", () => {
     await call("setEmphasis", { elementId: text, ranges: [{ startChar: 0, endChar: 5, color: "#FF3B5C" }] });
     await call("applyTextPreset", { elementId: text, presetId: "label_black" });
     await call("setTextAnimation", { elementId: text, in: { id: "pop_in" }, out: { id: "fade_out" } });
+    await call("setTextAnimation", { elementId: text, in: { id: "karaoke", durationSeconds: 1, params: { color: "#00FF00" } } });
+    expect((host.project.elements[text] as { animation: unknown }).animation).toMatchObject({ in: { id: "karaoke", durationSeconds: 1, params: { color: "#00FF00" } } });
+    for (const params of [{ speed: 1 }, { color: 5 }]) expect(JSON.stringify(await callError("setTextAnimation", { elementId: text, in: { id: "karaoke", params } }))).toContain("etting");
+    expect(JSON.stringify(await callError("setTextAnimation", { elementId: text, out: { id: "slide_out", params: { angle: 999 } } }))).toContain("goes from");
+
+    // A caption becomes a title that knows when its words are spoken; one undo brings it back.
+    const spoken = (await call("addCaptions", { segments: [{ start: 5, end: 6, words: [{ text: "so", start: 5, end: 5.3 }, { text: "good", start: 5.6, end: 6 }] }], styleId: "karaoke" })).elementIds[0];
+    const [made] = (await call("convertCaptionsToTitles", { elementIds: [spoken] })).elementIds;
+    expect(host.project.elements[made]).toMatchObject({ type: "text", text: "so good", wordTimes: [0, 0.6] });
+    await call("undo");
+    expect(host.project.elements[spoken].type).toBe("caption");
+    await call("undo");
 
     // Captions.
     const caps1 = await call("addCaptions", {

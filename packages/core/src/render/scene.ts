@@ -25,9 +25,12 @@ import { evaluateProperty } from "../ops/visual.js";
 import { isAudioKind, mainTrack, mainTrackDuration, compositionDuration } from "../timeline/query.js";
 import { findCatalogItem } from "../catalog/index.js";
 import { defaultTextStyle } from "../defaults.js";
-import type { CaptionStyleData } from "../catalog/captionStyles.js";
+import type { CaptionLook, CaptionStyleData } from "../catalog/captionStyles.js";
+import { TEXT_ANIMATIONS } from "../catalog/textAnimations.js";
+import { TEXT_BLOCKS, TEXT_BLOCK_LOOPS, type BlockState } from "./textBlocks.js";
+import { FOCUS_MODES, highlightFor, titleWordStarts, wordFocus, type WordFocus } from "./wordFocus.js";
 import type { FilterData } from "../catalog/filters.js";
-import { TEXT_RECIPES, type TextMotion } from "./textMotion.js";
+import { SPOKEN_WORD_SECONDS, TEXT_RECIPES, type TextMotion } from "./textMotion.js";
 import { TRANSITION_RECIPES } from "./effectRecipes.js";
 import { motionPasses, resolveEffects, type ClipClock, type ResolvedEffect } from "./recipes.js";
 import { sourceTimeAt } from "./timeMap.js";
@@ -100,6 +103,17 @@ export interface TextLayer extends LayerCommon {
   blurPadPx: number;
   /** Pieces of the text that move on their own right now. */
   motions?: TextMotion[];
+  /** Stretches the finished text (across, down). */
+  stretch?: { x: number; y: number };
+  /** Part of the text uncovered, from its left edge. */
+  wipe?: number;
+  /** A color laid over the letters. */
+  tint?: { color: string; amount: number };
+  glitch?: { amount: number; seed: number };
+  /** The word an animation is at. */
+  focus?: WordFocus;
+  /** Draw a typing cursor after the last letter shown. */
+  cursor?: boolean;
 }
 
 export interface CaptionLayer extends LayerCommon {
@@ -114,6 +128,8 @@ export interface CaptionLayer extends LayerCommon {
   highlightColor: string;
   activeWordScale: number;
   motions?: TextMotion[];
+  /** What the caption style draws beyond its mode. */
+  look?: CaptionLook;
 }
 
 export interface ShapeLayer extends LayerCommon {
@@ -366,6 +382,12 @@ interface Anim {
   revealUnit: "char" | "word";
   /** Blur radius as a fraction of the font size. */
   blur: number;
+  // Animations of the title as a whole (textBlocks.ts).
+  zoomX: number;
+  zoomY: number;
+  wipe: number;
+  tint: number;
+  glitch: BlockState["glitch"];
 }
 
 /** Strongest blur of the blur in / out animations, as a fraction of the font size. */
@@ -373,6 +395,19 @@ export const TEXT_BLUR_MAX = 0.5;
 
 const TAU = Math.PI * 2;
 const easeOut = (p: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 3);
+
+type AnimationRef = NonNullable<TextElement["animation"]["in"]>;
+
+/** A setting of a text animation: what was chosen, or the usual value. */
+export function animationParam(ref: AnimationRef, name: string): number | boolean | string | undefined {
+  return ref.params?.[name] ?? TEXT_ANIMATIONS.find((a) => a.id === ref.id)?.settings?.find((s) => s.name === name)?.default;
+}
+
+/** The color an animation highlights with. */
+function highlightColor(el: TextElement, ref: AnimationRef): string {
+  const own = ref.params?.color;
+  return typeof own === "string" ? own : highlightFor(el.style, ref.id);
+}
 
 /** The animations of a title that move its pieces, while they run. */
 function textMotions(el: TextElement, localSeconds: number): TextMotion[] {
@@ -382,16 +417,43 @@ function textMotions(el: TextElement, localSeconds: number): TextMotion[] {
     const recipe = ref && TEXT_RECIPES[ref.id];
     if (!recipe) continue;
     const seconds = slot === "loop" ? ref.durationSeconds : Math.min(ref.durationSeconds, el.duration);
-    if (slot === "in" ? localSeconds < seconds : slot === "out" ? el.duration - localSeconds < seconds : true) out.push({ recipe, slot, seconds, localSeconds, durationSeconds: el.duration });
+    const starts = slot === "in" && recipe.unit === "word" && el.wordTimes ? titleWordStarts(el, seconds) : undefined;
+    const end = starts ? (starts.at(-1) ?? 0) + SPOKEN_WORD_SECONDS : seconds;
+    if (slot === "in" ? localSeconds < end : slot === "out" ? el.duration - localSeconds < seconds : true) out.push({ recipe, slot, seconds, localSeconds, durationSeconds: el.duration, ...(recipe.alt && { color: highlightColor(el, ref) }), ...(starts && el.wordTimes?.length === starts.length && { starts }) });
   }
   return out;
 }
 
+function titleFocus(el: TextElement, localSeconds: number): { focus?: WordFocus } {
+  const ref = el.animation.in;
+  const mode = ref && FOCUS_MODES[ref.id];
+  const focus = mode && wordFocus(el, mode, Math.min(ref.durationSeconds, el.duration), localSeconds, highlightColor(el, ref));
+  return focus ? { focus } : {};
+}
+
 /** Evaluates in / out / loop text animations at an element-local time. */
 export function evaluateTextAnimation(el: TextElement, local: number): Anim {
-  const a: Anim = { opacity: 1, dx: 0, dy: 0, scale: 1, rotation: 0, reveal: 1, revealUnit: "char", blur: 0 };
-  const enter = (id: string, lin: number) => {
-    if (TEXT_RECIPES[id]) return; // moves in pieces, see textMotions
+  const a: Anim = { opacity: 1, dx: 0, dy: 0, scale: 1, rotation: 0, reveal: 1, revealUnit: "char", blur: 0, zoomX: 1, zoomY: 1, wipe: 1, tint: 0, glitch: null };
+  const block = (s: Partial<BlockState>) => {
+    a.dx += s.dx ?? 0;
+    a.dy += s.dy ?? 0;
+    a.rotation += s.rotation ?? 0;
+    a.zoomX *= s.zoomX ?? 1;
+    a.zoomY *= s.zoomY ?? 1;
+    a.opacity *= s.opacity ?? 1;
+    a.blur = Math.max(a.blur, s.blur ?? 0);
+    a.wipe = Math.min(a.wipe, s.wipe ?? 1);
+    a.tint = Math.max(a.tint, s.tint ?? 0);
+    a.glitch = s.glitch ?? a.glitch;
+  };
+  const enter = (ref: AnimationRef, lin: number) => {
+    const { id } = ref;
+    if (TEXT_BLOCKS[id]) {
+      const angle = animationParam(ref, "angle");
+      return block(TEXT_BLOCKS[id](Math.min(1, lin), { seconds: ref.durationSeconds, angle: typeof angle === "number" ? angle : 90 }));
+    }
+    // Moves in pieces (textMotions), or goes from word to word (wordFocus).
+    if (TEXT_RECIPES[id] || FOCUS_MODES[id]) return;
     const p = easeOut(lin);
     switch (id) {
       case "slide_up":
@@ -446,10 +508,12 @@ export function evaluateTextAnimation(el: TextElement, local: number): Anim {
     }
   };
   const anim = el.animation;
-  if (anim.in && local < anim.in.durationSeconds) enter(anim.in.id, Math.max(0, local / anim.in.durationSeconds));
-  if (anim.out && el.duration - local < anim.out.durationSeconds) enter(anim.out.id, Math.max(0, (el.duration - local) / anim.out.durationSeconds));
+  if (anim.in && local < anim.in.durationSeconds) enter(anim.in, Math.max(0, local / anim.in.durationSeconds));
+  if (anim.out && el.duration - local < anim.out.durationSeconds) enter(anim.out, Math.max(0, (el.duration - local) / anim.out.durationSeconds));
   if (anim.loop) {
     const phase = (local / anim.loop.durationSeconds) * TAU;
+    const loop = TEXT_BLOCK_LOOPS[anim.loop.id];
+    if (loop) block(loop(local / anim.loop.durationSeconds));
     switch (anim.loop.id) {
       case "pulse":
         a.scale *= 1 + 0.05 * Math.sin(phase);
@@ -530,8 +594,14 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
         reveal: a.reveal,
         revealUnit: a.revealUnit,
         blurPx: a.blur * el.style.fontSizeNorm * short * scale * a.scale,
-        blurPadPx: el.animation.in?.id === "blur_in" || el.animation.out?.id === "blur_out" ? Math.ceil(TEXT_BLUR_MAX * el.style.fontSizeNorm * short * scale * 2.5) : 0,
+        blurPadPx: el.animation.in?.id === "blur_in" || el.animation.out?.id === "blur_out" || el.animation.out?.id === "vanish" ? Math.ceil(TEXT_BLUR_MAX * el.style.fontSizeNorm * short * scale * 2.5) : 0,
         ...(motions.length && { motions }),
+        ...((a.zoomX !== 1 || a.zoomY !== 1) && { stretch: { x: a.zoomX, y: a.zoomY } }),
+        ...(a.wipe < 1 && { wipe: a.wipe }),
+        ...(a.tint > 0 && el.animation.loop && { tint: { color: highlightColor(el, el.animation.loop), amount: a.tint } }),
+        ...(a.glitch && { glitch: a.glitch }),
+        ...titleFocus(el, t - el.start),
+        ...(a.reveal < 1 && el.animation.in && animationParam(el.animation.in, "cursor") === true && { cursor: true }),
       };
     }
     case "caption": {
@@ -549,6 +619,7 @@ function drawLayer(project: Project, el: Element, t: number, size: RenderSize, o
         maxWords: data.maxWords,
         highlightColor: el.highlightColor,
         activeWordScale: data.activeWordScale,
+        ...(data.look && { look: data.look.palette && el.highlightColor !== data.highlightColor ? { ...data.look, palette: undefined } : data.look }),
         ...(data.motion && { motions: [{ recipe: data.motion.recipe, slot: "in" as const, seconds: data.motion.seconds, localSeconds: t - el.start, durationSeconds: el.duration }] }),
       };
     }

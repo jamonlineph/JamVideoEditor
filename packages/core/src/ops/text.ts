@@ -18,7 +18,9 @@ import { attachToTrack, findOrCreateLane } from "../timeline/tracks.js";
 import type { EditContext } from "./context.js";
 import { placeFreeElement } from "./arrange.js";
 import { plainClone } from "./elements.js";
-import { CAPTION_STYLES } from "../catalog/captionStyles.js";
+import { CAPTION_STYLES, type CaptionMode } from "../catalog/captionStyles.js";
+import { resolveCaptionStyle } from "../render/scene.js";
+import { titleWords } from "../render/wordFocus.js";
 import { TEXT_PRESETS } from "../catalog/textPresets.js";
 
 export interface AddTextOptions {
@@ -47,8 +49,32 @@ export function addText(ctx: EditContext, opts: AddTextOptions): TextElement {
     animation: {},
     emphasis: [],
   };
+  presetMoves(el, undefined, opts.presetId);
   placeFreeElement(ctx, el, opts.trackId);
   return el;
+}
+
+/** Brings the animation and lean of a preset, and takes along those of the one before it unless they were changed. */
+function presetMoves(el: TextElement, before: string | undefined, after: string | undefined) {
+  const [old, next] = [before, after].map((id) => TEXT_PRESETS.find((preset) => preset.id === id)?.data);
+  for (const slot of ["in", "out", "loop"] as const) {
+    if (old?.animation?.[slot] && JSON.stringify(el.animation[slot]) === JSON.stringify(old.animation[slot])) delete el.animation[slot];
+    const own = next?.animation?.[slot];
+    if (own) el.animation[slot] = { ...own, ...(own.params && { params: { ...own.params } }) };
+  }
+  if (old?.rotationDegrees && el.transform.rotationDegrees === old.rotationDegrees) el.transform.rotationDegrees = 0;
+  if (next?.rotationDegrees && el.transform.rotationDegrees === 0) el.transform.rotationDegrees = next.rotationDegrees;
+}
+
+/** Give a title a preset: its look, and the animation and lean that belong to it. */
+export function applyTextPreset(ctx: EditContext, id: string, presetId: string, opts: { replaceStyle?: boolean } = {}) {
+  const el = requireText(ctx, id);
+  const preset = TEXT_PRESETS.find((p) => p.id === presetId);
+  if (!preset) throw new EditError("INVALID_ARGUMENT", `Unknown text preset "${presetId}"`);
+  presetMoves(el, el.presetId, presetId);
+  el.presetId = presetId;
+  if (opts.replaceStyle) resetTextStyle(ctx, id);
+  else setTextStyle(ctx, id, preset.data.style);
 }
 
 function requireText(ctx: EditContext, id: string): TextElement {
@@ -62,6 +88,8 @@ export function editText(ctx: EditContext, id: string, text: string) {
   el.text = text;
   el.name = text.slice(0, 40);
   el.emphasis = el.emphasis.filter((e) => e.endChar <= text.length);
+  // Word times only fit the words they were heard with.
+  if (el.wordTimes && el.wordTimes.length !== titleWords(text).length) delete el.wordTimes;
   ctx.touch(id);
 }
 
@@ -232,6 +260,46 @@ export function splitCaption(ctx: EditContext, id: string, beforeWordId: number 
   ctx.touch(el.id, right.id);
   ctx.created.push(right.id);
   return right;
+}
+
+/** What a caption's mode becomes on a title. */
+const CAPTION_MOVES: Partial<Record<CaptionMode, string>> = { word: "word_highlight", pop: "word_highlight", karaoke: "karaoke", box: "highlight_box", marker: "highlight_box", typewriter: "word_by_word", fade: "step_by_step" };
+
+/** Turn captions into titles that keep their look, place and the time each word is spoken. */
+export function captionsToTitles(ctx: EditContext, ids: string[]): TextElement[] {
+  return ids.map((id) => {
+    const caption = requireCaption(ctx, id);
+    const { style, data } = resolveCaptionStyle(caption);
+    const text = captionText(caption);
+    const move = CAPTION_MOVES[data.mode];
+    const { transform, opacity, blendMode, mask, keyframes, color, effects } = plainClone(caption);
+    const el: TextElement = {
+      type: "text",
+      id: ctx.ids("el"),
+      trackId: "",
+      name: text.slice(0, 40),
+      start: caption.start,
+      duration: caption.duration,
+      transform,
+      opacity,
+      blendMode,
+      mask,
+      keyframes,
+      color,
+      effects,
+      text: data.look?.lowercase && !style.uppercase ? text.toLowerCase() : text,
+      style: TextStyleSchema.parse(Object.fromEntries(Object.entries(style).filter(([, value]) => value !== null))),
+      animation: move ? { in: { id: move, durationSeconds: Math.min(10, caption.duration), ...(move !== "word_by_word" && move !== "step_by_step" && { params: { color: caption.highlightColor } }) } } : {},
+      emphasis: [],
+      wordTimes: caption.words.flatMap((w) => titleWords(w.text).map(() => w.startOffsetSeconds)),
+    };
+    const track = ctx.draft.tracks.find((t) => t.id === caption.trackId);
+    if (track) track.elementIds = track.elementIds.filter((x) => x !== id);
+    delete ctx.draft.elements[id];
+    ctx.removed.push(id);
+    placeFreeElement(ctx, el);
+    return el;
+  });
 }
 
 /** Merge caption segments into the earliest one (they must be on the same track). */

@@ -174,6 +174,13 @@ describe("timed effects in a scene", () => {
   });
 });
 
+it("draws a project saved before text animations had settings exactly as before", () => {
+  const saved = JSON.parse(fs.readFileSync(new URL("./fixtures-data/project-v5.json", import.meta.url), "utf8")) as { project: unknown; size: typeof SIZE; scenes: Scene[] };
+  expect((saved.project as { schemaVersion: number }).schemaVersion).toBe(5);
+  const project = migrateProject(saved.project);
+  for (const scene of saved.scenes) expect(JSON.parse(JSON.stringify(evaluateScene(project, scene.timeSeconds, saved.size)))).toEqual(scene);
+});
+
 it("draws a project saved before transitions had settings exactly as before", () => {
   const saved = JSON.parse(fs.readFileSync(new URL("./fixtures-data/project-v4.json", import.meta.url), "utf8")) as { project: unknown; size: typeof SIZE; scenes: Scene[] };
   expect((saved.project as { schemaVersion: number }).schemaVersion).toBe(4);

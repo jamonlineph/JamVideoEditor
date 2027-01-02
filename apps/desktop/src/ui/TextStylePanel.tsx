@@ -21,6 +21,8 @@ import { EditorIcon } from "./EditorIcon.js";
 import { importFontFiles, refreshUserFonts, userFonts, useUserFonts } from "./userFonts.js";
 import { ui, type UiState } from "./uiStore.js";
 import { t } from "./i18n.js";
+import { groupName, groupOf } from "./Library.js";
+import { sampleStyle } from "./textSample.js";
 
 /** The picker's groups, in the order they are shown. */
 const FONT_CATEGORIES: Record<string, () => string> = {
@@ -29,8 +31,8 @@ const FONT_CATEGORIES: Record<string, () => string> = {
 };
 const fontGroupName = (id: string) => FONT_CATEGORIES[id]?.() ?? id;
 const WEIGHTS: Record<number, string> = { 100: "Thin", 200: "Extra Light", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semi Bold", 700: "Bold", 800: "Extra Bold", 900: "Black" };
-const FEATURED_TITLES = new Set(["classic", "headline", "label_pill", "lower_third", "serif_title", "outline_only"]);
-const FEATURED_CAPTIONS = new Set(["clean", "bold", "subtitle", "word_highlight_box", "karaoke", "pop"]);
+const FEATURED_TITLES = new Set(["classic", "headline", "label_pill", "lower_third", "super_serious", "hot_take", "pool_party", "bubble_float"]);
+const FEATURED_CAPTIONS = new Set(["default", "bold", "simple", "word_highlight_box_v3", "highlighter", "karaoke", "short_pop", "ghosted_fade_in"]);
 const installedFonts = new Map<string, boolean>();
 
 function systemFontAvailable(family: string): boolean {
@@ -271,14 +273,14 @@ function Presets({ caption, active, sample, onPick }: { caption: boolean; active
   const [browseAll, setBrowseAll] = useState(false);
   const [category, setCategory] = useState("");
   const presets = caption ? CAPTION_STYLES : TEXT_PRESETS;
-  const categories = [...new Set(presets.map((preset) => preset.category))];
+  const categories = [...new Set(presets.map(groupOf))];
   const featured = caption ? FEATURED_CAPTIONS : FEATURED_TITLES;
-  const visible = browseAll ? presets.filter((preset) => !category || preset.category === category) : presets.filter((preset) => featured.has(preset.id));
+  const visible = browseAll ? presets.filter((preset) => !category || groupOf(preset) === category) : presets.filter((preset) => featured.has(preset.id));
   return (
     <StyleSection label={t("Presets")} status={presets.find((preset) => preset.id === active)?.name ?? "Custom"}>
       {browseAll && <select aria-label={t("Preset category")} value={category} onChange={(event) => setCategory(event.currentTarget.value)}>
         <option value="">{t("All styles")}</option>
-        {categories.map((key) => <option key={key} value={key}>{key[0].toUpperCase() + key.slice(1)}</option>)}
+        {categories.map((key) => <option key={key} value={key}>{groupName(key)}</option>)}
       </select>}
       <div className="text-style-presets">
         {visible.map((preset) => {
@@ -286,13 +288,13 @@ function Presets({ caption, active, sample, onPick }: { caption: boolean; active
           const { style } = data;
           let foreground = style.color;
           let background = style.backgroundColor;
-          if ("mode" in data && "highlightColor" in data && typeof data.highlightColor === "string" && data.mode !== "line" && data.mode !== "typewriter") {
-            if (data.mode === "box") background = data.highlightColor;
+          if ("mode" in data && "highlightColor" in data && typeof data.highlightColor === "string" && ["word", "karaoke", "box", "pop", "marker"].includes(data.mode as string)) {
+            if (data.mode === "box" || data.mode === "marker") background = data.highlightColor;
             else foreground = data.highlightColor;
           }
           return (
             <button type="button" key={preset.id} aria-label={`Apply ${preset.name} preset`} aria-pressed={active === preset.id} onClick={() => onPick(preset.id)}>
-              <ShortSample sample={style.uppercase ? sample.toUpperCase() : sample} style={{ fontFamily: fontStack(style.fontFamily), fontWeight: style.fontWeight, fontStyle: style.italic ? "italic" : undefined, color: foreground, backgroundColor: background, WebkitTextStroke: style.strokeColor ? `0.8px ${style.strokeColor}` : undefined, textShadow: style.shadowColor ? `0 0 6px ${style.shadowColor}` : undefined }} />
+              <ShortSample sample={style.uppercase ? sample.toUpperCase() : sample} style={{ ...sampleStyle(style), textTransform: undefined, ...(!style.gradient && { color: foreground, backgroundColor: background }) }} />
               <span>{preset.name}</span>
             </button>
           );
@@ -304,13 +306,13 @@ function Presets({ caption, active, sample, onPick }: { caption: boolean; active
 }
 
 /** Gradient, more shadows, second outline, texture and leaning letters. Taking one off sends null. */
-function RichStyle({ style, preview, setStyle, cancel }: { style: TextStyle; preview: (patch: StylePatch) => void; setStyle: (patch: StylePatch) => void; cancel: () => void }) {
+function RichStyle({ style, title, preview, setStyle, cancel }: { style: TextStyle; title: boolean; preview: (patch: StylePatch) => void; setStyle: (patch: StylePatch) => void; cancel: () => void }) {
   const control = <T,>(label: string, value: T, patch: (value: T) => StylePatch): PreviewControl<T> => ({ label, value, preview: (v) => preview(patch(v)), commit: (v) => setStyle(patch(v)), cancel });
   const { gradient, outerStroke, texture } = style;
   const shadows = style.extraShadows ?? [];
   const withShadow = (index: number, patch: Partial<(typeof shadows)[number]>) => ({ extraShadows: shadows.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
   const withColor = (index: number, color: string) => ({ gradient: gradient && { ...gradient, colors: gradient.colors.map((c, i) => (i === index ? color : c)) } });
-  const textures: Record<(typeof TEXT_TEXTURES)[number], string> = { grain: t("Grain"), fuzzy: t("Fuzzy"), drip: t("Drips"), metal: t("Metal"), scanlines: t("Scan lines") };
+  const textures: Record<(typeof TEXT_TEXTURES)[number], string> = { grain: t("Grain"), fuzzy: t("Fuzzy"), drip: t("Drips"), metal: t("Metal"), scanlines: t("Scan lines"), ripple: t("Water"), gloss: t("Gloss") };
   const leaning = !!(style.letterTilt || style.letterOffset);
   return (
     <>
@@ -359,6 +361,16 @@ function RichStyle({ style, preview, setStyle, cancel }: { style: TextStyle; pre
         <PrecisionControl {...control(t("Tilt (°)"), style.letterTilt ?? 0, (v) => ({ letterTilt: v || null }))} min={-45} max={45} step={1} />
         <PrecisionControl {...control(t("Up and down (%)"), style.letterOffset ?? 0, (v) => ({ letterOffset: v || null }))} min={-50} max={50} step={1} scale={100} />
       </StyleSection>
+      <StyleSection label={t("Line under the text")} status={style.rule ? t("On") : t("Off")}>
+        <label className="text-style-effect-toggle"><input type="checkbox" checked={!!style.rule} onChange={() => setStyle({ rule: style.rule ? null : { color: style.color.slice(0, 7), width: 0.04 } })} />{t("Show a line under the text")}</label>
+        {style.rule && <>
+          <ColorControl {...control(t("Color"), style.rule.color, (color) => ({ rule: { ...style.rule!, color } }))} />
+          <PrecisionControl {...control(t("Width (%)"), style.rule.width, (width) => ({ rule: { ...style.rule!, width } }))} min={1} max={30} step={1} scale={100} />
+        </>}
+      </StyleSection>
+      {title && <StyleSection label={t("First word")} status={style.leadCaps ? t("On") : t("Off")}>
+        <label className="text-style-effect-toggle"><input type="checkbox" checked={!!style.leadCaps} onChange={() => setStyle({ leadCaps: style.leadCaps ? null : true })} />{t("Small capitals for the first word")}</label>
+      </StyleSection>}
     </>
   );
 }
@@ -472,9 +484,10 @@ export function TextStylePanel({ element, selectedIds = [element.id], captionIds
           <ColorControl {...colorProps("backgroundColor", "Color")} />
           <PrecisionControl {...numberProps("backgroundPadding", "Padding (%)")} min={0} max={200} step={1} scale={100} />
           <PrecisionControl {...numberProps("backgroundCornerRadius", "Roundness (%)")} min={0} max={100} step={1} scale={100} />
+          <label className="text-style-effect-toggle"><input type="checkbox" checked={!!style.backgroundCard} onChange={() => setStyle({ backgroundCard: style.backgroundCard ? null : true })} />{t("One background for all lines")}</label>
         </>}
       </StyleSection>
-      <RichStyle style={style} preview={preview} setStyle={setStyle} cancel={clearDraft} />
+      <RichStyle title={!caption} style={style} preview={preview} setStyle={setStyle} cancel={clearDraft} />
       <button type="button" className="ghost text-style-reset" disabled={!modified && ids.length === 1} onClick={() => void commit("setTextStyle", { elementIds: ids, reset: true })}>{t("Reset style")}</button>
     </div>
   );

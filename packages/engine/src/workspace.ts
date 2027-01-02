@@ -113,7 +113,7 @@ export function defaultSettings(paths: WorkspacePaths): Settings {
     language: "auto",
     minSilenceSeconds: 0.35,
     cutPaddingSeconds: 0.08,
-    defaultCaptionStyle: "bold",
+    defaultCaptionStyle: "default",
     httpPort: DEFAULT_HTTP_PORT,
     shortcutMap: "edits",
     saved: {},

@@ -1,4 +1,4 @@
-import { effectEase, findCatalogItem, motionReach, pieceState } from "@jamcut/core";
+import { defaultMask, effectEase, findCatalogItem, motionReach, pieceState, steady } from "@jamcut/core";
 import type { TextAtlas } from "./textPaint.js";
 import type { AdjustmentLayer, CaptionLayer, EffectEasing, TextLayer, DrawLayer, GroupLayer, Mask, MediaLayer, ResolvedColor, ResolvedEffect, Scene, SceneLayer, TransitionLayer } from "@jamcut/core";
 import {
@@ -814,7 +814,7 @@ export class Compositor {
     const shown = layer.kind === "text" ? shownCharacters(layer) : Infinity;
     const states = cut.pieces.map((piece, i) => {
       if (piece.start >= shown) return null;
-      if (layer.kind === "text") return pieceState(layer.motions!, i, cut.pieces.length);
+      if (layer.kind === "text") return pieceState(layer.motions!, piece.place, cut.pieces.length);
       // Captions: every word starts when it is spoken, its letters one after the other.
       const first = cut.pieces.findIndex((p) => p.source === piece.source);
       const count = cut.pieces.filter((p) => p.source === piece.source).length;
@@ -828,12 +828,13 @@ export class Compositor {
       if (c.piece === null) {
         // A shared background stays where it is and is as visible as the clearest piece on it.
         const opacity = Math.max(...states.slice(c.from, c.to + 1).map((p) => p?.opacity ?? 0));
-        s = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, opacity };
+        s = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, opacity, alt: 0 };
       }
-      if (!s || s.opacity <= 0) continue;
+      const opacity = (s?.opacity ?? 0) * (c.alt === "in" ? s!.alt : c.alt === "out" ? 1 - s!.alt : 1);
+      if (!s || opacity <= 0) continue;
       at.push(c.u, c.v, c.width, c.height);
       place.push(c.pivotX + pad + s.x * layer.fontPx, c.pivotY + pad + s.y * layer.fontPx, c.x - c.pivotX, c.y - c.pivotY);
-      turn.push(s.scaleX, s.scaleY, (s.rotation * Math.PI) / 180, s.opacity);
+      turn.push(s.scaleX, s.scaleY, (s.rotation * Math.PI) / 180, opacity);
     }
     const out = this.acquire(cut.textWidth + pad * 2, cut.textHeight + pad * 2);
     this.clear(out, [0, 0, 0, 0]);
@@ -853,6 +854,37 @@ export class Compositor {
       gl.uniform4fv(p.loc("uTurn"), turn.slice(i, end));
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.min(PIECES_PER_DRAW, (at.length - i) / 4));
     }
+    return out;
+  }
+
+  /** A title with a color over its letters, or with its colors split and slices of it moved aside. */
+  private renderOverlays(layer: TextLayer, src: TextureInfo): Target {
+    const { glitch, tint } = layer;
+    const pad = glitch ? Math.ceil(layer.fontPx * 0.5) : 0;
+    const bare = (color: string) => {
+      const { gradient, extraShadows, outerStroke, backgroundColor, shadowColor, strokeColor, rule, ...style } = layer.style;
+      void [gradient, extraShadows, outerStroke, backgroundColor, shadowColor, strokeColor, rule];
+      return this.raster({ ...layer, style: { ...style, color }, emphasis: layer.emphasis.map(({ color: own, backgroundColor: back, ...e }) => (void [own, back], e)) });
+    };
+    const out = this.acquire(src.width + pad * 2, src.height + pad * 2);
+    this.clear(out, [0, 0, 0, 0]);
+    const draw = (tex: TextureInfo, dx: number, opacity: number, from = 0, to = 1) =>
+      this.drawQuad(out, tex, { cx: out.width / 2 + dx, cy: out.height / 2 + ((from + to) / 2 - 0.5) * tex.height, width: tex.width, height: tex.height * (to - from), rotationDegrees: 0, opacity, mask: defaultMask(), uv: [0, from, 1, to] });
+    if (glitch) {
+      const split = layer.fontPx * 0.07 * glitch.amount;
+      const [red, cyan] = [bare("#FF1F4B"), bare("#19E3FF")];
+      const slices = glitch.amount < 1 ? 1 : 7;
+      for (let i = 0; i < slices; i++) {
+        const moved = slices > 1 && steady(glitch.seed, i) > 0.55 ? (steady(glitch.seed, i + 50) - 0.5) * layer.fontPx * 0.5 : 0;
+        for (const [tex, dx, opacity] of [[red, -split, 0.9], [cyan, split, 0.9], [src, 0, 1]] as const) {
+          // Slices of the same height on canvases of different height.
+          const edge = (n: number) => 0.5 + ((n / slices - 0.5) * src.height) / tex.height;
+          const [from, to] = [Math.max(0, edge(i)), Math.min(1, edge(i + 1))];
+          if (to > from) draw(tex, moved + dx, opacity, from, to);
+        }
+      }
+    } else draw(src, 0, 1);
+    if (tint) draw(bare(tint.color), 0, tint.amount);
     return out;
   }
 
@@ -883,6 +915,10 @@ export class Compositor {
     } else {
       if ((layer.kind === "text" || layer.kind === "caption") && layer.motions) group = this.renderPieces(layer);
       src = group ?? this.raster(layer);
+      if (layer.kind === "text" && !group && (layer.glitch || layer.tint)) {
+        group = this.renderOverlays(layer, src);
+        src = group;
+      }
       width = src.width;
       height = src.height;
     }
@@ -909,7 +945,22 @@ export class Compositor {
         tex = next;
       }
     }
-    const geometry = { cx: layer.cx, cy: layer.cy, width, height, rotationDegrees: layer.rotationDegrees, opacity: layer.opacity, mask: layer.mask, uv };
+    let { cx, cy } = layer;
+    if (layer.kind === "text") {
+      width *= layer.stretch?.x ?? 1;
+      height *= layer.stretch?.y ?? 1;
+      if (width <= 0 || height <= 0 || layer.wipe === 0) width = height = 0;
+      else if (layer.wipe !== undefined) {
+        // Keep its left edge where it was.
+        const back = (-(1 - layer.wipe) * width) / 2;
+        const angle = (layer.rotationDegrees * Math.PI) / 180;
+        cx += back * Math.cos(angle);
+        cy += back * Math.sin(angle);
+        uv = [0, 0, layer.wipe, 1];
+        width *= layer.wipe;
+      }
+    }
+    const geometry = { cx, cy, width, height, rotationDegrees: layer.rotationDegrees, opacity: width > 0 ? layer.opacity : 0, mask: layer.mask, uv };
     const mode = BLEND_MODES[layer.blendMode] ?? 0;
     if (mode === 0 || target !== this.acc) this.drawQuad(target, tex, geometry);
     else {

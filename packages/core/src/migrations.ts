@@ -28,6 +28,8 @@ const MIGRATIONS: Record<number, (doc: Raw) => Raw> = {
   3: (doc) => ({ ...doc, schemaVersion: 4 }),
   // v5: optional settings for transitions and richer text styles. Nothing changes without them.
   4: (doc) => ({ ...doc, schemaVersion: 5 }),
+  // v6: optional settings for text animations, word times on titles, and more text looks.
+  5: (doc) => ({ ...doc, schemaVersion: 6 }),
 };
 
 /** Upgrade any stored document to the current schema and validate it. */

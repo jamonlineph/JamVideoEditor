@@ -242,6 +242,33 @@ describe("desktop app", () => {
     await app.waitFor(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].transform.scale === 1`);
   });
 
+  it("animates a title from the inspector, and turns a caption into one", async () => {
+    const { elementIds: [caption] } = await agent.call<{ elementIds: string[] }>("addCaptions", { segments: [{ start: 0, end: 2, words: [{ text: "warm", start: 0, end: 0.5 }, { text: "bread", start: 1, end: 2 }] }], styleId: "karaoke" });
+    const titles = () => app.eval<{ id: string; text: string; wordTimes?: number[]; animation: Record<string, unknown> }[]>(`Object.values(window.jamcut.live.state.project.elements).filter((e) => e.type === "text" && e.text === "warm bread")`);
+    const open = async (id: string, tab: string, panel: string, text: string) => {
+      await app.call("setSelection", { elementIds: [id] });
+      await app.waitFor(`!!document.querySelector(".inspector-tabs")`);
+      await app.waitFor(clickButton(tab, ".inspector-tabs"));
+      await app.waitFor(clickButton(panel, ".inspector .panel-list"));
+      await app.waitFor(`document.querySelector(".inspector")?.textContent.includes(${JSON.stringify(text)})`);
+    };
+    await open(caption, "Text", "Transcript", "Turn into a title");
+    expect(await app.eval(clickButton("Turn into a title", ".inspector"))).toBe(true);
+    await expect.poll(async () => (await titles())[0]?.wordTimes).toEqual([0, 1]);
+    const { id } = (await titles())[0];
+    await open(id, "Animate", "Animation", "Loop");
+    await app.waitFor(`!!document.querySelector('.text-animation select[aria-label="Out"]')`);
+    await app.eval(`(() => { const s = document.querySelector('.text-animation select[aria-label="Out"]'); s.value = "slide_out"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await app.waitFor(`[...document.querySelectorAll(".inspector .field label")].some((l) => l.textContent === "Direction")`);
+    expect(await app.eval(setSlider("Direction", 180))).toBe(true);
+    await expect.poll(async () => (await titles())[0].animation).toMatchObject({ in: { id: "karaoke" }, out: { id: "slide_out", params: { angle: 180 } } });
+    await shot("text-animation");
+    // The inspector reopens the section used last, so go back to the text.
+    await app.eval(clickButton("Text", ".inspector-tabs"));
+    await app.waitFor(`!document.querySelector(".text-animation")`);
+    await app.call("delete", { elementIds: [id] });
+  });
+
   it("changes the direction of a wipe in the inspector", async () => {
     const [first] = await mainIds();
     await app.call("addTransition", { fromElementId: first, type: "wipe_left" });

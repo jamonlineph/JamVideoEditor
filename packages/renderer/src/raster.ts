@@ -1,4 +1,4 @@
-import type { CaptionLayer, ShapeLayer, StickerLayer, TextLayer } from "@jamcut/core";
+import { BOX_SLIDE_SECONDS, stepped, type CaptionLayer, type ShapeLayer, type StickerLayer, type TextLayer } from "@jamcut/core";
 import { fontGeneration } from "./fonts.js";
 import { layoutText, paintPieces, paintText, type Raster, type Segment, type TextAtlas, type TextLayout } from "./textPaint.js";
 
@@ -27,7 +27,12 @@ export function shownCharacters(layer: TextLayer): number {
 function textLayout(layer: TextLayer): TextLayout {
   const style = layer.style;
   const text = style.uppercase ? layer.text.toUpperCase() : layer.text;
+  const { focus } = layer;
   const chars = [...text];
+  // Small capitals keep their number of letters, so the places of emphasis and typing stay right.
+  const lead = style.leadCaps ? (/^\s*\S+/.exec(text)?.[0].length ?? 0) : 0;
+  const leadStart = lead && /^\s*/.exec(text)![0].length;
+  let word = -1;
   const visibleChars = shownCharacters(layer);
   const emphasisAt = (i: number) => layer.emphasis.find((e) => i >= e.startChar && i < e.endChar);
   const segments: Segment[] = [];
@@ -46,17 +51,27 @@ function textLayout(layer: TextLayer): TextLayout {
       cur = null;
       return;
     }
+    if (i === 0 || /\s/.test(chars[i - 1])) word++;
+    if (focus?.mode === "single" && word !== focus.word) {
+      cur = null;
+      pendingSpace = pendingNewline = false;
+      return;
+    }
     const em = emphasisAt(i);
     const hidden = i >= visibleChars;
-    const key = `${em ? layer.emphasis.indexOf(em) : -1}:${hidden}`;
+    const small = i < lead && i > leadStart;
+    const lit = focus && (focus.mode === "word" ? word === focus.word : focus.mode === "karaoke" && word < focus.word);
+    if (i < lead && ch.toUpperCase().length === 1) ch = ch.toUpperCase();
+    const key = `${em ? layer.emphasis.indexOf(em) : -1}:${hidden}:${small}`;
     if (!cur || key !== curKey || pendingSpace || pendingNewline) {
       cur = {
         text: "",
-        color: em?.color ?? style.color,
-        ownColor: !!em?.color,
+        color: lit ? focus.color : (em?.color ?? style.color),
+        ownColor: !!lit || !!em?.color,
         start: i,
         fontWeight: em?.fontWeight ?? style.fontWeight,
-        scale: em?.scale ?? 1,
+        scale: (em?.scale ?? 1) * (small ? 0.78 : 1),
+        ...(small && { onBaseline: true }),
         ...(em?.backgroundColor ? { background: em.backgroundColor } : {}),
         spaceBefore: pendingSpace,
         newlineBefore: pendingNewline,
@@ -69,7 +84,11 @@ function textLayout(layer: TextLayer): TextLayout {
     }
     cur.text += ch;
   });
-  return layoutText(segments, style, layer.fontPx, layer.maxWidthPx, layer.blurPadPx);
+  return layoutText(segments, style, layer.fontPx, layer.maxWidthPx, layer.blurPadPx, {
+    ...(focus?.mode === "box" && { box: { word: focus.word, progress: focus.progress, color: focus.color, radius: 0.2, padX: 0.18 } }),
+    ...(focus?.mode === "karaoke" && { fill: { word: focus.word, amount: focus.progress, color: focus.color } }),
+    ...(layer.cursor && { cursor: true }),
+  });
 }
 
 export const rasterText = (layer: TextLayer): Raster => paintText(textLayout(layer));
@@ -78,10 +97,12 @@ export const rasterText = (layer: TextLayer): Raster => paintText(textLayout(lay
 export function rasterPieces(layer: TextLayer | CaptionLayer): TextAtlas | null {
   const units = layer.motions!.map((m) => m.recipe.unit);
   const layout = layer.kind === "text" ? textLayout({ ...layer, reveal: 1 }) : captionLayout(layer);
+  const altMotion = layer.motions!.find((m) => m.recipe.alt);
+  const alt = altMotion?.recipe.alt;
   const sizes = ["letter", "word", "line"] as const;
   // Very long or large text falls back to bigger pieces.
   for (const unit of sizes.slice(sizes.findIndex((u) => units.includes(u)))) {
-    const atlas = paintPieces(layout, unit);
+    const atlas = paintPieces(layout, unit, alt && { ...alt, highlight: altMotion!.color ?? (layer.kind === "caption" ? layer.highlightColor : "#FFE14D") });
     if (atlas) return atlas;
   }
   return null;
@@ -97,9 +118,17 @@ export function captionWindow(layer: Pick<CaptionLayer, "words" | "localSeconds"
   return { from: chunk * size, to: Math.min(words.length, (chunk + 1) * size), active };
 }
 
+/** How far the moving box or the marker has come over the word being spoken. 1 when nothing moves. */
+function captionProgress(layer: CaptionLayer, active: number): number {
+  const seconds = layer.mode === "marker" ? 0.22 : layer.mode === "box" && layer.look?.box?.slide ? BOX_SLIDE_SECONDS : 0;
+  return active < 0 || !seconds ? 1 : stepped((layer.localSeconds - layer.words[active].startOffsetSeconds) / seconds);
+}
+
 function captionLayout(layer: CaptionLayer): TextLayout {
-  const style = layer.style;
+  const { style, look } = layer;
   const { from, to, active } = captionWindow(layer);
+  const progress = captionProgress(layer, active);
+  const marked: { word: number; amount: number }[] = [];
   const segments: Segment[] = [];
   for (let i = from; i < to; i++) {
     const w = layer.words[i];
@@ -108,16 +137,25 @@ function captionLayout(layer: CaptionLayer): TextLayout {
     let color = style.color;
     let scale = 1;
     let background: string | undefined;
-    if (w.highlighted) color = layer.highlightColor;
-    if (layer.mode === "word" && isActive) color = layer.highlightColor;
-    if (layer.mode === "karaoke" && spoken) color = layer.highlightColor;
-    if (layer.mode === "pop" && isActive) {
-      color = layer.highlightColor;
+    const highlight = look?.palette?.[i % look.palette.length] ?? layer.highlightColor;
+    if (w.highlighted) color = highlight;
+    if (layer.mode === "word" && isActive) {
+      color = highlight;
       scale = layer.activeWordScale;
     }
-    if (layer.mode === "box" && isActive) background = layer.highlightColor;
+    if (layer.mode === "karaoke" && spoken) color = layer.highlightColor;
+    if (layer.mode === "pop" && isActive) {
+      color = highlight;
+      scale = layer.activeWordScale;
+    }
+    if (layer.mode === "box" && isActive && !look?.box) background = layer.highlightColor;
+    if (layer.mode === "marker" && spoken) {
+      const amount = isActive ? progress : 1;
+      marked.push({ word: i - from, amount });
+      if (amount >= 0.5) color = look?.spokenColor ?? color;
+    }
     segments.push({
-      text: style.uppercase ? w.text.toUpperCase() : w.text,
+      text: style.uppercase ? w.text.toUpperCase() : look?.lowercase ? w.text.toLowerCase() : w.text,
       color,
       ownColor: color !== style.color,
       start: i,
@@ -129,7 +167,10 @@ function captionLayout(layer: CaptionLayer): TextLayout {
       hidden: layer.mode === "typewriter" && !spoken,
     });
   }
-  return layoutText(segments, style, layer.fontPx, layer.maxWidthPx);
+  return layoutText(segments, style, layer.fontPx, layer.maxWidthPx, 0, {
+    ...(layer.mode === "box" && look?.box && active >= from && { box: { word: active - from, progress: active > from ? progress : 1, color: layer.highlightColor, ...look.box } }),
+    ...(marked.length && { marks: { words: marked, color: layer.highlightColor } }),
+  });
 }
 
 export const rasterCaption = (layer: CaptionLayer): Raster => paintText(captionLayout(layer));
@@ -175,10 +216,10 @@ export function rasterSticker(layer: StickerLayer): Raster {
 export function rasterKey(layer: TextLayer | CaptionLayer | ShapeLayer | StickerLayer): string {
   switch (layer.kind) {
     case "text":
-      return JSON.stringify(["t", fontGeneration(), layer.text, layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.emphasis, layer.reveal < 1 ? layer.reveal.toFixed(4) : 1, layer.revealUnit, layer.blurPadPx]);
+      return JSON.stringify(["t", fontGeneration(), layer.text, layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.emphasis, layer.reveal < 1 ? layer.reveal.toFixed(4) : 1, layer.revealUnit, layer.blurPadPx, layer.focus, layer.cursor]);
     case "caption": {
       const w = captionWindow(layer);
-      return JSON.stringify(["c", fontGeneration(), layer.elementId, layer.words.map((x) => [x.text, x.highlighted]), layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.mode, layer.highlightColor, w]);
+      return JSON.stringify(["c", fontGeneration(), layer.elementId, layer.words.map((x) => [x.text, x.highlighted]), layer.style, layer.fontPx.toFixed(2), layer.maxWidthPx.toFixed(1), layer.mode, layer.highlightColor, w, captionProgress(layer, w.active)]);
     }
     case "shape":
       return JSON.stringify(["s", layer.shape, layer.width.toFixed(1), layer.height.toFixed(1), layer.fillColor, layer.gradientToColor, layer.strokeColor, layer.strokeWidthPx.toFixed(2), layer.cornerRadius]);
@@ -188,4 +229,4 @@ export function rasterKey(layer: TextLayer | CaptionLayer | ShapeLayer | Sticker
 }
 
 /** Key of the pieces of a text: how far they have moved does not matter. */
-export const piecesKey = (layer: TextLayer | CaptionLayer): string => `pieces ${layer.motions!.map((m) => m.recipe.unit).join()} ${rasterKey(layer.kind === "text" ? { ...layer, reveal: 1 } : layer)}`;
+export const piecesKey = (layer: TextLayer | CaptionLayer): string => `pieces ${layer.motions!.map((m) => [m.recipe.unit, m.recipe.alt && JSON.stringify(m.recipe.alt), m.recipe.alt && m.color]).join()} ${rasterKey(layer.kind === "text" ? { ...layer, reveal: 1 } : layer)}`;

@@ -1,4 +1,4 @@
-import { fontStack, isVisibleHexColor, type TextRecipe, type TextStyle } from "@jamcut/core";
+import { fontStack, isVisibleHexColor, type PiecePlace, type TextRecipe, type TextStyle } from "@jamcut/core";
 
 // Lays out styled text once and paints it whole, or cut into pieces that can move on their own.
 
@@ -22,7 +22,21 @@ export interface Segment {
   hidden: boolean;
   /** Index of its first character in the text, or of its word in a caption. */
   start: number;
+  /** Smaller or larger letters that stand on the line instead of around its middle. */
+  onBaseline?: boolean;
   width?: number;
+}
+
+/** What is drawn around the words; they are counted over this layout. Sizes are fractions of the font size. */
+export interface Extras {
+  /** A box behind a word, on its way from the word before. */
+  box?: { word: number; progress: number; color: string; radius: number; padX: number };
+  /** Marker strokes behind words, each drawn as far as `amount`. */
+  marks?: { words: { word: number; amount: number }[]; color: string };
+  /** A color that fills a word from the left. */
+  fill?: { word: number; amount: number; color: string };
+  /** A typing cursor after the last letter shown. */
+  cursor?: boolean;
 }
 
 type Ctx = OffscreenCanvasRenderingContext2D;
@@ -41,7 +55,18 @@ interface Run {
   letter: number;
 }
 
-interface Box { x: number; y: number; width: number; height: number; radius: number; color: string; line: number; word: number | null }
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+  color: string;
+  line: number;
+  word: number | null;
+  /** Drawn as a marker stroke, this far. */
+  mark?: number;
+}
 
 export interface TextLayout {
   style: TextStyle;
@@ -54,6 +79,8 @@ export interface TextLayout {
   lineHeight: number;
   runs: Run[];
   boxes: Box[];
+  /** Letters of this word are also drawn in `color` up to `x`. */
+  fill?: { word: number; x: number; color: string };
   /** Room a letter's outline, shadow and texture need around it. */
   bleed: number;
 }
@@ -94,7 +121,7 @@ export function letters(text: string, ligatures = true): string[] {
 const isFancy = (s: TextStyle) => !!(s.gradient || s.extraShadows?.length || s.outerStroke || s.texture || s.letterTilt || s.letterOffset);
 
 /** Wraps styled segments into lines and places every run of them. */
-export function layoutText(segments: Segment[], style: TextStyle, fontPx: number, maxWidthPx: number, extraMargin = 0): TextLayout {
+export function layoutText(segments: Segment[], style: TextStyle, fontPx: number, maxWidthPx: number, extraMargin = 0, extras: Extras = {}): TextLayout {
   const measure = new OffscreenCanvas(4, 4).getContext("2d")!;
   const spacing = style.letterSpacing * fontPx;
   for (const seg of segments) {
@@ -139,34 +166,62 @@ export function layoutText(segments: Segment[], style: TextStyle, fontPx: number
   const textured = style.texture?.type === "drip" ? 0.75 * fontPx * maxScale : style.texture?.type === "fuzzy" ? 0.15 * fontPx * maxScale : 0;
   const moved = (Math.abs(style.letterOffset ?? 0) + Math.abs(style.letterTilt ?? 0) / 90) * fontPx * maxScale;
   const added = more + outer + textured + moved;
-  const margin = Math.ceil(bgPad + strokePx + shadowPx + fontPx * 0.2 + 2 + extraMargin + added);
+  const ruled = style.rule && visible(style.rule.color) ? style.rule : undefined;
+  const around = (ruled ? 0.12 + ruled.width : 0) + (extras.box ? Math.max(0, extras.box.padX - 0.1) : 0) + (extras.marks ? 0.1 : 0) + (extras.cursor ? 0.15 : 0);
+  const margin = Math.ceil(bgPad + strokePx + shadowPx + fontPx * 0.2 + 2 + extraMargin + added + around * fontPx);
   const blockWidth = Math.max(1, ...lines.map((l) => l.width));
 
   const runs: Run[] = [];
   const boxes: Box[] = [];
   const backs: Box[] = [];
   const radius = (h: number) => style.backgroundCornerRadius * (h / 2);
+  const places: { x: number; top: number; width: number; line: number }[] = [];
   let wordIndex = 0;
+  if (style.backgroundCard && background) {
+    const height = lines.length * lineHeight + bgPad * 1.2;
+    backs.push({ x: margin - bgPad, y: margin - bgPad * 0.6, width: blockWidth + bgPad * 2, height, radius: radius(Math.min(height, lineHeight * 2)), color: background, line: 0, word: null });
+  }
   lines.forEach((line, i) => {
     const top = margin + i * lineHeight;
     let x = margin + (style.align === "left" ? 0 : style.align === "right" ? blockWidth - line.width : (blockWidth - line.width) / 2);
-    if (background && line.width > 0 && line.words.some((w) => w.segs.some((s) => !s.hidden))) {
+    if (background && !style.backgroundCard && line.width > 0 && line.words.some((w) => w.segs.some((s) => !s.hidden))) {
       const height = lineHeight + bgPad * 0.7;
       backs.push({ x: x - bgPad, y: top - bgPad * 0.35, width: line.width + bgPad * 2, height, radius: radius(height), color: background, line: i, word: null });
     }
     for (const word of line.words) {
+      places.push({ x, top, width: word.width, line: i });
       for (const seg of word.segs) {
         if (seg.background && !seg.hidden) {
           const pad = fontPx * 0.18;
           boxes.push({ x: x - pad, y: top + lineHeight * 0.06, width: seg.width! + pad * 2, height: lineHeight * 0.88, radius: fontPx * 0.2, color: seg.background, line: i, word: wordIndex });
         }
-        if (!seg.hidden && seg.text) runs.push({ seg, text: seg.text, x, y: top + lineHeight / 2, width: seg.width!, line: i, word: wordIndex, start: seg.start, letter: -1 });
+        if (!seg.hidden && seg.text) runs.push({ seg, text: seg.text, x, y: top + lineHeight / 2 + (seg.onBaseline ? fontPx * 0.35 * (1 - seg.scale) : 0), width: seg.width!, line: i, word: wordIndex, start: seg.start, letter: -1 });
         x += seg.width!;
       }
       x += spaceWidth;
       wordIndex++;
     }
   });
+  const mix = (a: number, b: number, p: number) => a + (b - a) * p;
+  if (extras.box && places[extras.box.word]) {
+    const { word, progress, color, radius: round, padX } = extras.box;
+    const to = places[word];
+    const from = places[word - 1] ?? to;
+    const p = 1 - (1 - progress) ** 3;
+    const height = lineHeight * 0.88;
+    boxes.push({ x: mix(from.x, to.x, p) - padX * fontPx, y: mix(from.top, to.top, p) + lineHeight * 0.06, width: mix(from.width, to.width, p) + padX * fontPx * 2, height, radius: Math.min(round * fontPx, height / 2), color, line: to.line, word: p < 1 ? null : word });
+  }
+  for (const { word, amount } of extras.marks?.words ?? []) {
+    const at = places[word];
+    if (!at || amount <= 0) continue;
+    // Strokes of neighbours on a line meet.
+    const pad = fontPx * 0.25;
+    boxes.push({ x: at.x - pad, y: at.top + lineHeight / 2 - fontPx * 0.52, width: at.width + pad * 2, height: fontPx * 1.04, radius: 0, color: extras.marks!.color, line: at.line, word, mark: amount });
+  }
+  if (ruled) boxes.push({ x: margin, y: margin + lines.length * lineHeight + fontPx * 0.06, width: blockWidth, height: Math.max(1, ruled.width * fontPx), radius: 0, color: ruled.color, line: lines.length - 1, word: null });
+  const last = runs.at(-1);
+  if (extras.cursor && last) boxes.push({ x: last.x + last.width + fontPx * 0.06, y: last.y - fontPx * 0.45, width: Math.max(1, fontPx * 0.07), height: fontPx * 0.9, radius: 0, color: style.color, line: last.line, word: last.word });
+  const filled = extras.fill && places[extras.fill.word];
   return {
     style,
     fontPx,
@@ -178,6 +233,7 @@ export function layoutText(segments: Segment[], style: TextStyle, fontPx: number
     // A line's background stays under the boxes of every line.
     boxes: [...backs, ...boxes],
     runs: style.letterTilt || style.letterOffset ? splitRuns(runs, style, fontPx, spacing) : runs,
+    ...(filled && { fill: { word: extras.fill!.word, x: filled.x + filled.width * extras.fill!.amount, color: extras.fill!.color } }),
     bleed: Math.ceil(strokePx + shadowPx + fontPx * maxScale * 0.3 + 2 + added),
   };
 }
@@ -307,6 +363,50 @@ function fillOf(ctx: Ctx, layout: TextLayout, run: Run): string | CanvasGradient
   return g;
 }
 
+/** Light on the letters: a shine along their upper edges, or the net of light at the bottom of a pool. */
+function paintLight(ctx: Ctx, layout: TextLayout, run: Run, type: "gloss" | "ripple", amount: number) {
+  const px = layout.fontPx * run.seg.scale;
+  const pad = Math.ceil(px * 0.4);
+  const [width, height] = [Math.ceil(run.width) + pad * 2, Math.ceil(px * 1.6)];
+  // As large as it is drawn, so the light is as sharp as the letters.
+  const side = new OffscreenCanvas(width, height);
+  const c = side.getContext("2d")!;
+  prepare(c);
+  c.font = ctx.font;
+  setSpacing(c, layout.spacing);
+  c.translate(pad, height / 2);
+  c.fillStyle = "#FFFFFF";
+  c.strokeStyle = "#FFFFFF";
+  if (type === "gloss") {
+    // The letters, minus themselves a little lower: what is left lies along every upper edge.
+    c.fillText(run.text, 0, 0);
+    c.globalCompositeOperation = "destination-out";
+    c.fillText(run.text, px * 0.012, px * 0.055);
+    // Moved in from the edge, and kept inside the letters.
+    c.globalCompositeOperation = "copy";
+    c.drawImage(side, -pad + px * 0.008, -height / 2 + px * 0.035);
+  } else {
+    c.lineWidth = px * 0.028;
+    for (let row = -5; row <= 5; row++) {
+      c.beginPath();
+      for (let x = -pad; x <= run.width + pad; x += Math.max(1, px * 0.03)) {
+        // Counted from the start of the text, so that waves run on from letter to letter.
+        const at = (run.x - layout.block.x + x) / px;
+        const y = px * (row * 0.15 + 0.045 * Math.sin(at * 9 + row * 2.1) + 0.03 * Math.sin(at * 17 + row * 4.7));
+        if (x === -pad) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+  }
+  c.globalCompositeOperation = "destination-in";
+  c.fillText(run.text, 0, 0);
+  ctx.save();
+  ctx.globalAlpha = amount * (type === "gloss" ? 0.95 : 0.7);
+  ctx.drawImage(side, -pad, -height / 2);
+  ctx.restore();
+}
+
 /** The letters themselves, with their texture. */
 function paintOver(ctx: Ctx, layout: TextLayout, run: Run) {
   const { style, fontPx } = layout;
@@ -351,6 +451,7 @@ function paintOver(ctx: Ctx, layout: TextLayout, run: Run) {
       }
     }
     ctx.fillText(run.text, 0, 0);
+    if (texture?.type === "gloss" || texture?.type === "ripple") paintLight(ctx, layout, run, texture.type, amount);
     if (texture?.type === "grain" || texture?.type === "scanlines") {
       const tile = patternTile(texture.type);
       const pattern = ctx.createPattern(tile, "repeat")!;
@@ -373,6 +474,47 @@ function paintOver(ctx: Ctx, layout: TextLayout, run: Run) {
       ctx.fillRect(0, px * 0.42, run.width, Math.max(1, fontPx * 0.06));
     }
   });
+}
+
+/** The part of a word a color has filled so far. */
+function paintFill(ctx: Ctx, layout: TextLayout, run: Run) {
+  const { fill, fontPx } = layout;
+  if (!fill || run.word !== fill.word || fill.x <= run.x) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(run.x - fontPx, run.y - fontPx * 2, fill.x - run.x + fontPx, fontPx * 4);
+  ctx.clip();
+  atRun(ctx, layout, run, () => {
+    ctx.fillStyle = fill.color;
+    ctx.fillText(run.text, 0, 0);
+  });
+  ctx.restore();
+}
+
+/** The second look of a piece (TextRecipe.alt). `index`: which piece it is. */
+function paintAlt(ctx: Ctx, layout: TextLayout, run: Run, alt: AltLook, index: number) {
+  const { style, fontPx } = layout;
+  if ("colors" in alt) {
+    const color = alt.colors[index % alt.colors.length];
+    paintOver(ctx, { ...layout, style: { ...style, texture: style.texture?.type === "drip" ? style.texture : null } }, { ...run, seg: { ...run.seg, color: color === "highlight" ? alt.highlight : color, ownColor: true } });
+  } else
+    atRun(ctx, layout, run, () => {
+      if ("outline" in alt) {
+        ctx.strokeStyle = run.seg.color;
+        ctx.lineWidth = Math.max(1, alt.outline * fontPx);
+        ctx.strokeText(run.text, 0, 0);
+        return;
+      }
+      // Only the soft shadow lands here: the letters casting it are far outside.
+      const far = 20000;
+      ctx.shadowColor = run.seg.color;
+      ctx.shadowBlur = alt.blur * fontPx * 2;
+      ctx.shadowOffsetX = far;
+      const m = ctx.getTransform();
+      ctx.setTransform(m.a, m.b, m.c, m.d, m.e - far, m.f);
+      ctx.fillStyle = run.seg.color;
+      ctx.fillText(run.text, 0, 0);
+    });
 }
 
 /** One run the way it was always drawn: outline and letters each with the shadow, run after run. */
@@ -410,6 +552,22 @@ function prepare(ctx: Ctx) {
 
 function paintBox(ctx: Ctx, box: Box) {
   ctx.fillStyle = box.color;
+  if (box.mark !== undefined) {
+    // A felt-tip stroke: uneven edges, slanted ends, drawn from left to right.
+    const { x, y, width, height } = box;
+    const seed = Math.round(width) + (box.word ?? 0) * 17;
+    const wobble = (i: number) => (random(seed + i) - 0.5) * height * 0.1;
+    const reach = width * box.mark;
+    const steps = 6;
+    const edge = Array.from({ length: steps + 1 }, (_, i) => i / steps);
+    const slant = height * 0.1;
+    ctx.beginPath();
+    for (const p of edge) ctx.lineTo(x + slant * (1 - p) + reach * p, y + wobble(Math.round(p * steps)) + height * 0.04);
+    for (const p of [...edge].reverse()) ctx.lineTo(x + (reach - slant) * p, y + height * 0.96 + wobble(20 + Math.round(p * steps)));
+    ctx.closePath();
+    ctx.fill();
+    return;
+  }
   roundedRect(ctx, box.x, box.y, box.width, box.height, box.radius);
   ctx.fill();
 }
@@ -423,6 +581,7 @@ export function paintText(layout: TextLayout): Raster {
     for (const run of layout.runs) paintUnder(ctx, layout, run);
     for (const run of layout.runs) paintOver(ctx, layout, run);
   } else for (const run of layout.runs) paintPlain(ctx, layout, run);
+  for (const run of layout.runs) paintFill(ctx, layout, run);
   return { canvas, width: layout.width, height: layout.height };
 }
 
@@ -445,7 +604,11 @@ export interface Cell {
   /** Pieces a shared background belongs to. */
   from: number;
   to: number;
+  /** in: the piece's second look. out: what the second look takes the place of. */
+  alt?: "in" | "out";
 }
+
+export type AltLook = NonNullable<TextRecipe["alt"]> & { highlight: string };
 
 export interface TextAtlas extends Raster {
   /** Size of the whole text. */
@@ -453,14 +616,23 @@ export interface TextAtlas extends Raster {
   textHeight: number;
   cells: Cell[];
   /** `start`: its first character. `source`: where its segment starts, which is the word in a caption. */
-  pieces: { start: number; source: number }[];
+  pieces: { start: number; source: number; place: PiecePlace }[];
 }
 
 /** Largest texture every phone this app runs on can hold. */
 const MAX_ATLAS = 4096;
 
+/** Where a piece is among the letters, words and lines. */
+function placeOf(groups: Run[][], index: number): PiecePlace {
+  const among = (of: (r: Run) => number): readonly [number, number] => {
+    const all = [...new Set(groups.map((g) => of(g[0])))];
+    return [all.indexOf(of(groups[index][0])), all.length];
+  };
+  return { letter: [index, groups.length], word: among((r) => r.word), line: among((r) => r.line) };
+}
+
 /** Paints every piece of the text apart. Null when they do not fit in one texture. */
-export function paintPieces(layout: TextLayout, unit: TextRecipe["unit"]): TextAtlas | null {
+export function paintPieces(layout: TextLayout, unit: TextRecipe["unit"], alt?: AltLook): TextAtlas | null {
   const runs = unit === "letter" ? splitRuns(layout.runs, layout.style, layout.fontPx, layout.spacing) : layout.runs;
   const groups: Run[][] = [];
   const keys = new Map<string, number>();
@@ -476,9 +648,9 @@ export function paintPieces(layout: TextLayout, unit: TextRecipe["unit"]): TextA
   const hasUnder = !!visible(style.shadowColor) || (!!visible(style.strokeColor) && style.strokeWidth > 0) || !!style.extraShadows?.length || !!style.outerStroke;
   const cells: Cell[] = [];
   const paints: ((ctx: Ctx) => void)[] = [];
-  const add = (x: number, y: number, right: number, bottom: number, pivotX: number, pivotY: number, piece: number | null, from: number, to: number, paint: (ctx: Ctx) => void) => {
+  const add = (x: number, y: number, right: number, bottom: number, pivotX: number, pivotY: number, piece: number | null, from: number, to: number, paint: (ctx: Ctx) => void, look?: Cell["alt"]) => {
     const [left, top] = [Math.floor(x), Math.floor(y)];
-    cells.push({ u: 0, v: 0, x: left, y: top, width: Math.ceil(right) - left, height: Math.ceil(bottom) - top, pivotX, pivotY, piece, from, to });
+    cells.push({ u: 0, v: 0, x: left, y: top, width: Math.ceil(right) - left, height: Math.ceil(bottom) - top, pivotX, pivotY, piece, from, to, ...(look && { alt: look }) });
     paints.push(paint);
   };
   const bounds = groups.map((g) => ({ left: Math.min(...g.map((r) => r.x)), right: Math.max(...g.map((r) => r.x + r.width)), y: g[0].y, height: Math.max(...g.map((r) => r.seg.scale)) * fontPx }));
@@ -492,8 +664,18 @@ export function paintPieces(layout: TextLayout, unit: TextRecipe["unit"]): TextA
   for (const paint of hasUnder ? [paintUnder, paintOver] : [paintOver])
     groups.forEach((g, i) => {
       const b = bounds[i];
-      add(b.left - bleed, b.y - b.height * 0.6 - bleed, b.right + bleed, b.y + b.height * 0.6 + bleed, ...center(i), i, i, i, (ctx) => g.forEach((run) => paint(ctx, layout, run)));
+      add(b.left - bleed, b.y - b.height * 0.6 - bleed, b.right + bleed, b.y + b.height * 0.6 + bleed, ...center(i), i, i, i, (ctx) => g.forEach((run) => {
+        paint(ctx, layout, run);
+        if (paint === paintOver) paintFill(ctx, layout, run);
+      }), alt && !("colors" in alt) ? "out" : undefined);
     });
+  if (alt) {
+    const room = bleed + ("blur" in alt ? alt.blur * fontPx * 2.5 : 0);
+    groups.forEach((g, i) => {
+      const b = bounds[i];
+      add(b.left - room, b.y - b.height * 0.6 - room, b.right + room, b.y + b.height * 0.6 + room, ...center(i), i, i, i, (ctx) => g.forEach((run) => paintAlt(ctx, layout, run, alt, i)), "in");
+    });
+  }
 
   // Shelves: cells side by side in rows, a clear pixel between them.
   const area = cells.reduce((sum, c) => sum + (c.width + 1) * (c.height + 1), 0);
@@ -520,5 +702,5 @@ export function paintPieces(layout: TextLayout, unit: TextRecipe["unit"]): TextA
     paints[i](ctx);
     ctx.restore();
   });
-  return { canvas, width, height, textWidth: layout.width, textHeight: layout.height, cells, pieces: groups.map((g) => ({ start: g[0].start, source: g[0].seg.start })) };
+  return { canvas, width, height, textWidth: layout.width, textHeight: layout.height, cells, pieces: groups.map((g, i) => ({ start: g[0].start, source: g[0].seg.start, place: placeOf(groups, i) })) };
 }

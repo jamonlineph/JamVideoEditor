@@ -25,10 +25,11 @@ const GROUP_NAMES: Record<string, () => string> = {
   slide: () => t("Slide"), zoom: () => t("Zoom"), wipe: () => t("Wipe"), custom: () => t("Custom"),
   arrows: () => t("Arrows"), shapes: () => t("Shapes"), marks: () => t("Marks"), callouts: () => t("Callouts"), doodles: () => t("Doodles"), ui: () => t("Buttons"),
   label: () => t("Labels"), title: () => t("Titles"), elegant: () => t("Elegant"), neon: () => t("Neon"), fun: () => t("Fun"),
-  essential: () => t("Essential"), highlight: () => t("Highlight"), animated: () => t("Animated"), glow: () => t("Glow"), minimal: () => t("Minimal"), talking: () => t("Talking"), energetic: () => t("Energetic"),
+  essential: () => t("Essential"), highlight: () => t("Highlight"), animated: () => t("Animated"), glow: () => t("Glow"), "Word Highlight": () => t("Word Highlight"), Pop: () => t("Pop"), Clean: () => t("Clean"), Soft: () => t("Soft"), Typewriter: () => t("Typewriter"), Bold: () => t("Bold"), Playful: () => t("Playful"),
+  In: () => t("In"), Out: () => t("Out"), Emphasis: () => t("Emphasis"), "Word by Word": () => t("Word by Word"), minimal: () => t("Minimal"), talking: () => t("Talking"), energetic: () => t("Energetic"),
 };
 export const groupName = (id: string) => GROUP_NAMES[id]?.() ?? id[0].toUpperCase() + id.slice(1);
-const groupOf = (i: LibraryItem) => i.group ?? i.category;
+export const groupOf = (i: Pick<LibraryItem, "group" | "category">) => i.group ?? i.category;
 
 /** Star that saves an item for every project. Sits in a corner of its tile, or at the end of its row. */
 export function SaveButton({ kind, id, name }: { kind: LibraryKind; id: string; name: string }) {

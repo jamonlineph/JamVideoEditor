@@ -12,18 +12,18 @@ These are original recreations from the written descriptions. Statuses come from
 
 | Catalog | In Edits | Named | Done | Have | Tune | New | Unnamed |
 |---| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Caption styles | 39 | 39 | 0 | 3 | 6 | 30 | 0 |
-| Text presets | 35 | 34 | 0 | 0 | 2 | 32 | 1 |
-| Text animations | 77 | 36 | 0 | 8 | 6 | 22 | 41 |
+| Caption styles | 39 | 39 | 36 | 3 | 0 | 0 | 0 |
+| Text presets | 35 | 34 | 19 | 0 | 1 | 14 | 1 |
+| Text animations | 77 | 36 | 28 | 8 | 0 | 0 | 41 |
 | Video effects | 148 | 61 | 0 | 5 | 7 | 49 | 87 |
 | Cutout effects | 13 | 13 | 0 | 2 | 0 | 11 | 0 |
 | Transitions | 51 | 49 | 49 | 0 | 0 | 0 | 2 |
 | Filters | 80 | 41 | 41 | 0 | 0 | 0 | 39 |
-| **Total** | **443** | **273** | **90** | **18** | **21** | **144** | **170** |
+| **Total** | **443** | **273** | **173** | **18** | **8** | **74** | **170** |
 
 ## Caption styles
 
-Built on the caption modes that exist today (`line`, `word`, `box`, `karaoke`, `pop`, `typewriter`) plus four new ones: `hardcut`, `fade`, `marker` and `ghost`.
+Built on the caption modes that exist today (`line`, `word`, `box`, `karaoke`, `pop`, `typewriter`) plus four newer ones: `hardcut`, `fade`, `marker` and `ghost`.
 
 ### Word Highlight
 
@@ -32,14 +32,14 @@ Task: [T108](tasks/T108-caption-styles-word-highlight-and-pop-groups.md)
 | Item | Status | From | How |
 |---|---|---|---|
 | Word Highlight | Have | `word_highlight` | As is |
-| Word Highlight 2 | New |  | `word`; serif face, thin outline |
-| Word Highlight 3 | New |  | `word`; condensed caps, active word scales up |
-| Word Highlight V3 | New |  | `word`; lowercase, soft shadow, two-line page |
+| Word Highlight 2 | Done | `word_highlight_2` | `word`; serif face, thin outline |
+| Word Highlight 3 | Done | `word_highlight_3` | `word`; condensed caps, active word scales up |
+| Word Highlight V3 | Done | `word_highlight_v3` | `word`; lowercase, soft shadow, two-line page |
 | Word Highlight Box | Have | `word_highlight_box` | As is |
 | Word Highlight Box 2 | Have | `word_highlight_box_2` | As is |
-| Word Highlight Box V2 | New |  | `box`; pill shape, wide padding |
-| Word Highlight Box V3 | Tune | `word_highlight_box_3` | `box`; square corners, box slides between words |
-| Highlighter | New |  | New `marker` mode: uneven marker stroke sweeps behind each word |
+| Word Highlight Box V2 | Done | `word_highlight_box_v2` | `box`; pill shape, wide padding |
+| Word Highlight Box V3 | Done | `word_highlight_box_v3` | `box`; square corners, box slides between words |
+| Highlighter | Done | `highlighter` | `marker` mode: uneven marker stroke sweeps behind each word |
 
 ### Pop
 
@@ -47,15 +47,15 @@ Task: [T108](tasks/T108-caption-styles-word-highlight-and-pop-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Short Pop | Tune | `pop` | `pop`; 1 to 2 words, overshoot scale |
-| Short Pop 1 | New |  | `pop`; rounded face, yellow |
-| Short Pop 2 | New |  | `pop`; heavy outline, caps |
-| Short Pop 3 | New |  | `pop`; colour changes per word |
-| Short Pop 4 | New |  | `pop`; italic, hard shadow |
-| Short Hard Cut | New |  | New `hardcut` mode: phrase replaced with no animation |
-| Short Hard Cut 1 | New |  | `hardcut`; caps, outline |
-| Short Hard Cut 2 | New |  | `hardcut`; boxed |
-| Short Hard Cut 3 | New |  | `hardcut`; large, one word |
+| Short Pop | Done | `short_pop` | `pop`; 1 to 2 words, overshoot scale |
+| Short Pop 1 | Done | `short_pop_1` | `pop`; rounded face, yellow |
+| Short Pop 2 | Done | `short_pop_2` | `pop`; heavy outline, caps |
+| Short Pop 3 | Done | `short_pop_3` | `pop`; colour changes per word |
+| Short Pop 4 | Done | `short_pop_4` | `pop`; italic, hard shadow |
+| Short Hard Cut | Done | `short_hard_cut` | `hardcut` mode: phrase replaced with no animation |
+| Short Hard Cut 1 | Done | `short_hard_cut_1` | `hardcut`; caps, outline |
+| Short Hard Cut 2 | Done | `short_hard_cut_2` | `hardcut`; boxed |
+| Short Hard Cut 3 | Done | `short_hard_cut_3` | `hardcut`; large, one word |
 
 ### Clean
 
@@ -63,13 +63,13 @@ Task: [T109](tasks/T109-caption-styles-clean-soft-and-typewriter-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Default | Tune | `clean` | `line`; the style used when none is chosen |
-| Simple | Tune | `subtitle` | `line`; no background |
-| Simple 2 | New |  | `line`; light weight |
-| Simple V0 | New |  | `line`; small, wide tracking |
-| Simple V1 | New |  | `line`; medium weight, two lines |
-| Simple V5 | New |  | `line`; bold, tight tracking |
-| Simple V6 | New |  | `line`; lowercase, left aligned |
+| Default | Done | `default` | `line`; the style used when none is chosen |
+| Simple | Done | `simple` | `line`; no background |
+| Simple 2 | Done | `simple_2` | `line`; light weight |
+| Simple V0 | Done | `simple_v0` | `line`; small, wide tracking |
+| Simple V1 | Done | `simple_v1` | `line`; medium weight, two lines |
+| Simple V5 | Done | `simple_v5` | `line`; bold, tight tracking |
+| Simple V6 | Done | `simple_v6` | `line`; lowercase, left aligned |
 
 ### Soft
 
@@ -77,19 +77,19 @@ Task: [T109](tasks/T109-caption-styles-clean-soft-and-typewriter-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Fade In | New |  | New `fade` mode: each word fades in as spoken |
-| Fade In 2 | New |  | `fade`; whole line |
-| Fade In V1 | New |  | `fade`; serif |
-| Fade In V2 | New |  | `fade`; fade plus slight blur |
-| Fade In V3 | New |  | `fade`; slow, overlapping words |
-| Vertical Fade In | New |  | `fade` with upward travel, per word |
-| Vertical Fade In 2 | New |  | `fade` with upward travel, per line |
-| Soft Lines | New |  | `fade`; multi-line editorial layout |
-| Soft V1 | Tune | `glow_soft` | `line`; soft shadow, light weight |
-| Soft V2 | New |  | `line`; warm tint, serif italic |
-| Ghosted fadeIn | New |  | New `ghost` mode: upcoming words at low opacity, full when spoken |
-| Ghosted fadeIn 2 | New |  | `ghost`; blurred upcoming words |
-| Ghosted fadeIn 3 | New |  | `ghost`; outline-only upcoming words |
+| Fade In | Done | `caption_fade_in` | `fade` mode: each word fades in as spoken |
+| Fade In 2 | Done | `fade_in_2` | `fade`; whole line |
+| Fade In V1 | Done | `fade_in_v1` | `fade`; serif |
+| Fade In V2 | Done | `fade_in_v2` | `fade`; fade plus slight blur |
+| Fade In V3 | Done | `fade_in_v3` | `fade`; slow, overlapping words |
+| Vertical Fade In | Done | `vertical_fade_in` | `fade` with upward travel, per word |
+| Vertical Fade In 2 | Done | `vertical_fade_in_2` | `fade` with upward travel, per line |
+| Soft Lines | Done | `soft_lines` | `fade`; multi-line editorial layout |
+| Soft V1 | Done | `soft_v1` | `line`; soft shadow, light weight |
+| Soft V2 | Done | `soft_v2` | `line`; warm tint, serif italic |
+| Ghosted fadeIn | Done | `ghosted_fade_in` | `ghost` mode: upcoming words at low opacity, full when spoken |
+| Ghosted fadeIn 2 | Done | `ghosted_fade_in_2` | `ghost`; blurred upcoming words |
+| Ghosted fadeIn 3 | Done | `ghosted_fade_in_3` | `ghost`; outline-only upcoming words |
 
 ### Typewriter
 
@@ -97,7 +97,7 @@ Task: [T109](tasks/T109-caption-styles-clean-soft-and-typewriter-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Typewriter Box | Tune | `typewriter` | `typewriter`; fixed-size card behind the full line |
+| Typewriter Box | Done | `typewriter_box` | `typewriter`; fixed-size card behind the full line |
 
 ## Text presets
 
@@ -109,10 +109,10 @@ Task: [T112](tasks/T112-text-presets-bold-clean-and-playful-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Super serious | New |  | Black condensed caps, tight tracking |
-| HEAVY METAL | New |  | Chrome gradient fill, spiked blackletter face |
-| Boiling point | New |  | Red to orange gradient, heat wobble |
-| SQUISHY CITY | New |  | Inflated rounded face, squash on entry |
+| Super serious | Done | `super_serious` | Black condensed caps, tight tracking |
+| HEAVY METAL | Done | `heavy_metal` | Chrome gradient fill, spiked blackletter face |
+| Boiling point | Done | `boiling_point` | Red to orange gradient, heat wobble |
+| SQUISHY CITY | Done | `squishy_city` | Inflated rounded face, squash on entry |
 
 ### Clean
 
@@ -120,11 +120,11 @@ Task: [T112](tasks/T112-text-presets-bold-clean-and-playful-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Strictly business | New |  | Neutral sans, thin rule under the line |
-| Book smart | New |  | Book serif, small caps lead |
-| FIRST DRAFT | New |  | Typewriter caps, light paper strip |
-| PRINT SHOP | New |  | Two-colour misregistered print look |
-| Secret society | New |  | Fine serif, wide tracking, gold |
+| Strictly business | Done | `strictly_business` | Neutral sans, thin rule under the line |
+| Book smart | Done | `book_smart` | Book serif, small caps lead |
+| FIRST DRAFT | Done | `first_draft` | Typewriter caps, light paper strip |
+| PRINT SHOP | Done | `print_shop` | Two-colour misregistered print look |
+| Secret society | Done | `secret_society` | Fine serif, wide tracking, gold |
 
 ### Playful
 
@@ -132,16 +132,16 @@ Task: [T112](tasks/T112-text-presets-bold-clean-and-playful-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Hot take | New |  | Tilted label, punchy sans |
-| POOL PARTY | New |  | Aqua gradient, water ripple fill |
-| SLIME TIME | New |  | Dripping edge texture, green |
-| Bubble float | Tune | `bubble` | Glossy bubble letters, gentle float |
-| Doodle art | New |  | Hand-drawn face, outline boil |
-| Roller rink | New |  | Script face, striped retro shadow |
-| Dance party | New |  | Letters change colour and bounce in turn |
-| Vibe alert | New |  | Notification-style card |
-| Fuzzy logic | New |  | Fuzzy edge texture |
-| Hot glue | New |  | Raised glossy strokes, letter jitter |
+| Hot take | Done | `hot_take` | Tilted label, punchy sans |
+| POOL PARTY | Done | `pool_party` | Aqua gradient, water ripple fill |
+| SLIME TIME | Done | `slime_time` | Dripping edge texture, green |
+| Bubble float | Done | `bubble_float` | Glossy bubble letters, gentle float |
+| Doodle art | Done | `doodle_art` | Hand-drawn face, outline boil |
+| Roller rink | Done | `roller_rink` | Script face, striped retro shadow |
+| Dance party | Done | `dance_party` | Letters change colour and bounce in turn |
+| Vibe alert | Done | `vibe_alert` | Notification-style card |
+| Fuzzy logic | Done | `fuzzy_logic` | Fuzzy edge texture |
+| Hot glue | Done | `hot_glue` | Raised glossy strokes, letter jitter |
 
 ### Mood
 
@@ -183,7 +183,7 @@ Task: [T113](tasks/T113-text-presets-mood-seasonal-and-movie-poster.md)
 
 ## Text animations
 
-Needs the per-letter and per-word animator (T012). Every animation has an adjustable duration.
+Every animation has an adjustable duration.
 
 ### In
 
@@ -192,19 +192,19 @@ Task: [T110](tasks/T110-text-animations-in-and-out-groups.md)
 | Item | Status | From | How |
 |---|---|---|---|
 | Pop | Have | `pop_in` | As is |
-| Scale In | Tune | `zoom_in` | Start from zero, no fade |
-| Stamp | New |  | Drops from 3x scale, tiny shake on landing |
-| Zoom Bounce | New |  | Scale with one overshoot |
-| Bounce In | New |  | Spring travel plus scale |
+| Scale In | Done | `scale_in` | Start from zero, no fade |
+| Stamp | Done | `stamp` | Drops from 3x scale, tiny shake on landing |
+| Zoom Bounce | Done | `zoom_bounce` | Scale with one overshoot |
+| Bounce In | Done | `bounce_in` | Spring travel plus scale |
 | Slide Up | Have | `slide_up` | As is |
 | Slide Left | Have | `slide_left` | As is |
 | Slide Right | Have | `slide_right` | As is |
 | Fade In | Have | `fade_in` | As is |
-| Reveal | New |  | Wipe mask across the block |
+| Reveal | Done | `reveal` | Wipe mask across the block |
 | Typewriter | Have | `typewriter` | As is, plus optional cursor |
-| Landing | New |  | Falls, squashes, settles |
-| Snap | New |  | Two-frame overshoot into place |
-| Jump Up | New |  | Per-letter hop |
+| Landing | Done | `landing` | Falls, squashes, settles |
+| Snap | Done | `snap` | Two-frame overshoot into place |
+| Jump Up | Done | `jump_up` | Per-letter hop |
 
 ### Emphasis
 
@@ -212,14 +212,14 @@ Task: [T111](tasks/T111-text-animations-emphasis-and-word-by-word-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Loud | New |  | Strong scale pulse with colour |
-| Emphasize | Tune | `pulse` | Slower, with a highlight sweep |
+| Loud | Done | `loud` | Strong scale pulse with colour |
+| Emphasize | Done | `emphasize` | Slower, with a highlight sweep |
 | Wiggle | Have | `wiggle` | As is |
-| Twitchy | New |  | Stepped random offsets at 12 per second |
+| Twitchy | Done | `twitchy` | Stepped random offsets at 12 per second |
 | Hover | Have | `float` | As is |
-| Seesaw | New |  | Rotation around the centre, eased |
-| Wave | New |  | Per-letter sine offset |
-| Glitchy | New |  | Colour split with slice offsets |
+| Seesaw | Done | `seesaw` | Rotation around the centre, eased |
+| Wave | Done | `wave` | Per-letter sine offset |
+| Glitchy | Done | `glitchy` | Colour split with slice offsets |
 
 ### Word by Word
 
@@ -227,12 +227,12 @@ Task: [T111](tasks/T111-text-animations-emphasis-and-word-by-word-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Karaoke | New |  | Left-to-right fill inside each word |
-| Word Highlight | New |  | Active word changes colour |
-| Highlight Box | New |  | Box moves from word to word |
-| Step by Step | Tune | `word_by_word` | Each word gets its own entry |
-| Speedy | New |  | One word at a time, centred, fast |
-| Headline | New |  | Words slam in, line by line |
+| Karaoke | Done | `karaoke` | Left-to-right fill inside each word |
+| Word Highlight | Done | `word_highlight` | Active word changes colour |
+| Highlight Box | Done | `highlight_box` | Box moves from word to word |
+| Step by Step | Done | `step_by_step` | Each word gets its own entry |
+| Speedy | Done | `speedy` | One word at a time, centred, fast |
+| Headline | Done | `headline` | Words slam in, line by line |
 
 ### Out
 
@@ -240,14 +240,14 @@ Task: [T110](tasks/T110-text-animations-in-and-out-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Bounce Out | New |  | Bounce In reversed |
-| Flicker Out | New |  | Random on/off, then gone |
-| Slide Out | Tune | `slide_out_down` | Direction parameter, no fade |
-| Slide Away | New |  | Travels fully off screen |
-| Vanish | Tune | `fade_out` | Shorter, with slight blur |
-| Fall Apart | New |  | Letters fall with rotation and gravity |
-| Wave Out | New |  | Per-letter wave while fading |
-| Shrink | Tune | `zoom_out` | Scale all the way to zero |
+| Bounce Out | Done | `bounce_out` | Bounce In reversed |
+| Flicker Out | Done | `flicker_out` | Random on/off, then gone |
+| Slide Out | Done | `slide_out` | Direction parameter, no fade |
+| Slide Away | Done | `slide_away` | Travels fully off screen |
+| Vanish | Done | `vanish` | Shorter, with slight blur |
+| Fall Apart | Done | `fall_apart` | Letters fall with rotation and gravity |
+| Wave Out | Done | `wave_out` | Per-letter wave while fading |
+| Shrink | Done | `shrink` | Scale all the way to zero |
 
 **41 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
 
