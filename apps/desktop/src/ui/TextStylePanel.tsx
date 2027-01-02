@@ -7,6 +7,7 @@ import {
   captionText,
   defaultTextStyle,
   fontStack,
+  usesStandIn,
   isHexColor,
   isVisibleHexColor,
   resolveCaptionStyle,
@@ -21,13 +22,19 @@ import { importFontFiles, refreshUserFonts, userFonts, useUserFonts } from "./us
 import { ui, type UiState } from "./uiStore.js";
 import { t } from "./i18n.js";
 
-const FONT_CATEGORIES: Record<string, string> = { display: "Display", sans: "Sans serif", serif: "Serif", mono: "Monospace", handwritten: "Handwritten", slab: "Slab serif" };
+/** The picker's groups, in the order they are shown. */
+const FONT_CATEGORIES: Record<string, () => string> = {
+  sans: () => t("Sans serif"), serif: () => t("Serif"), slab: () => t("Slab serif"), display: () => t("Display"), comic: () => t("Comic"), handwritten: () => t("Handwritten"),
+  script: () => t("Script"), mono: () => t("Typewriter"), retro: () => t("Retro"), blackletter: () => t("Blackletter"), seasonal: () => t("Seasonal"), languages: () => t("Languages"),
+};
+const fontGroupName = (id: string) => FONT_CATEGORIES[id]?.() ?? id;
 const WEIGHTS: Record<number, string> = { 100: "Thin", 200: "Extra Light", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semi Bold", 700: "Bold", 800: "Extra Bold", 900: "Black" };
 const FEATURED_TITLES = new Set(["classic", "headline", "label_pill", "lower_third", "serif_title", "outline_only"]);
 const FEATURED_CAPTIONS = new Set(["clean", "bold", "subtitle", "word_highlight_box", "karaoke", "pop"]);
 const installedFonts = new Map<string, boolean>();
 
 function systemFontAvailable(family: string): boolean {
+  if (usesStandIn(family)) return false;
   const cached = installedFonts.get(family);
   if (cached !== undefined) return cached;
   const ctx = document.createElement("canvas").getContext("2d");
@@ -56,6 +63,7 @@ function FontPicker({ sample, style, onPick, onPickUser }: { sample: string; sty
   const mine = useUserFonts();
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
+  const [group, setGroup] = useState<string | null>(null);
   const listId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -64,7 +72,15 @@ function FontPicker({ sample, style, onPick, onPickUser }: { sample: string; sty
     trigger.current?.focus();
   };
   const words = query.toLowerCase().trim().split(/\s+/);
-  const matches = FONTS.filter((font) => words.every((word) => `${font.name} ${FONT_CATEGORIES[font.category] ?? font.category}`.toLowerCase().includes(word)));
+  const matches = FONTS.filter((font) =>
+    (!group || (font.data.builtIn && font.category === group)) &&
+    // A system font this device does not have is only its stand-in, which is listed under its own name.
+    (font.data.builtIn || font.data.family === style.fontFamily || systemFontAvailable(font.data.family)) &&
+    words.every((word) => `${font.name} ${fontGroupName(font.category)} ${font.category} ${font.tags?.join(" ") ?? ""}`.toLowerCase().includes(word)));
+  const sections = [
+    ...Object.keys(FONT_CATEGORIES).map((id) => ({ id, name: fontGroupName(id), fonts: matches.filter((f) => f.data.builtIn && f.category === id) })),
+    { id: "system", name: t("System fonts · may vary by device"), fonts: matches.filter((f) => !f.data.builtIn) },
+  ].filter((section) => section.fonts.length > 0);
   const myFamilies = [...new Set(mine.map((f) => f.family))].filter((family) => words.every((word) => family.toLowerCase().includes(word)));
   const currentFont = FONTS.find((font) => font.data.family === style.fontFamily);
   const currentFallback = !currentFont?.data.builtIn && !mine.some((f) => f.family === style.fontFamily) && !systemFontAvailable(style.fontFamily);
@@ -104,9 +120,13 @@ function FontPicker({ sample, style, onPick, onPickUser }: { sample: string; sty
       {open && (
         <div id={listId} className="text-style-font-picker">
           <input type="search" aria-label={t("Search fonts")} placeholder={t("Search fonts")} value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
+          <div className="chips">
+            <button type="button" className={group ? "" : "on"} aria-pressed={!group} onClick={() => setGroup(null)}>{t("All")}</button>
+            {Object.keys(FONT_CATEGORIES).map((id) => <button type="button" key={id} className={group === id ? "on" : ""} aria-pressed={group === id} onClick={() => setGroup(id)}>{fontGroupName(id)}</button>)}
+          </div>
           <div className="text-style-font-list">
-            {matches.length === 0 && myFamilies.length === 0 && <p className="muted small" role="status">{t("No matching fonts")}</p>}
-            {(myFamilies.length > 0 || !query) && <div role="group" aria-label={t("Your fonts")}>
+            {matches.length === 0 && (group || myFamilies.length === 0) && <p className="muted small" role="status">{t("No matching fonts")}</p>}
+            {!group && (myFamilies.length > 0 || !query) && <div role="group" aria-label={t("Your fonts")}>
               <div className="section-title">{t("Your fonts")}</div>
               {myFamilies.length === 0 && <p className="muted small text-style-font-hint">{t("Add .ttf, .otf, .woff or .woff2 files. They are kept in the workspace, so exports use them too.")}</p>}
               {myFamilies.map((family) => (
@@ -129,14 +149,12 @@ function FontPicker({ sample, style, onPick, onPickUser }: { sample: string; sty
                 </div>
               ))}
             </div>}
-            {([true, false] as const).map((bundled) => {
-              const fonts = matches.filter((font) => font.data.builtIn === bundled);
-              if (!fonts.length) return null;
+            {sections.map(({ id, name, fonts }) => {
               return (
-                <div key={String(bundled)} role="group" aria-label={bundled ? t("Included fonts") : t("System fonts")}>
-                  <div className="section-title">{bundled ? "Included fonts" : "System fonts · may vary by device"}</div>
+                <div key={id} role="group" aria-label={name}>
+                  <div className="section-title">{name}</div>
                   {fonts.map((font) => {
-                    const fallback = !bundled && !systemFontAvailable(font.data.family);
+                    const fallback = !font.data.builtIn && !systemFontAvailable(font.data.family);
                     return <button type="button" key={font.id} aria-label={`${font.name}${fallback ? ", using fallback" : ""}`} aria-pressed={font.data.family === style.fontFamily} onClick={() => { onPick(font); close(); }}>
                       <span title={fallback ? "This device uses a fallback for this font" : undefined}>{font.name}{fallback && <small>{t("Fallback")}</small>}</span>
                       <ShortSample sample={sample} style={{ fontFamily: fontStack(font.data.family) }} />

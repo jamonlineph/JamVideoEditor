@@ -1571,6 +1571,11 @@ kbd {
 .text-style-font-list button .text-style-sample { font-size: 16px; }
 .text-style-font-list button small { display: block; color: var(--warn); }
 .text-style-font-list .section-title { margin-top: 7px; }
+/* Rows out of sight are not laid out, so their fonts are not loaded until they are scrolled to. */
+.text-style-font-list button { content-visibility: auto; contain-intrinsic-size: auto 34px; }
+.text-style-font, .text-style-font-picker, .text-style-font-list { min-width: 0; }
+.text-style-font-picker .chips { min-width: 0; flex-wrap: nowrap; overflow-x: auto; margin: 6px 0 2px; scrollbar-width: none; }
+.text-style-font-picker .chips button { flex: none; }
 .text-style-control {
   display: grid;
   grid-template-columns: 82px minmax(0, 1fr) 62px;

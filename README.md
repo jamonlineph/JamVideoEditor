@@ -220,7 +220,7 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
   - **Media dock:** import, drag and drop, filters, and audio from `brand/music` and `brand/sfx`; text presets and caption styles; filters, effects, transitions, LUTs and stickers. Every filter, effect, transition, adjust preset and LUT tile shows a preview drawn by the real compositor on built-in sample pictures; hovering a tile animates it (effects sweep in, transitions play, LUTs slide a log/Rec.709 divider).
   - **Viewport:** the WebGL compositor, the same one export uses. It has on-canvas move, scale and rotate handles, which preview live and commit one undo step on release, plus a 10% grid and the transport.
   - **Inspector:** the 43 tool panels filtered to the selected clip, with sliders that commit on release, keyframe diamonds at the playhead, curves, HSL, wheels, effects, captions and text-to-speech. With nothing selected it shows canvas, ripple, brief and transcript actions.
-  - **Titles and captions:** the **Style** inspector has previewed presets, a searchable font picker, and controls for spacing, wrapping, outline, shadow and background. Bebas Neue, Inter, Source Serif 4 and IBM Plex Mono are included for offline editing and export. Caption styles can apply to the current selection or all captions.
+  - **Titles and captions:** the **Style** inspector has previewed presets, a searchable font picker, and controls for spacing, wrapping, outline, shadow and background. 115 open-licence font families, with Greek, Cyrillic and Japanese, are included for offline editing and export. Caption styles can apply to the current selection or all captions.
   - **Timeline:** ruler and beat markers, transitions you drag longer or shorter, scrubbing, lock, mute and hide per track, move, reorder and trim with snapping, moves between the main track and overlays, waveforms, keyframes and transitions, and zoom with Ctrl or Cmd and the wheel.
 - **Playback.** Video frames come from the compositor. The player uses short windows of the engine's audio mix, caches them by the audio inputs, and preloads the next window.
 - **Recording and shortcuts.** A teleprompter, and a voiceover recorder with a dB meter and countdown. Agents can start and stop a take with `startVoiceoverRecording` and `stopVoiceoverRecording`. Five shortcut maps: Edits, CapCut, Premiere Pro, Final Cut Pro and DaVinci Resolve.
@@ -260,7 +260,7 @@ All presets are original to JamCut; no assets are copied from other apps. `npm r
 
 - 34 text presets and 39 caption styles
 - 22 text animations
-- 24 filters and 12 adjust presets
+- 59 filters and 12 adjust presets
 - 16 camera log → Rec.709 LUT entries, plus custom `.cube` files
 - 25 effects and 58 transitions
 - 20 vector stickers and 4 shapes

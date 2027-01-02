@@ -390,6 +390,15 @@ describe("desktop app", () => {
     await app.waitFor(`!!document.querySelector(".inspector .text-style-font-trigger")`);
     await app.eval(`document.querySelector(".text-style-font-trigger").click()`);
     await app.waitFor(`!!document.querySelector('[aria-label="Search fonts"]')`);
+    // About 115 fonts are listed by group; only the ones in view are loaded.
+    expect(await app.eval<number>(`document.querySelectorAll(".text-style-font-list button").length`)).toBeGreaterThan(110);
+    // The row of groups scrolls by itself and does not widen the panel.
+    expect(await app.eval(`(() => { const list = document.querySelector(".text-style-font-list").getBoundingClientRect(); const panel = document.querySelector(".inspector").getBoundingClientRect(); return list.left >= panel.left && list.right <= panel.right + 1; })()`)).toBe(true);
+    await app.eval(clickButton("Blackletter", ".text-style-font-picker .chips"));
+    await app.waitFor(`document.querySelectorAll(".text-style-font-list button").length === 4`);
+    await app.waitFor(`[...document.fonts].some((f) => f.family.includes("Pirata One") && f.status === "loaded")`);
+    expect(await app.eval(`[...document.fonts].filter((f) => /Noto Sans JP|Creepster|VT323/.test(f.family) && f.status !== "unloaded").map((f) => f.family)`)).toEqual([]);
+    await app.eval(clickButton("All", ".text-style-font-picker .chips"));
     await app.eval(`(() => {
       const search = document.querySelector('[aria-label="Search fonts"]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(search, "bebas");

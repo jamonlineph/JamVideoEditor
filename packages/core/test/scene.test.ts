@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BUILTIN_LUT_IDS,
+  FILTERS_CATALOG,
   LUTS_CATALOG,
   builtinLut,
   logEncoder,
@@ -13,6 +14,7 @@ import {
   clipGainAt,
   evaluateScene,
   extractAudio,
+  findCatalogItem,
   frameTimes,
   renderSizeFor,
   resolveColor,
@@ -154,6 +156,32 @@ describe("scene evaluation", () => {
     }).result;
     const layer = evaluateScene(s.state, 1, SIZE).layers.find((l) => l.kind === "adjustment" && l.elementId === adj);
     expect(layer && layer.kind === "adjustment" && layer.color?.grade.temperature).toBe(15);
+  });
+
+  it("adds a filter's split toning, curves and effects at its intensity", () => {
+    const color = (filter?: { id: string; intensity: number }) => ({ ...defaultColor(), filter });
+    const cinematic = FILTERS_CATALOG.find((f) => f.id === "cinematic")!.data;
+    const half = resolveColor(color({ id: "cinematic", intensity: 50 }))!;
+    expect(half.look!.wheels.shadows).toEqual({ hue: cinematic.wheels!.shadows!.hue, intensity: cinematic.wheels!.shadows!.intensity / 2 });
+    // Halfway between a straight line and the filter's curve.
+    expect(half.look!.curves!.luma[1]).toEqual({ x: 0.25, y: 0.225 });
+    expect(half.look!.curves!.red).toEqual([{ x: 0, y: 0 }, { x: 1, y: 1 }]);
+    // The person's own settings stay apart, so undoing the filter brings back exactly what they had.
+    expect(half.wheels).toEqual(defaultColor().wheels);
+    expect(resolveColor(color({ id: "cinematic", intensity: 0 }))).toBeNull();
+    expect(resolveColor(color({ id: "moody", intensity: 100 }))!.look).toBeUndefined();
+
+    const { s, a: clip } = setup();
+    const layerAt = (intensity: number) => {
+      const p = structuredClone(s.state);
+      const el = p.elements[clip] as VideoElement;
+      el.color.filter = { id: "grainy", intensity };
+      el.effects = [{ instanceId: "fx", effectId: "blur", intensity: 100, params: { radius: 5 } }];
+      return evaluateScene(p, 0.5, { width: 1080, height: 1920 }).layers.find((l) => l.kind === "media")!;
+    };
+    expect(layerAt(50).effects.map((e) => [e.effectId, e.intensity])).toEqual([["film_grain", 50], ["blur", 100]]);
+    expect(layerAt(0).effects.map((e) => e.effectId)).toEqual(["blur"]);
+    for (const f of FILTERS_CATALOG) for (const fx of f.data.effects ?? []) expect(findCatalogItem("effects", fx.effectId), f.id).toBeDefined();
   });
 
   it("derives render sizes and frame times", () => {

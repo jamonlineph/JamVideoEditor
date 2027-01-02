@@ -110,13 +110,13 @@ export const colorTools = [
     name: "applyFilter",
     title: "Apply filter",
     category: "color",
-    description: "Apply a filter look (listCatalog kind filters) at intensity 0..100, to one element or to several with elementIds as one undo step; filterId \"none\" removes it.",
+    description: "Apply a filter look (listCatalog kind filters) at intensity 0..100 (default: the one in its catalog data, or 100), to one element or to several with elementIds as one undo step; filterId \"none\" removes it.",
     input: z.object({ elementId: z.string().optional(), elementIds: elementIdsOpt, filterId: z.string(), intensity: z.number().min(0).max(100).optional(), expectedVersion }),
     handler: (a, ctx) => {
       assertCatalogId("filters", a.filterId);
       const ids = resolveElementIds(ctx, a);
       return used(ctx, "filters", a.filterId, mutate(ctx, `Filter ${a.filterId}`, (c) => {
-        for (const id of ids) applyFilter(c, requireElement(c.draft, id), a.filterId, a.intensity ?? 100);
+        for (const id of ids) applyFilter(c, requireElement(c.draft, id), a.filterId, a.intensity);
       }, { expectedVersion: a.expectedVersion }));
     },
   }),

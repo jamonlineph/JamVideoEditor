@@ -3,6 +3,7 @@ import {
   COLOR_GRADE_KEYS,
   EFFECTS_CATALOG,
   FILTERS_CATALOG,
+  filterIntensity,
   LUTS_CATALOG,
   SPEED_PRESETS,
   TEXT_ANIMATIONS,
@@ -320,7 +321,7 @@ export function PanelBody({ id, el, project, playhead, onMain }: { id: string; e
       const f = el.color.filter;
       return (
         <>
-          {f && <Slider reset={100} label={t("Intensity")} value={f.intensity} min={0} max={100} step={1} onPreview={(v) => ui.set({ inspectorDraft: { kind: "filter", elementId, intensity: v } })} onCancel={clearDraft} onCommit={(v) => call("applyFilter", { filterId: f.id, intensity: v })} />}
+          {f && <Slider reset={filterIntensity(f.id)} label={t("Intensity")} value={f.intensity} min={0} max={100} step={1} onPreview={(v) => ui.set({ inspectorDraft: { kind: "filter", elementId, intensity: v } })} onCancel={clearDraft} onCommit={(v) => call("applyFilter", { filterId: f.id, intensity: v })} />}
           <PreviewTiles kind="filter" items={FILTERS_CATALOG} active={f?.id ?? "none"} onPick={(p) => call("applyFilter", { filterId: p })} />
         </>
       );

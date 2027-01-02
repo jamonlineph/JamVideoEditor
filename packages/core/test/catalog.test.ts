@@ -26,7 +26,7 @@ describe("catalog", () => {
 
   it("finds items by other names, search words and group", () => {
     expect(listCatalog("transitions", { query: "Circle out" }).items.map((i) => i.id)).toEqual(["circle_reveal"]);
-    expect(listCatalog("filters", { query: "black and white" }).items.map((i) => i.id)).toEqual(["noir", "silver"]);
+    expect(listCatalog("filters", { query: "black and white" }).items.map((i) => i.id)).toEqual(["graphite", "greyscale", "classic", "tokyo", "noir", "silver"]);
     const item = { id: "a", name: "B", category: "c", group: "Zoom", aliases: ["Push in"], tags: ["hype"], data: {} };
     for (const q of ["zoom", "PUSH", "hype"]) expect(matchesSearch(item, q), q).toBe(true);
     expect(matchesSearch(item, "push in hype")).toBe(false);

@@ -18,8 +18,8 @@ These are original recreations from the written descriptions. Statuses come from
 | Video effects | 148 | 61 | 0 | 5 | 7 | 49 | 87 |
 | Cutout effects | 13 | 13 | 0 | 2 | 0 | 11 | 0 |
 | Transitions | 51 | 49 | 49 | 0 | 0 | 0 | 2 |
-| Filters | 80 | 41 | 0 | 6 | 8 | 27 | 39 |
-| **Total** | **443** | **273** | **49** | **24** | **29** | **171** | **170** |
+| Filters | 80 | 41 | 41 | 0 | 0 | 0 | 39 |
+| **Total** | **443** | **273** | **90** | **18** | **21** | **144** | **170** |
 
 ## Caption styles
 
@@ -519,13 +519,13 @@ Task: [T105](tasks/T105-filters-natural-warm-and-cool-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Simple | New |  | Slight contrast and vibrance |
-| Subtle | New |  | Half-strength Simple |
-| Light | Tune | `bright_airy` | Less lifted shadows |
-| Fresh | New |  | Bright, slight green-blue, clarity |
-| Crisp | Have | `crisp` | As is |
-| Simple warm | New |  | Simple, warm |
-| Simple cool | New |  | Simple, cool |
+| Simple | Done | `simple` | Slight contrast and vibrance |
+| Subtle | Done | `subtle` | Half-strength Simple |
+| Light | Done | `light` | Less lifted shadows |
+| Fresh | Done | `fresh` | Bright, slight green-blue, clarity |
+| Crisp | Done | `crisp` | As is |
+| Simple warm | Done | `simple_warm` | Simple, warm |
+| Simple cool | Done | `simple_cool` | Simple, cool |
 
 ### Warm
 
@@ -533,14 +533,14 @@ Task: [T105](tasks/T105-filters-natural-warm-and-cool-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Toasty | New |  | Amber midtones |
-| Latte | New |  | Beige split tone, low saturation |
-| Honey | Tune | `golden_hour` | Golden highlights |
-| Butter | New |  | Creamy yellow highlights, soft contrast |
-| Amber | New |  | Deep orange |
-| Summer | New |  | Bright, warm, saturated |
-| Sunset | Have | `sunset` | As is |
-| Vintage warm | Tune | `vintage` | Warmer |
+| Toasty | Done | `toasty` | Amber midtones |
+| Latte | Done | `latte` | Beige split tone, low saturation |
+| Honey | Done | `honey` | Golden highlights |
+| Butter | Done | `butter` | Creamy yellow highlights, soft contrast |
+| Amber | Done | `amber` | Deep orange |
+| Summer | Done | `summer` | Bright, warm, saturated |
+| Sunset | Done | `sunset` | As is |
+| Vintage warm | Done | `vintage_warm` | Warmer |
 
 ### Cool
 
@@ -548,12 +548,12 @@ Task: [T105](tasks/T105-filters-natural-warm-and-cool-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Frosty | New |  | Icy highlights |
-| Indigo | New |  | Blue-violet shadows |
-| Denim | New |  | Slate, low contrast |
-| BlueHour | Tune | `night` | Brighter, blue shadows |
-| Boost cool | New |  | Contrast, saturation, cool |
-| Fade cool | New |  | Matte, cool |
+| Frosty | Done | `frosty` | Icy highlights |
+| Indigo | Done | `indigo` | Blue-violet shadows |
+| Denim | Done | `denim` | Slate, low contrast |
+| BlueHour | Done | `blue_hour` | Brighter, blue shadows |
+| Boost cool | Done | `boost_cool` | Contrast, saturation, cool |
+| Fade cool | Done | `fade_cool` | Matte, cool |
 
 ### Film
 
@@ -561,13 +561,13 @@ Task: [T106](tasks/T106-filters-film-vivid-black-white-and-classic-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Cinematic | Tune | `teal_orange` | Softer separation |
-| Vintage | Have | `vintage` | As is |
-| Disposable | New |  | Green shadows, warm flash highlights |
-| Antique | Tune | `sepia` | Less brown, more fade |
-| Grainy | New |  | Grade plus grain |
-| Wash | New |  | Pastel, lifted |
-| Fade | Have | `film_fade` | As is |
+| Cinematic | Done | `cinematic` | Softer separation |
+| Vintage | Done | `vintage` | As is |
+| Disposable | Done | `disposable` | Green shadows, warm flash highlights |
+| Antique | Done | `antique` | Less brown, more fade |
+| Grainy | Done | `grainy` | Grade plus grain |
+| Wash | Done | `wash` | Pastel, lifted |
+| Fade | Done | `film_fade` | As is |
 
 ### Vivid
 
@@ -575,11 +575,11 @@ Task: [T106](tasks/T106-filters-film-vivid-black-white-and-classic-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Boost | Tune | `punchy` | Less clarity |
-| Vibrant | Have | `vivid` | As is |
-| Lively | New |  | Bright, colourful |
-| Hyper | New |  | Strong saturation and contrast |
-| Euphoria | New |  | Purple and teal split tone, glow |
+| Boost | Done | `boost` | Less clarity |
+| Vibrant | Done | `vivid` | As is |
+| Lively | Done | `lively` | Bright, colourful |
+| Hyper | Done | `hyper` | Strong saturation and contrast |
+| Euphoria | Done | `euphoria` | Purple and teal split tone, glow |
 
 ### Black & White
 
@@ -587,11 +587,11 @@ Task: [T106](tasks/T106-filters-film-vivid-black-white-and-classic-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Graphite | New |  | Matte grey |
-| Greyscale | New |  | Neutral conversion |
-| Classic | Tune | `silver` | Balanced contrast |
-| Ink | Have | `noir` | As is |
-| Tokyo | New |  | Hard contrast, crushed blacks |
+| Graphite | Done | `graphite` | Matte grey |
+| Greyscale | Done | `greyscale` | Neutral conversion |
+| Classic | Done | `classic` | Balanced contrast |
+| Ink | Done | `noir` | As is |
+| Tokyo | Done | `tokyo` | Hard contrast, crushed blacks |
 
 ### Classic IG Looks
 
@@ -599,8 +599,8 @@ Task: [T106](tasks/T106-filters-film-vivid-black-white-and-classic-groups.md)
 
 | Item | Status | From | How |
 |---|---|---|---|
-| Oslo | New |  | Bright, clean, airy |
-| Paris | New |  | Soft, bright, slight smoothing |
-| Jakarta | New |  | Warm, crisp contrast |
+| Oslo | Done | `oslo` | Bright, clean, airy |
+| Paris | Done | `paris` | Soft, bright, slight smoothing |
+| Jakarta | Done | `jakarta` | Warm, crisp contrast |
 
 **39 more** exist in Edits with no published names. They are covered by JamCut originals, proposed in tasks T121 and T122.
