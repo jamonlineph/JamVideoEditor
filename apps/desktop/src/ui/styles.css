@@ -1465,7 +1465,7 @@ kbd {
 }
 .field {
   display: grid;
-  grid-template-columns: 96px 1fr 46px;
+  grid-template-columns: 96px minmax(0, 1fr) 46px;
   align-items: center;
   gap: 8px;
   margin: 7px 0;
@@ -1480,8 +1480,10 @@ kbd {
   text-align: right;
 }
 .field.wide {
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: 96px minmax(0, 1fr);
 }
+/* A slider's own width is wider than its column on narrow panels, which pushed the value off the edge. */
+.field > input, .field > select { width: 100%; min-width: 0; }
 .section-title {
   font-size: 11px;
   text-transform: uppercase;
@@ -2026,6 +2028,7 @@ button.inspector-selection-name {
 }
 .lane .tr {
   position: absolute;
+  z-index: 3;
   top: 0;
   bottom: 0;
   min-height: 0;
@@ -2035,6 +2038,32 @@ button.inspector-selection-name {
   cursor: pointer;
   background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.25) 0 4px, transparent 4px 8px);
 }
+.tr-length {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg);
+  font-size: 11px;
+  pointer-events: none;
+}
+/* Both ends of a transition: shown under the mouse, and on the one that was tapped. */
+.tr-end {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 8px;
+  margin-left: -4px;
+  z-index: 5;
+  border-radius: 3px;
+  background: linear-gradient(var(--bg), var(--bg)) center / 2px 14px no-repeat var(--select);
+  cursor: ew-resize;
+  touch-action: none;
+  opacity: 0;
+}
+.tr-end:hover, .tr-end.on, .tr:hover + .tr-end, .tr:hover + .tr-end + .tr-end { opacity: 1; }
 .lane .tr:hover {
   border-color: var(--select);
   background: repeating-linear-gradient(135deg, rgb(255 122 140 / 40%) 0 4px, transparent 4px 8px);
@@ -2770,6 +2799,13 @@ button.inspector-selection-name {
     width: 12px;
     background: linear-gradient(var(--bg), var(--bg)) center / 2px 16px no-repeat var(--select);
   }
+  /* A finger needs more room than the handle shows: it reaches outward, away from the other end. */
+  /* Above the trim handles of a selected clip, which would otherwise take every tap meant for it. */
+  .lane .tr { z-index: 5; }
+  .tr-end:not(.on) { display: none; }
+  .tr-end::after { content: ""; position: absolute; top: -3px; bottom: -3px; width: 44px; }
+  .tr-end.l::after { right: 0; }
+  .tr-end.r::after { left: 0; }
   .touch-trim.l::after { right: 18px; border-radius: 6px 0 0 6px; }
   .touch-trim.r::after { left: 18px; border-radius: 0 6px 6px 0; }
 }

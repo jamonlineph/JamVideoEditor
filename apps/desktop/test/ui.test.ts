@@ -258,6 +258,35 @@ describe("desktop app", () => {
     await app.call("addTransition", { fromElementId: first, type: "none" });
   });
 
+  it("drags a transition longer as one undo step, and puts it on every cut", async () => {
+    const [first] = await mainIds();
+    await app.call("addTransition", { fromElementId: first, type: "pan_left", durationSeconds: 0.2, params: { blur: 40 } });
+    const length = () => app.eval<number>(`window.jamcut.live.state.project.transitions.find((x) => x.fromElementId === ${JSON.stringify(first)})?.durationSeconds ?? 0`);
+    await app.waitFor(`!!document.querySelector(".tr-end.r")`);
+    await app.eval(`document.querySelector(".tr-end.r").scrollIntoView({ inline: "center" }); 0`);
+    const at = await app.eval<{ x: number; y: number }>(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.querySelector(".tr-end.r").getBoundingClientRect())`);
+    const version = await app.eval<number>(`window.jamcut.live.state.version`);
+    const mouse = (type: string, x: number) => app.cdp("Input.dispatchMouseEvent", { type, x, y: at.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await mouse("mousePressed", at.x);
+    for (const d of [4, 8, 12]) await mouse("mouseMoved", at.x + d);
+    await app.waitFor(`!!document.querySelector(".tr-length")`);
+    expect(await length()).toBe(0.2);
+    await mouse("mouseReleased", at.x + 12);
+    await expect.poll(length).toBeGreaterThan(0.21);
+    expect(await app.eval<number>(`window.jamcut.live.state.version`)).toBe(version + 1);
+    expect(await app.eval(`window.jamcut.live.state.project.transitions[0].params.blur`)).toBe(40);
+    await app.call("undo");
+    await expect.poll(length).toBe(0.2);
+
+    await app.call("setSelection", { elementIds: [first] });
+    await app.waitFor(`[...document.querySelectorAll(".inspector button")].some((b) => b.textContent === "Apply to all cuts")`);
+    expect(await app.eval(clickButton("Apply to all cuts", ".inspector"))).toBe(true);
+    const cuts = (await mainIds()).length - 1;
+    await expect.poll(() => app.eval<number>(`window.jamcut.live.state.project.transitions.filter((x) => x.type === "pan_left" && x.params?.blur === 40).length`)).toBe(cuts);
+    await app.call("undo");
+    await app.call("addTransition", { fromElementId: first, type: "none" });
+  });
+
   it("changes several selected clips as one undo step", async () => {
     const before = await project();
     const ids = Object.values(before.elements).filter((e) => "opacity" in e).map((e) => e.id as string);

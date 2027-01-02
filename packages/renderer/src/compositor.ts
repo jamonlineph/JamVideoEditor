@@ -159,11 +159,45 @@ function transitionUniforms(layer: TransitionLayer): [number, number, number, nu
     case "zoom_in":
     case "zoom_out":
       return [pct("amount"), 0, 0, 0];
+    case "exposure":
+    case "flare":
+    case "swirl":
+    case "datamosh":
+    case "morph":
+    case "ripple":
+    case "rotate_warp":
+      return [pct("amount"), 0, 0, 0];
+    case "horizontal_stretch":
+    case "vertical_stretch":
+      return [pct("amount"), layer.type === "vertical_stretch" ? 1 : 0, 0, 0];
+    case "light_wipe":
+    case "scanner_horizontal":
+    case "scanner_vertical":
+      return [angle, pct("glow"), 0, 0];
+    case "flicker":
+      return [Math.round(get("flashes")), 0, 0, 0];
+    case "checkerboard":
+      return [Math.round(get("tiles")), 0, 0, 0];
+    case "pixel":
+      return [pct("size"), 0, 0, 0];
+    case "pan_around":
+      return [pct("blur") * 0.3, 0, 0, 0];
+    case "circle_in":
+      return [pct("softness") / 2, 1, 1, 0];
+    case "oval_in":
+    case "oval_out":
+      return [pct("softness") / 2, 1.7, layer.type === "oval_in" ? 1 : 0, 0];
+    case "clock_wipe":
+      return [pct("softness") / 2, 0, 0, 0];
     case "spin":
       return [get("turns"), pct("amount"), 0, 0];
     case "circle_reveal":
       return [pct("softness") / 2, 0, 0, 0];
     case "wipe_left":
+    case "wipe_right":
+    case "wipe_up":
+    case "wipe_down":
+    case "reveal":
       return [angle, pct("softness") / 2, 0, 0];
     case "whip_pan":
       // 50 is the blur it always had: an eighth of the move.

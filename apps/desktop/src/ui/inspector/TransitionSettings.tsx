@@ -5,7 +5,7 @@ import { run, Select, Slider } from "./controls.js";
 /** What the transition after a clip lets you adjust: its length, its own settings and how it moves. */
 export function TransitionSettings({ transition: tr }: { transition: Transition }) {
   const change = (args: Record<string, unknown>) => run("addTransition", { fromElementId: tr.fromElementId, type: tr.type, durationSeconds: tr.durationSeconds, ...args });
-  const names: Record<string, string> = { angle: t("Direction"), softness: t("Softness"), amount: t("Amount"), blur: t("Blur"), turns: t("Turns"), shake: t("Shake"), ripple: t("Ripple") };
+  const names: Record<string, string> = { angle: t("Direction"), softness: t("Softness"), amount: t("Amount"), blur: t("Blur"), turns: t("Turns"), shake: t("Shake"), ripple: t("Ripple"), glow: t("Glow"), size: t("Size"), tiles: t("Tiles"), flashes: t("Flashes") };
   const item = TRANSITIONS_CATALOG.find((i) => i.id === tr.type);
   const settings = item?.settings ?? [];
   // How it moves when nothing was chosen. "" in the list stands for a plain ease in and out.
@@ -36,7 +36,10 @@ export function TransitionSettings({ transition: tr }: { transition: Transition 
           change({ easing: chosen === usual ? null : chosen });
         }}
       />
-      <button onClick={() => run("addTransition", { fromElementId: tr.fromElementId, type: "none" })}>{t("Remove")}</button>
+      <div className="row" style={{ margin: "10px 0 12px" }}>
+        <button onClick={() => run("addTransition", { everyCut: true, type: tr.type, durationSeconds: tr.durationSeconds, params: tr.params, easing: tr.easing ?? null })}>{t("Apply to all cuts")}</button>
+        <button onClick={() => run("addTransition", { fromElementId: tr.fromElementId, type: "none" })}>{t("Remove")}</button>
+      </div>
     </>
   );
 }

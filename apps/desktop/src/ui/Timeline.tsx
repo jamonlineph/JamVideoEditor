@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { compositionDuration, isAudioKind, mainTrack, MARKER_COLORS, sequenceProject, type Element, type Marker, type Project, type Track } from "@jamcut/core";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { compositionDuration, dragTransitionLimit, isAudioKind, mainTrack, MARKER_COLORS, MIN_TRANSITION_SECONDS, sequenceProject, type Element, type Marker, type Project, type Track, type Transition } from "@jamcut/core";
 import { additiveClick, live, useLive } from "./live.js";
 import { droppedPaths } from "./Dock.js";
 import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
@@ -64,6 +64,7 @@ type Drag =
   | { kind: "move"; id: string; startX: number; startY: number; origStart: number; dx: number; laneId: string; moved: boolean; held?: boolean }
   | { kind: "slip"; id: string; startX: number; dx: number }
   | { kind: "trim"; id: string; side: "l" | "r"; startX: number; dx: number }
+  | { kind: "transition"; id: string; side: "l" | "r"; startX: number; dx: number }
   | { kind: "scrub" };
 
 export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => void; phone?: boolean }) {
@@ -84,6 +85,8 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
   const trackHeads = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ left: 0, right: 800 });
   const [drag, setDragState] = useState<Drag | null>(null);
+  // The transition that was tapped last: on touch screens only that one shows its ends.
+  const [activeTransition, setActiveTransition] = useState<string | null>(null);
   // Pointer handlers read the ref: several events can arrive before React re-renders.
   const dragRef = useRef<Drag | null>(null);
   const setDrag = (d: Drag | null) => {
@@ -199,6 +202,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
   }, []);
 
   const select = (id: string, additive: boolean) => {
+    setActiveTransition(null);
     if (inCompound) {
       const next = additive ? (innerSelection.includes(id) ? innerSelection.filter((x) => x !== id) : [...innerSelection, id]) : [id];
       ui.set({ innerSelection: next });
@@ -209,6 +213,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     void live.call("setSelection", { elementIds: next }).catch(() => {});
   };
   const clearSelection = () => {
+    setActiveTransition(null);
     if (inCompound) ui.set({ innerSelection: [] });
     else void live.call("setSelection", { elementIds: [] }).catch(() => {});
   };
@@ -231,6 +236,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     if (!drag) return;
     if (drag.kind === "scrub") return onSeek(timeAt(e.clientX));
     const dx = e.clientX - drag.startX;
+    if (drag.kind === "transition") return setDrag({ ...drag, dx });
     const el = project.elements[drag.id];
     if (drag.kind === "slip") {
       setDrag({ ...drag, dx });
@@ -276,6 +282,12 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
     setDrag(null);
     setSnapX(null);
     if (!d || d.kind === "scrub") return;
+    if (d.kind === "transition") {
+      const tr = project.transitions.find((x) => x.id === d.id);
+      const seconds = tr && draggedLength(project, tr, d, pps);
+      if (tr && seconds && Math.abs(d.dx) >= 2 && Math.abs(seconds - tr.durationSeconds) > 0.001) void live.run("addTransition", { fromElementId: tr.fromElementId, type: tr.type, durationSeconds: seconds });
+      return;
+    }
     const el = project.elements[d.id];
     if (!el) return;
     if (d.kind === "slip") {
@@ -583,7 +595,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                 {t.elementIds.map((id) => {
                   const el = project.elements[id];
                   if (!el || (!(drag && "id" in drag && drag.id === id) && !inRange(el.start, el.start + el.duration))) return null;
-                  return <Clip key={id} el={el} project={project} pps={pps} selected={selection.has(id)} drag={drag && "id" in drag && drag.id === id ? drag : null} onContextMenu={(e) => {
+                  return <Clip key={id} el={el} project={project} pps={pps} selected={selection.has(id)} resizingTransition={project.transitions.some((x) => x.id === activeTransition && x.fromElementId === id)} drag={drag && "id" in drag && drag.id === id ? drag : null} onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
                     // Android also sends this while a finger is held; letting go opens the menu then.
@@ -621,22 +633,37 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                     const from = project.elements[tr.fromElementId];
                     if (!from) return null;
                     const cut = from.start + from.duration;
-                    if (!inRange(cut - tr.durationSeconds / 2, cut + tr.durationSeconds / 2)) return null;
+                    const resizing = drag?.kind === "transition" && drag.id === tr.id ? drag : null;
+                    const seconds = resizing ? draggedLength(project, tr, resizing, pps) : tr.durationSeconds;
+                    if (!resizing && !inRange(cut - seconds / 2, cut + seconds / 2)) return null;
+                    const width = Math.max(12, seconds * pps);
+                    const grab = (side: "l" | "r") => (
+                      <TransitionEnd side={side} active={(activeTransition === tr.id && selection.has(tr.fromElementId)) || !!resizing} x={cut * pps + (side === "l" ? -width / 2 : width / 2)} onGrab={(e) => {
+                        capturePointer(scroller.current!, e.pointerId);
+                        setDrag({ kind: "transition", id: tr.id, side, startX: e.clientX, dx: 0 });
+                      }} />
+                    );
                     return (
+                      <Fragment key={tr.id}>
                       <button
-                        key={tr.id}
                         type="button"
                         className="tr"
                         aria-label={`${tr.type} transition`}
-                        title={`${tr.type} ${tr.durationSeconds.toFixed(2)}s`}
-                        style={{ position: "absolute", top: 3, bottom: 3, left: (cut - tr.durationSeconds / 2) * pps, width: Math.max(12, tr.durationSeconds * pps), zIndex: 3 }}
+                        title={`${tr.type} ${seconds.toFixed(2)}s`}
+                        style={{ position: "absolute", top: 3, bottom: 3, left: cut * pps - width / 2, width }}
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={() => {
+                          setActiveTransition(tr.id);
                           void live.call("setSelection", { elementIds: [from.id] }).catch(() => {});
                           openPanel(from.type, "transitions");
                           showInspector();
                         }}
-                      />
+                      >
+                        {resizing && <span className="tr-length">{seconds.toFixed(2)}s</span>}
+                      </button>
+                      {!t.locked && !inCompound && grab("l")}
+                      {!t.locked && !inCompound && grab("r")}
+                      </Fragment>
                     );
                   })}
               </div>
@@ -668,6 +695,29 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
   );
 }
 
+/** One end of a transition, to drag it longer or shorter. */
+function TransitionEnd({ side, active, x, onGrab }: { side: "l" | "r"; active: boolean; x: number; onGrab: (e: React.PointerEvent) => void }) {
+  return (
+    <div
+      className={`tr-end ${side}${active ? " on" : ""}`}
+      title={t("Drag to change the length")}
+      style={{ left: x }}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        if (e.button === 0) onGrab(e);
+      }}
+    />
+  );
+}
+
+/** How long a transition is while one of its ends is dragged. It stays centred on the cut, so both ends move. */
+function draggedLength(project: Project, tr: Transition, drag: { side: "l" | "r"; dx: number }, pps: number): number {
+  const [from, to] = [project.elements[tr.fromElementId], project.elements[tr.toElementId]];
+  if (!from || !to) return tr.durationSeconds;
+  const wanted = tr.durationSeconds + ((drag.side === "r" ? 2 : -2) * drag.dx) / pps;
+  return Math.max(MIN_TRANSITION_SECONDS, Math.min(dragTransitionLimit(project, from, to, tr.durationSeconds), wanted));
+}
+
 function TimelinePlayhead({ scroller, pps, fps }: { scroller: RefObject<HTMLDivElement | null>; pps: number; fps: number }) {
   const marker = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
@@ -693,7 +743,7 @@ function TimelinePlayhead({ scroller, pps, fps }: { scroller: RefObject<HTMLDivE
   return <div className="playhead" ref={marker}><span className="playhead-time" ref={label} /></div>;
 }
 
-function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }: { el: Element; project: Project; pps: number; selected: boolean; drag: Drag | null; onPointerDown: (e: React.PointerEvent, kind: "body" | "l" | "r") => void; onContextMenu: (e: React.MouseEvent) => void }) {
+function Clip({ el, project, pps, selected, resizingTransition, drag, onPointerDown, onContextMenu }: { el: Element; project: Project; pps: number; selected: boolean; resizingTransition: boolean; drag: Drag | null; onPointerDown: (e: React.PointerEvent, kind: "body" | "l" | "r") => void; onContextMenu: (e: React.MouseEvent) => void }) {
   let left = el.start * pps;
   let width = el.duration * pps;
   if (drag?.kind === "move" && drag.moved) left += drag.dx;
@@ -712,6 +762,8 @@ function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }
   const isMulticam = el.type === "video" && !!el.multicam;
   // Finger-sized trim handles reach past the clip's ends, so a short clip still has a middle to hold.
   const inner = Math.min(18, width / 3);
+  // One set of handles at a time: a tapped transition shows its own instead.
+  const trimmable = selected && !resizingTransition;
   return (
     <>
     <div
@@ -759,8 +811,8 @@ function Clip({ el, project, pps, selected, drag, onPointerDown, onContextMenu }
       <div className="trim l" onPointerDown={(e) => onPointerDown(e, "l")} />
       <div className="trim r" onPointerDown={(e) => onPointerDown(e, "r")} />
     </div>
-    {selected && <div className="touch-trim l" style={{ left: Math.max(0, left + inner - 44) }} onPointerDown={(e) => onPointerDown(e, "l")} />}
-    {selected && <div className="touch-trim r" style={{ left: left + width - inner }} onPointerDown={(e) => onPointerDown(e, "r")} />}
+    {trimmable && <div className="touch-trim l" style={{ left: Math.max(0, left + inner - 44) }} onPointerDown={(e) => onPointerDown(e, "l")} />}
+    {trimmable && <div className="touch-trim r" style={{ left: left + width - inner }} onPointerDown={(e) => onPointerDown(e, "r")} />}
     </>
   );
 }

@@ -52,4 +52,9 @@ export const TRANSITION_RECIPES: Record<string, EffectRecipe> = {
     frames: before(1 / 15),
     passes: [{ effect: "pass.echo", params: { blend: "mix", fade: 0.3 }, envelopes: [{ target: "strength", mode: "loop", seconds: 1, from: 0, to: 1 }] }],
   },
+  // Real motion leaves a trail in both clips; the shader then drags it along in blocks.
+  datamosh: {
+    frames: before(1 / 15).slice(0, 4),
+    passes: [{ effect: "pass.echo", params: { blend: "mix", fade: 0.3 }, envelopes: [{ target: "strength", mode: "loop", seconds: 1, from: 0, to: 1 }] }],
+  },
 };

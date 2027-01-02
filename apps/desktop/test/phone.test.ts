@@ -78,6 +78,20 @@ describe("screen sizes", () => {
     await app.tap(".timeline .bar button", "Split at playhead");
     await until("the split", async () => (await clips()).filter((c) => c.type === "video").length === 2);
 
+    // Tap the transition on that cut, close its settings, and pull one end with a finger.
+    const main = (await clips()).filter((c) => c.type === "video").sort((a, b) => a.start - b.start);
+    await app.call("addTransition", { fromElementId: main[0].id, type: "dissolve", durationSeconds: 0.2 });
+    await app.waitFor(`!!document.querySelector(".lane .tr")`);
+    expect(await app.eval(`getComputedStyle(document.querySelector(".tr-end")).display`)).toBe("none");
+    await app.tap(".lane .tr");
+    await app.waitFor(`!!document.querySelector(".tr-end.on")`);
+    await app.tap(".sheet-close");
+    const end = await rect(".tr-end.r");
+    await app.touch([{ from: [end.x + 25, end.y + 20], to: [end.x + 45, end.y + 20] }]);
+    await until("the longer transition", () => app.eval<boolean>(`window.jamcut.live.state.project.transitions[0].durationSeconds > 0.25`));
+    await app.call("undo");
+    expect(await app.eval(`window.jamcut.live.state.project.transitions[0].durationSeconds`)).toBe(0.2);
+
     // Text, from the panel that rises over the timeline while the preview stays in view.
     await tool("Done");
     await tool("Text");

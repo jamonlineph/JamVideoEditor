@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ipcRenderer } from "electron";
 import { EditorIcon } from "./EditorIcon.js";
-import { useLive, WEB } from "./live.js";
+import { live, useLive, WEB } from "./live.js";
 import { t } from "./i18n.js";
 
 interface McpConnection {
@@ -81,7 +81,10 @@ export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
   async function newToken() {
     setReplacing("busy");
     try {
+      const before = live.connections;
       await replaceToken();
+      // The engine answers first and disconnects this window after. Until it is back, a press anywhere would be lost.
+      await live.reconnected(before);
       setStatus(t("The token was replaced. Copy the setup again into each AI tool you use."));
       setAttempt((value) => value + 1);
     } catch {
