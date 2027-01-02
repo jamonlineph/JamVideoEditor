@@ -177,7 +177,8 @@ describe("frame server", () => {
     host.undo("t");
   });
 
-  it("draws every catalog effect and transition without skipping any", async () => {
+  // About 90 pictures, and more with every new look: CI machines without a GPU need around 25 seconds.
+  it("draws every catalog effect and transition without skipping any", { timeout: 120_000 }, async () => {
     // A busy picture (test pattern) so every effect has something to change.
     const imp = await host.importMedia([m.clipB]);
     const busy = host.mutate("busy", "t", (c) => addMediaToTimeline(c, c.draft.media[imp.assets[0].id], { index: 0 }).id).result;
