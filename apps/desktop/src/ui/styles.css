@@ -3092,3 +3092,6 @@ button.inspector-selection-name {
 .speaker-dot.s4 { background: #f59e0b; }
 .speaker-dot.s5 { background: #a855f7; }
 .speaker-dot.s6 { background: #14b8a6; }
+
+.flash-warning { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 8px; font-size: 12px; line-height: 1.4; }
+.flash-warning svg { flex: none; color: var(--warn); }

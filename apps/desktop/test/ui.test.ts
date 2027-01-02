@@ -314,6 +314,26 @@ describe("desktop app", () => {
     await app.call("addTransition", { fromElementId: first, type: "none" });
   });
 
+  it("names an effect's settings, sets its length and warns about fast flashing", async () => {
+    const [first] = await mainIds();
+    const before = await app.eval<number>(`window.jamcut.live.state.project.elements[${JSON.stringify(first)}].effects?.length ?? 0`);
+    await app.call("applyEffect", { elementId: first, effectId: "fade_in" });
+    await app.call("applyEffect", { elementId: first, effectId: "strobe" });
+    await app.call("setSelection", { elementIds: [first] });
+    expect(await app.eval(clickButton("Effects", ".inspector-tabs"))).toBe(true);
+    await app.waitFor(`document.querySelector(".panel-list")?.textContent.includes("Effects")`);
+    await app.eval(clickButton("Effects", ".panel-list"));
+    await app.waitFor(`[...document.querySelectorAll(".inspector .field label")].some((l) => l.textContent === "Per second")`);
+    const fx = (id: string) => `window.jamcut.live.state.project.elements[${JSON.stringify(first)}].effects?.find((x) => x.effectId === "${id}")`;
+    expect(await app.eval(setSlider("Length (s)", 1.5))).toBe(true);
+    await app.waitFor(`${fx("fade_in")}?.params.length === 1.5`);
+    expect(await app.eval<boolean>(`!!document.querySelector(".flash-warning")`)).toBe(false);
+    expect(await app.eval(setSlider("Per second", 8))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".flash-warning")`);
+    for (let i = 0; i < 4; i++) await app.call("undo", {});
+    await app.waitFor(`(window.jamcut.live.state.project.elements[${JSON.stringify(first)}].effects?.length ?? 0) === ${before}`);
+  });
+
   it("changes several selected clips as one undo step", async () => {
     const before = await project();
     const ids = Object.values(before.elements).filter((e) => "opacity" in e).map((e) => e.id as string);
@@ -458,6 +478,14 @@ describe("desktop app", () => {
     await expect.poll(async () => (await gradient())?.colors.length).toBe(2);
     await app.eval(toggle);
     await expect.poll(async () => (await gradient()) ?? null).toBe(null);
+
+    // Small drawings at the corners, from their list.
+    await app.eval(`(() => {
+      const select = document.querySelector("#text-style-accents");
+      select.value = "hearts";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await app.waitFor(`window.jamcut.live.state.project.elements[${titleId}].style.accents?.type === "hearts"`);
 
     // Renaming the clip from the top of the inspector.
     await app.eval(`document.querySelector(".inspector-selection-name").click()`);

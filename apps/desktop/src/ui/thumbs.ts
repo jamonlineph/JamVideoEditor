@@ -12,6 +12,7 @@ import {
   builtinLut,
   createProject,
   logEncoder,
+  EFFECT_RECIPES,
   evaluateScene,
   mainTrack,
   randomIds,
@@ -56,6 +57,25 @@ const PREVIEW_PARAMS: Record<string, Record<string, number>> = {
 
 /** Effects that move over time: their still is taken at the moment they show most. */
 const ANIMATED = new Set(["flash", "zoom_pulse", "shake", "glitch", "light_leak", "vhs", "film_grain"]);
+/** Recipes and when to look at them: entrances early, exits at the clip's end. */
+const categoryOf = new Map(EFFECTS_CATALOG.map((e) => [e.id, e.category]));
+const SAMPLE_SECONDS = 4;
+function momentOf(id: string): number | null {
+  if (!EFFECT_RECIPES[id] || ANIMATED.has(id)) return null;
+  if (id === "flash_pop") return 0.15;
+  if (id === "spin_in") return 0.3;
+  if (id === "grid_expand" || id === "stack_collapse") return 0.35;
+  if (categoryOf.get(id) === "entrance") return 0.25;
+  if (id === "bw_fade") return SAMPLE_SECONDS - 0.45;
+  if (categoryOf.get(id) === "exit") return SAMPLE_SECONDS - 0.25;
+  // The tops of the slow pulses; the picture between two flashes; and everything that builds up, built up.
+  if (id === "light_pulse" || id === "flare" || id === "grid_zoom") return 2;
+  if (id === "blackout") return 0.8;
+  if (id === "strobe") return 0.1;
+  return 3;
+}
+/** The stretch of the clip a hovered tile plays, over and over. */
+const stretchOf = (id: string): [number, number] => (categoryOf.get(id) === "entrance" ? [0, 1.5] : categoryOf.get(id) === "exit" ? [SAMPLE_SECONDS - 1.5, 1.5] : [0, SAMPLE_SECONDS]);
 
 type Pixels = Uint8ClampedArray;
 
@@ -266,7 +286,7 @@ function resources(e: Engine): SceneResources {
 function renderFrame(e: Engine, kind: PreviewKind, id: string, amount: number, seconds: number) {
   const s = e.session;
   const mark = s.history().undo.length;
-  let time = Math.min(3.5, Math.max(0.05, seconds));
+  let time = Math.min(SAMPLE_SECONDS - 0.03, Math.max(0.05, seconds));
   const source = kind === "lut" && id !== "none" ? "med_preview_log" : kind === "effect" && id === "denoise" ? "med_preview_noisy" : null;
   e.logTexture = kind === "lut" ? (encodedFor(e, id)?.tex ?? null) : null;
   try {
@@ -366,6 +386,7 @@ export function thumbnail(kind: PreviewKind, id: string): Promise<string | null>
     let amount = kind === "transition" ? (id === "flash" ? 0.35 : 0.45) : 1;
     if (kind === "effect" && id === "flash") amount = 0.55; // half-way into the flash, not a white frame
     else if (kind === "effect" && TRAILS[id]) seconds = -1;
+    else if (kind === "effect" && momentOf(id) !== null) seconds = momentOf(id)!;
     else if (kind === "effect" && ANIMATED.has(id)) {
       // Pick the moment the effect shows most (glitches, leaks and grain come and go).
       const read = () => {
@@ -409,6 +430,7 @@ export function drawHoverFrame(kind: PreviewKind, id: string, elapsedSeconds: nu
     const phase = (elapsedSeconds % 2.2) / 2.2;
     amount = Math.min(1, Math.max(0, (phase - 0.15) / 0.65));
   } else if (kind === "lut") split = 0.5 - 0.42 * Math.cos(elapsedSeconds * 1.6);
+  else if (kind === "effect" && momentOf(id) !== null) seconds = stretchOf(id)[0] + (elapsedSeconds % stretchOf(id)[1]);
   else if (kind === "effect" && (ANIMATED.has(id) || TRAILS[id])) seconds = 0.2 + (elapsedSeconds % 3.2);
   else amount = 0.5 - 0.5 * Math.cos(elapsedSeconds * 2.4);
   compose(e, kind, id, amount, seconds, split);

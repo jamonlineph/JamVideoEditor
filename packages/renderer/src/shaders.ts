@@ -294,6 +294,9 @@ vec2 shortUv() { return uTexel / max(uTexel.x, uTexel.y); }
 // BT.709 chroma (Cb, Cr) of a non-premultiplied color, and back.
 vec2 toCbCr(vec3 p) { return vec2(dot(p, vec3(-0.1146, -0.3854, 0.5)), dot(p, vec3(0.5, -0.4542, -0.0458))); }
 vec3 fromYCbCr(float y, vec2 cc) { return vec3(y + 1.5748 * cc.y, y - 0.1873 * cc.x - 0.4681 * cc.y, y + 1.8556 * cc.x); }
+vec2 mirrored(vec2 q) { return 1.0 - abs(1.0 - mod(q, 2.0)); }
+// Fixed per pixel, 0..1: hides the steps of a wide blur.
+float dither() { return fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))); }
 vec4 sampleOr(vec2 uv, vec4 outside) {
   return (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) ? outside : texture(uTex, uv);
 }
@@ -448,7 +451,7 @@ void main() {
       else if (uParams2.x > 0.5) q = fract(q);
       c = texture(uTex, q);
     }
-#elif EFFECT_TYPE == 31 // reveal: progress, shape 0 line, 1 circle, 2 clock, 3 noise; radians, softness
+#elif EFFECT_TYPE == 31 // reveal: progress, shape 0 line, 1 circle, 2 clock, 3 noise, 4 iris; radians, softness
     vec2 p = (vUv - 0.5) * vec2(aspect(), 1.0);
     float d; // 0 where the reveal starts .. 1 where it ends
     if (uParams.y < 0.5) {
@@ -457,7 +460,12 @@ void main() {
       d = dot(p, dir) / reach * 0.5 + 0.5;
     } else if (uParams.y < 1.5) d = length(p) / (0.5 * length(vec2(aspect(), 1.0)));
     else if (uParams.y < 2.5) d = fract((atan(p.x, -p.y) - uParams.z) / TAU + 1.0);
-    else d = valueNoise(vUv * vec2(aspect(), 1.0) * 9.0);
+    else if (uParams.y < 3.5) d = valueNoise(vUv * vec2(aspect(), 1.0) * 9.0);
+    else {
+      // Six blades around an opening that turns as they part.
+      float a = mod(atan(p.y, p.x) - uParams.z, TAU / 6.0) - TAU / 12.0;
+      d = length(p) * cos(a) / (0.5 * length(vec2(aspect(), 1.0)));
+    }
     float soft = max(uParams.w, 0.002);
     float shown = 1.0 - smoothstep(0.0, soft, d - uParams.x * (1.0 + soft) + soft);
     c *= mix(1.0, shown, uAmount);
@@ -500,6 +508,268 @@ void main() {
     }
     vec3 light = uParams2.rgb * min(glow, 1.0) * uAmount * c.a;
     c.rgb = min(c.rgb + light - c.rgb * light / max(c.a, 1e-4), vec3(c.a));
+#elif EFFECT_TYPE == 40 // tone: exposure stops, contrast, saturation, hue rad; params2 = lift, warmth
+    vec3 rgb = unpremul(c) * exp2(uParams.x);
+    float l = dot(rgb, LUMA);
+    rgb = mix(vec3(l), rgb, uParams.z);
+    if (abs(uParams.w) > 1e-4) {
+      // Turned around the grey axis, so greys stay grey.
+      vec3 k = vec3(0.57735);
+      float cs = cos(uParams.w);
+      rgb = rgb * cs + cross(k, rgb) * sin(uParams.w) + k * dot(k, rgb) * (1.0 - cs);
+    }
+    rgb = (rgb - 0.5) * (1.0 + uParams.y) + 0.5;
+    rgb += vec3(0.1, 0.02, -0.1) * uParams2.y;
+    rgb = uParams2.x + clamp(rgb, 0.0, 1.0) * (1.0 - uParams2.x);
+    c.rgb = mix(c.rgb, clamp(rgb, 0.0, 1.0) * c.a, uAmount);
+#elif EFFECT_TYPE == 41 // spin blur: radians turned
+    vec2 p = (vUv - 0.5) * vec2(aspect(), 1.0);
+    vec4 s = vec4(0.0);
+    for (int i = 0; i < 16; i++) {
+      float a = uParams.x * ((float(i) + dither()) / 16.0 - 0.5);
+      vec2 q = vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a)) / vec2(aspect(), 1.0) + 0.5;
+      s += texture(uTex, mirrored(q));
+    }
+    c = s / 16.0;
+#elif EFFECT_TYPE == 42 // scatter: progress, grain size, seed
+    // The picture breaks into grains that shrink as the wind carries them off, one side first.
+    vec2 unit = shortUv();
+    float seed = uParams.z;
+    vec2 p = vUv / unit;
+    float noiseAt = valueNoise(p * 3.0 + seed);
+    float late = clamp(vUv.x * 0.55 + noiseAt * 0.45, 0.0, 1.0);
+    float go = clamp(uParams.x * 1.9 - late * 0.9, 0.0, 1.0);
+    vec2 wind = vec2(-0.55, 0.28) + (vec2(valueNoise(p * 2.0 + 7.0), valueNoise(p * 2.0 + 19.0)) - 0.5) * 0.7;
+    vec2 q = p - wind * go * go;
+    vec2 cell = floor(q / uParams.y);
+    vec2 mid = (cell + 0.5) * uParams.y;
+    float own = hash(cell + seed);
+    float left = clamp((1.0 - go) * (0.55 + 1.1 * own), 0.0, 1.0);
+    float r = mix(0.0, 0.75, left) * uParams.y;
+    float soft = length(uTexel / unit);
+    float shown = go <= 0.0 ? 1.0 : mix(1.0, 1.0 - smoothstep(r - soft, r + soft, distance(q, mid)), smoothstep(0.0, 0.12, go)) * smoothstep(0.0, 0.1, left);
+    vec4 grain = mix(sampleOr(q * unit, vec4(0.0)), sampleOr(mid * unit, vec4(0.0)), smoothstep(0.0, 0.35, go));
+    c = grain * shown;
+#elif EFFECT_TYPE == 43 // glitch burst: strength, phase
+    float n = floor(uParams.y + 1e-3);
+    float s = uParams.x;
+    float rows = floor(vUv.y * (5.0 + 22.0 * hash(vec2(n, 7.0))));
+    float moved = (hash(vec2(rows, n)) - 0.5) * 0.9 * s * step(1.0 - 0.75 * s, hash(vec2(rows * 1.7, n + 1.0)));
+    vec2 block = floor(vUv * vec2(aspect(), 1.0) * 7.0);
+    float torn = step(1.0 - 0.35 * s, hash(block + n * 3.7));
+    vec2 uv = vec2(vUv.x + moved, vUv.y + torn * (hash(block.yx + n) - 0.5) * 0.3 * s);
+    float ca = 0.05 * s * (0.4 + hash(vec2(n, 3.0)));
+    vec4 mid = texture(uTex, fract(uv));
+    vec4 r = texture(uTex, fract(uv + vec2(ca, 0.0)));
+    vec4 b = texture(uTex, fract(uv - vec2(ca, 0.0)));
+    c = vec4(r.r, mid.g, b.b, max(mid.a, max(r.a, b.a)));
+    c.rgb *= 1.0 - 0.35 * s * step(0.5, fract(vUv.y / uTexel.y * 0.25 * min(1.0, uTexel.y * 1080.0)));
+    c *= 1.0 - step(1.0 - 0.5 * s * s, hash(vec2(rows * 2.3, n + 5.0)));
+#elif EFFECT_TYPE == 44 // glints: density, size, phase, threshold; params2 = rgb, seed
+    vec2 g = vUv * vec2(aspect(), 1.0) * max(uParams.x, 1.0);
+    float light = 0.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 cell = floor(g) + vec2(float(x), float(y));
+        // Every star has its own rhythm, and comes up elsewhere the next time.
+        float round_ = uParams.z * (0.7 + 0.6 * hash(cell + uParams2.w + 3.3)) + hash(cell + uParams2.w + 11.9);
+        float turn = floor(round_);
+        vec2 at = cell + 0.15 + 0.7 * vec2(hash(cell + turn * 1.3 + uParams2.w), hash(cell.yx + turn * 2.1 + uParams2.w + 5.3));
+        float on = pow(sin(3.14159 * fract(round_)), 3.0) * step(0.3, hash(cell + turn + uParams2.w + 31.0));
+        if (on < 0.01) continue;
+        if (uParams.w > 0.0) {
+          vec2 uv = at / vec2(aspect(), 1.0) / max(uParams.x, 1.0);
+          on *= smoothstep(uParams.w, min(1.0, uParams.w + 0.12), dot(textureLod(uTex, uv, 0.0).rgb, LUMA));
+        }
+        float r = uParams.y * (0.45 + 0.55 * hash(cell + uParams2.w + 23.1)) * (0.5 + 0.5 * on) * (uParams.w > 0.0 ? 1.5 : 1.0);
+        vec2 d = abs(g - at) / max(r, 1e-3);
+        // Four long points and a round heart.
+        float thin = uParams.w > 0.0 ? 17.0 : 26.0;
+        float star = max(0.0, 1.0 - d.x) * exp(-d.y * thin) + max(0.0, 1.0 - d.y) * exp(-d.x * thin) + exp(-dot(d, d) * 40.0) * 1.2 + exp(-dot(d, d) * 7.0) * (uParams.w > 0.0 ? 0.4 : 0.18);
+        light += star * on;
+      }
+    }
+    vec3 add = mix(uParams2.rgb, vec3(1.0), clamp(light - 0.7, 0.0, 1.0)) * min(light, 1.0) * uAmount * c.a;
+    c.rgb = min(c.rgb + add - c.rgb * add / max(c.a, 1e-4), vec3(c.a));
+#elif EFFECT_TYPE == 45 // flare: x, y, size; params2 = rgb
+    vec2 k = vec2(aspect(), 1.0) / min(aspect(), 1.0);
+    vec2 p = (vUv - 0.5) * k;
+    vec2 at = (uParams.xy - 0.5) * k;
+    float size = max(uParams.z, 0.05);
+    float d = distance(p, at) / size;
+    vec3 light = uParams2.rgb * (exp(-d * 4.5) * 0.9 + exp(-d * d * 260.0) * 1.2) + vec3(exp(-d * d * 420.0));
+    // The streak a wide lens draws, and the glowing ring around the light.
+    vec2 s = (p - at) / size;
+    light += uParams2.rgb * exp(-abs(s.y) * 70.0) * exp(-abs(s.x) * 2.2) * 0.7;
+    light += uParams2.rgb.gbr * exp(-pow((d - 0.36) * 26.0, 2.0)) * 0.22;
+    // Reflections between the glass: discs on the line through the middle of the frame.
+    for (int i = 0; i < 5; i++) {
+      float f = float(i);
+      float along = -0.35 - 0.33 * f + 0.9 * step(3.5, f) * 2.0;
+      float r = (0.05 + 0.055 * hash(vec2(f, 2.0))) * size;
+      float e = distance(p, at * along) / r;
+      vec3 tint = mix(uParams2.rgb, hueColor(f * 70.0 + 20.0), 0.5);
+      light += tint * (1.0 - smoothstep(0.85, 1.0, e)) * (0.09 + 0.14 * e * e);
+    }
+    light = clamp(light, 0.0, 1.0) * uAmount * c.a;
+    c.rgb = min(c.rgb + light - c.rgb * light / max(c.a, 1e-4), vec3(c.a));
+#elif EFFECT_TYPE == 46 // dust: phase, density
+    float n = floor(uParams.x + 1e-3);
+    vec2 p = vUv / shortUv();
+    float dark = 0.0;
+    float light = 0.0;
+    for (int i = 0; i < 10; i++) {
+      float f = float(i);
+      if (f >= uParams.y) break;
+      vec2 at = vec2(hash(vec2(f, n)), hash(vec2(n, f + 9.0))) / shortUv();
+      float r = 0.002 + 0.006 * pow(hash(vec2(f + 3.0, n)), 3.0);
+      vec2 d = p - at;
+      // Bent a little, so the larger ones look like hairs.
+      float a = TAU * hash(vec2(f + 5.0, n));
+      d = vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
+      d.x /= 1.0 + 5.0 * step(0.75, hash(vec2(f + 7.0, n)));
+      d.y += d.x * d.x * 30.0;
+      float speck = 1.0 - smoothstep(r * 0.6, r, length(d));
+      if (mod(f, 3.0) < 1.5) light = max(light, speck); else dark = max(dark, speck);
+    }
+    // A scratch that runs for a while and then jumps.
+    float run = floor(n / 9.0);
+    float sx = hash(vec2(run, 41.0)) + (hash(vec2(n, 43.0)) - 0.5) * 0.002;
+    float scratch = step(0.45, hash(vec2(run, 47.0))) * (1.0 - smoothstep(0.0004, 0.0012, abs(vUv.x - sx) / shortUv().x)) * (0.3 + 0.7 * noise1(vUv.y * 9.0 + n)) * step(0.01, uParams.y);
+    c.rgb = mix(c.rgb, vec3(c.a), clamp(light * 0.8 + scratch * 0.4, 0.0, 1.0) * uAmount);
+    c.rgb *= 1.0 - dark * 0.75 * uAmount;
+#elif EFFECT_TYPE == 47 // frame: layout 0 border, 1 blur, 2 tall, 3 short; size, radius; params2 = rgb; uAux the blurred picture
+    vec2 full = vec2(aspect(), 1.0) / min(aspect(), 1.0) * 0.5; // half the frame, with the short side 1 long
+    vec2 p = (vUv - 0.5) * full * 2.0;
+    vec2 box = full - (1.0 - uParams.y) * 0.5;
+    float zoom = 1.0;
+    if (uParams.x < 1.5) {
+      if (uParams.x > 0.5) box = full * uParams.y;
+      // The whole picture, filling its smaller place.
+      zoom = max(box.x / full.x, box.y / full.y);
+    } else if (uParams.x < 2.5) box = vec2(min(full.y * 1.125, full.x * 1.3) * 0.5, full.y * uParams.y);
+    else box = vec2(full.x * uParams.y, min(full.x / 1.3, full.y * 0.68));
+    float radius = uParams.z * min(box.x, box.y);
+    vec2 q = abs(p) - box + radius;
+    float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+    float px = length(uTexel / shortUv()) * 0.7;
+    vec4 back = vec4(uParams2.rgb, 1.0);
+    if (uParams.x > 0.5 && uParams.x < 1.5) {
+      // Enlarged and darkened, so the picture stands out from its own blur.
+      back = texture(uAux, (vUv - 0.5) * 0.85 + 0.5);
+      back.rgb *= 0.72 * (1.0 - 0.45 * exp(-max(sd, 0.0) * 22.0));
+    }
+    vec4 inner = texture(uTex, p / zoom / (full * 2.0) + 0.5);
+    c = mix(c, mix(inner, back, smoothstep(-px, px, sd)), uAmount);
+#elif EFFECT_TYPE == 48 // film gate: phase. The strip runs along the long side, its holes beside the picture.
+    vec2 full = vec2(aspect(), 1.0) / min(aspect(), 1.0) * 0.5;
+    vec2 p = (vUv - 0.5) * full * 2.0;
+    bool wide = full.x > full.y;
+    vec2 f = wide ? full.yx : full;
+    vec2 s = wide ? p.yx : p;
+    vec2 box = vec2(f.x - 0.115, f.y - 0.035);
+    float px = length(uTexel / shortUv()) * 0.7;
+    vec2 q = abs(s) - box + 0.03;
+    float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.03;
+    float pitch = f.y * 2.0 / max(1.0, floor(f.y * 2.0 / 0.115));
+    vec2 h = vec2(abs(s.x) - f.x + 0.058, (fract(s.y / pitch + uParams.x) - 0.5) * pitch);
+    vec2 e = abs(h) - vec2(0.029, 0.021) + 0.009;
+    float hole = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - 0.009;
+    vec3 strip = vec3(0.035, 0.028, 0.024) + 0.012 * hash(floor(vUv / uTexel / 2.0));
+    strip = mix(vec3(0.93, 0.9, 0.84), strip, smoothstep(-px, px, hole));
+    float zoom = max(box.x / f.x, box.y / f.y);
+    vec4 inner = texture(uTex, p / zoom / (full * 2.0) + 0.5);
+    inner.rgb *= 1.0 - 0.5 * exp(min(sd, 0.0) * 45.0);
+    c = mix(c, mix(inner, vec4(strip, 1.0), smoothstep(-px, px, sd)), uAmount);
+#elif EFFECT_TYPE == 49 // grid: columns, rows, gap, mirror; params2.x = zoom 1 the whole grid .. 0 one cell
+    vec2 n = max(floor(uParams.xy + 0.5), 1.0);
+    vec2 focus = floor(n * 0.5);
+    // One cell grows by the same factor every moment, and loses its gap on the way.
+    vec2 size = pow(n, vec2(uParams2.x));
+    vec2 corner = mix(focus / n, vec2(0.0), (size - 1.0) / max(n - 1.0, 1e-3));
+    vec2 g = (corner + vUv * size / n) * n;
+    vec2 id = floor(clamp(g, vec2(0.0), n - 1e-3));
+    vec2 f = g - id;
+    vec2 cellPx = 1.0 / (uTexel * size);              // a cell in pixels
+    vec2 gap = vec2(uParams.z * uParams2.x * min(cellPx.x, cellPx.y)) / cellPx;
+    vec2 inner = (f - 0.5) / (1.0 - gap) + 0.5;
+    vec2 off = min(inner, 1.0 - inner) * cellPx;
+    // Filled like "cover": a cell of another shape shows the middle of the picture.
+    float shape = n.y / n.x;
+    vec2 uv = (inner - 0.5) * mix(vec2(1.0), shape > 1.0 ? vec2(1.0, 1.0 / shape) : vec2(shape, 1.0), uParams2.x);
+    if (uParams.w > 0.5) uv *= 1.0 - 2.0 * mod(id, 2.0);
+    float shown = gap.x + gap.y > 0.0 ? clamp(min(off.x, off.y) + 0.5, 0.0, 1.0) : 1.0;
+    c = mix(c, textureLod(uTex, uv + 0.5, 0.0) * shown + vec4(0.0, 0.0, 0.0, 1.0 - shown), uAmount);
+#elif EFFECT_TYPE == 50 // strips: count, gap
+    bool wide = aspect() >= 1.0;
+    vec2 v = wide ? vUv : vUv.yx;
+    float n = max(floor(uParams.x + 0.5), 1.0);
+    float id = min(floor(v.x * n), n - 1.0);
+    float f = v.x * n - id;
+    float away = id - floor(n * 0.5);
+    if (mod(abs(away), 2.0) > 0.5) f = 1.0 - f;
+    vec2 q = vec2(0.5 + (f - 0.5) / n, v.y);
+    float edge = min(f, 1.0 - f) * (wide ? 1.0 / uTexel.x : 1.0 / uTexel.y) / n - uParams.y / uTexel.y * 0.5 * (wide ? 1.0 : aspect());
+    vec4 s = textureLod(uTex, wide ? q : q.yx, 0.0);
+    if (uParams.y > 0.0) s = mix(vec4(0.0, 0.0, 0.0, 1.0), s, clamp(edge + 0.5, 0.0, 1.0));
+    c = mix(c, s, uAmount);
+#elif EFFECT_TYPE == 51 // cards: layout 0 stack, 1 popups, 2 clones; progress; params2 = rgb of the borders
+    vec2 full = vec2(aspect(), 1.0) / min(aspect(), 1.0) * 0.5;
+    vec2 p = (vUv - 0.5) * full * 2.0;
+    float go = uParams.y;
+    float px = length(uTexel / shortUv()) * 0.7;
+    vec4 o = c;
+    if (uParams.x < 1.5) {
+      if (uParams.x < 0.5) o.rgb *= mix(1.0, 0.28, clamp(go * 2.5, 0.0, 1.0));
+      for (int i = 0; i < 4; i++) {
+        float f = float(i);
+        vec2 at; float size; float turn; float on = 1.0;
+        if (uParams.x < 0.5) {
+          // Deepest first; the last one is the clip itself.
+          float deep = 3.0 - f;
+          float side = mod(deep, 2.0) < 0.5 ? -1.0 : 1.0;
+          at = vec2(side * 0.045, -0.035) * deep * go;
+          size = mix(1.0, 0.74, go);
+          turn = side * deep * 0.055 * go;
+          on = deep < 0.5 ? 1.0 : clamp(go * 8.0, 0.0, 1.0);
+        } else {
+          float own = clamp(go * 4.0 * 1.15 - f * 1.05, 0.0, 1.0);
+          float grown = own >= 1.0 ? 1.0 : 1.0 + 2.70158 * pow(own - 1.0, 3.0) + 1.70158 * pow(own - 1.0, 2.0);
+          at = vec2(mod(f, 2.0) < 0.5 ? -0.48 : 0.48, f < 1.5 ? -0.5 : 0.46) * full + (vec2(hash(vec2(f, 1.0)), hash(vec2(f, 2.0))) - 0.5) * 0.08;
+          size = 0.4 * max(grown, 0.0);
+          turn = (hash(vec2(f, 3.0)) - 0.5) * 0.3;
+          on = step(0.001, own);
+        }
+        if (on <= 0.0 || size <= 0.001) continue;
+        vec2 d = p - at;
+        d = vec2(d.x * cos(turn) + d.y * sin(turn), d.y * cos(turn) - d.x * sin(turn)) / size;
+        float rim = uParams.x < 0.5 ? 0.022 * clamp(go * 4.0, 0.0, 1.0) : 0.03;
+        vec2 q = abs(d) - full;
+        float sd = max(q.x, q.y) * size;
+        float shade = uParams.x < 0.5 ? clamp(go * 4.0, 0.0, 1.0) : 1.0;
+        o.rgb *= 1.0 - 0.45 * shade * on * exp(-max(sd, 0.0) * 30.0);
+        vec4 card = textureLod(uTex, d / (full * 2.0) + 0.5, 0.0);
+        card = mix(card, vec4(uParams2.rgb, 1.0), smoothstep(-px, px, sd + rim * size) * step(0.001, rim));
+        o = mix(o, card, (1.0 - smoothstep(-px, px, sd)) * on);
+      }
+    } else {
+      // The clip in the middle, smaller and darker copies of it stepping out to both sides.
+      o.rgb *= mix(1.0, 0.18, go);
+      vec2 way = aspect() >= 1.0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+      for (int i = 0; i < 5; i++) {
+        float deep = i < 4 ? float(2 - i / 2) : 0.0;
+        float side = i < 4 ? (i % 2 == 0 ? -1.0 : 1.0) : 0.0;
+        float size = mix(1.0, 0.66 * pow(0.78, deep), go);
+        vec2 d = (p - way * side * deep * 0.36 * full * go * 1.1) / size;
+        vec2 q = abs(d) - full;
+        float sd = max(q.x, q.y) * size;
+        o.rgb *= 1.0 - 0.4 * go * exp(-max(sd, 0.0) * 25.0);
+        vec4 copy = textureLod(uTex, d / (full * 2.0) + 0.5, 0.0);
+        copy.rgb *= 1.0 - 0.28 * deep;
+        o = mix(o, copy, 1.0 - smoothstep(-px, px, sd));
+      }
+    }
+    c = mix(c, o, uAmount);
 #endif
   outColor = c;
 }`;
@@ -1074,6 +1344,18 @@ export const EFFECT_TYPES: Record<string, number> = {
   "pass.rays": 34,
   "pass.particles": 35,
   "pass.echo": 36,
+  "pass.tone": 40,
+  "pass.spin_blur": 41,
+  "pass.scatter": 42,
+  "pass.glitch": 43,
+  "pass.glints": 44,
+  "pass.flare": 45,
+  "pass.dust": 46,
+  "pass.frame": 47,
+  "pass.film_gate": 48,
+  "pass.grid": 49,
+  "pass.strips": 50,
+  "pass.cards": 51,
 };
 
 /** The second glow pass (adds the blurred highlights back). */

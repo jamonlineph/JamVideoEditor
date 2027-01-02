@@ -662,13 +662,39 @@ export class Compositor {
       const angle = (name: string) => (num(name, 0) * Math.PI) / 180;
       const passes: Record<string, [[number, number, number, number], [number, number, number, number]?]> = {
         "pass.transform": [[num("x", 0), num("y", 0), num("scale", 1), angle("rotation")], [choice("edge", ["clamp", "repeat", "mirror", "transparent"]), 0, 0, 0]],
-        "pass.reveal": [[num("progress", 1), choice("shape", ["line", "circle", "clock", "noise"]), angle("angle"), num("softness", 0.1)]],
+        "pass.reveal": [[num("progress", 1), choice("shape", ["line", "circle", "clock", "noise", "iris"]), angle("angle"), num("softness", 0.1)]],
         "pass.tile": [[num("columns", 2), num("rows", 2), num("gap", 0), num("mirror", 0)]],
         "pass.overlay": [[r, g, b, choice("blend", ["mix", "screen", "multiply", "add"])]],
         "pass.rays": [[num("x", 0.5), num("y", 0), num("count", 9), num("length", 0.8)], [r, g, b, num("phase", 0)]],
         "pass.particles": [[num("density", 12), num("size", 0.5), num("phase", 0), num("seed", 1)], [r, g, b, 0]],
+        "pass.tone": [[num("exposure", 0), num("contrast", 0), num("saturation", 1), angle("hue")], [num("lift", 0), num("warmth", 0), 0, 0]],
+        "pass.spin_blur": [[angle("angle"), 0, 0, 0]],
+        "pass.scatter": [[num("progress", 0), num("size", 0.02), num("seed", 1), 0]],
+        "pass.glitch": [[num("strength", 1), num("phase", 0), 0, 0]],
+        "pass.glints": [[num("density", 10), num("size", 0.5), num("phase", 0), num("threshold", 0)], [r, g, b, num("seed", 1)]],
+        "pass.flare": [[num("x", 0.3), num("y", 0.2), num("size", 1), 0], [r, g, b, 0]],
+        "pass.dust": [[num("phase", 0), num("density", 5), 0, 0]],
+        "pass.frame": [[choice("layout", ["border", "blur", "tall", "short"]), num("size", 0.9), num("radius", 0), 0], [r, g, b, 0]],
+        "pass.film_gate": [[num("phase", 0), 0, 0, 0]],
+        "pass.grid": [[num("columns", 3), num("rows", 3), num("gap", 0), num("mirror", 0)], [num("zoom", 1), 0, 0, 0]],
+        "pass.strips": [[num("count", 3), num("gap", 0), 0, 0]],
+        "pass.cards": [[choice("layout", ["stack", "popups", "clones"]), num("progress", 1), 0, 0], [r, g, b, 0]],
       };
       const [first, second] = passes[fx.effectId];
+      if (fx.effectId === "pass.frame" && fx.params.layout === "blur") {
+        // A wide blur of a small copy looks the same and costs a fraction.
+        const small = this.acquire(Math.max(1, Math.round(src.width / 4)), Math.max(1, Math.round(src.height / 4)));
+        this.pass(this.programs.copy, small, (p) => {
+          this.bind(0, src.tex);
+          this.gl.uniform1i(p.loc("uTex"), 0);
+          this.gl.uniform1f(p.loc("uOpacity"), 1);
+        });
+        const blurred = this.blurTexture(small, 0.0175 * short);
+        const out = this.runEffect(src, type, first, amount, time, blurred ?? small, second);
+        if (blurred) this.release(blurred);
+        this.release(small);
+        return out;
+      }
       return this.runEffect(src, type, first, amount, time, undefined, second);
     }
     const rad = (name: string, fallback: number) => (num(name, fallback) * Math.PI) / 180;
@@ -862,8 +888,8 @@ export class Compositor {
     const { glitch, tint } = layer;
     const pad = glitch ? Math.ceil(layer.fontPx * 0.5) : 0;
     const bare = (color: string) => {
-      const { gradient, extraShadows, outerStroke, backgroundColor, shadowColor, strokeColor, rule, ...style } = layer.style;
-      void [gradient, extraShadows, outerStroke, backgroundColor, shadowColor, strokeColor, rule];
+      const { gradient, extraShadows, outerStroke, backgroundColor, shadowColor, strokeColor, rule, accents, ...style } = layer.style;
+      void [gradient, extraShadows, outerStroke, backgroundColor, shadowColor, strokeColor, rule, accents];
       return this.raster({ ...layer, style: { ...style, color }, emphasis: layer.emphasis.map(({ color: own, backgroundColor: back, ...e }) => (void [own, back], e)) });
     };
     const out = this.acquire(src.width + pad * 2, src.height + pad * 2);

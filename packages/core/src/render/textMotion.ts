@@ -18,8 +18,9 @@ export interface TextRecipe {
   /**
    * A second look of every piece, shown as much as the `alt` envelope says. `colors`: other colors in turn
    * ("highlight" is the animation's own color). `blur` and `outline`: fractions of the font size.
+   * `stars`: the letters with specks of light in other places.
    */
-  alt?: { colors: string[] } | { blur: number } | { outline: number };
+  alt?: { colors: string[] } | { blur: number } | { outline: number } | { stars: true };
   /** Every second piece or so turns and moves sideways the other way. */
   scatter?: boolean;
   /** Loop: movement that envelopes cannot describe. `turns` counts loops since the start. */
@@ -64,6 +65,8 @@ export const TEXT_RECIPES: Record<string, TextRecipe> = {
   emphasize: { unit: "letter", lag: 0.03, alt: { colors: ["highlight"] }, envelopes: [{ target: "alt", from: 0, to: 1, pulse: 16 }] },
   step_by_step: { unit: "word", share: 0.3, envelopes: [{ target: "y", from: 0.5, to: 0, easing: "overshoot" }, { target: "scale", from: 0.7, to: 1, easing: "overshoot" }, { target: "opacity", from: 0, to: 1 }] },
   headline: { unit: "word", share: 0.25, envelopes: [{ target: "scale", from: 2.4, to: 1, easing: "easeOut" }, { target: "opacity", from: 0, to: 1, easing: "easeOut" }] },
+  shine: { unit: "letter", lag: 0.035, alt: { colors: ["#FFFFFF"] }, envelopes: [{ target: "alt", from: 0, to: 0.85, pulse: 30 }, { target: "scale", from: 1, to: 1.08, pulse: 30 }] },
+  twinkle: { unit: "letter", lag: 0.37, alt: { stars: true }, envelopes: [{ target: "alt", from: 0, to: 1, pulse: 1 }, { target: "opacity", from: 1, to: 0.7, pulse: 4 }] },
   boil: { unit: "letter", lag: 0, envelopes: [], reach: 0.1, move: (turns, i) => ({ x: 0.035 * (steady(Math.floor(turns * 8 + 1e-6), i * 3) - 0.5), y: 0.05 * (steady(Math.floor(turns * 8 + 1e-6), i * 3 + 1) - 0.5), rotation: 7 * (steady(Math.floor(turns * 8 + 1e-6), i * 3 + 2) - 0.5) }) },
   heat: { unit: "letter", lag: 0, envelopes: [], reach: 0.2, move: (turns, i) => ({ x: 0.03 * Math.sin(2 * Math.PI * turns + i * 1.7), y: 0.05 * Math.sin(4 * Math.PI * turns + i * 0.9), scaleY: 1 + 0.1 * Math.sin(2 * Math.PI * turns + i * 1.1), rotation: 2.5 * Math.sin(2 * Math.PI * turns + i * 2.3) }) },
   dance: { unit: "letter", lag: 0.12, alt: { colors: ["#FF3B8D", "#2EE6FF", "#FFE14D", "#7CFF4D", "#FF8A2E"] }, envelopes: [{ target: "y", from: 0, to: -0.28, pulse: 5 }, { target: "alt", from: 0, to: 1, pulse: 1 }] },

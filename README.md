@@ -258,11 +258,11 @@ Each project lives at `<workspace>/projects/<id>/project.db`. The document autos
 
 All presets are original to JamCut; no assets are copied from other apps. `npm run gallery` draws every look on sheets in `release/gallery`; the tests compare each with its approved picture in `packages/renderer/test/approved`. The catalog includes:
 
-- 53 text presets, many with their own animation, and 75 caption styles
-- 53 text animations with adjustable length, including word-by-word ones that follow the voice when a caption is turned into a title
+- 68 text presets, many with their own animation, and 75 caption styles
+- 57 text animations with adjustable length, including word-by-word ones that follow the voice when a caption is turned into a title
 - 59 filters and 12 adjust presets
 - 16 camera log → Rec.709 LUT entries, plus custom `.cube` files
-- 25 effects and 58 transitions
+- 81 effects (entrances, exits, camera moves, light, frames, collages and more) and 58 transitions
 - 20 vector stickers and 4 shapes
 - 8 speed-ramp presets
 - 43 inspector tool panels

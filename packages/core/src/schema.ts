@@ -6,7 +6,7 @@ import { HexColor } from "./color.js";
  * Canvas positions are normalized (0..1, origin top-left, +y down) and refer to element centers.
  */
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const Id = z.string().min(1);
 
@@ -336,7 +336,8 @@ export const TextAlignSchema = z.enum(["left", "center", "right"]);
 export const TextGradientSchema = z.object({ colors: z.array(HexColor).min(2).max(4), angle: z.number().min(-360).max(360) });
 /** One more shadow or, without an offset, glow. Sizes are fractions of the font size. */
 export const TextShadowSchema = z.object({ color: HexColor, blur: z.number().min(0).max(1), offsetX: z.number().min(-1).max(1), offsetY: z.number().min(-1).max(1) });
-export const TEXT_TEXTURES = ["grain", "fuzzy", "drip", "metal", "scanlines", "ripple", "gloss"] as const;
+export const TEXT_TEXTURES = ["grain", "fuzzy", "drip", "metal", "scanlines", "ripple", "gloss", "stars", "bevel"] as const;
+export const TEXT_ACCENTS = ["hearts", "flowers", "sparkles"] as const;
 export const TextTextureSchema = z.object({ type: z.enum(TEXT_TEXTURES), amount: z.number().min(0).max(100) });
 
 export const TextStyleSchema = z.object({
@@ -380,6 +381,8 @@ export const TextStyleSchema = z.object({
   rule: z.object({ color: HexColor, width: z.number().min(0.01).max(0.3) }).nullable().optional(),
   /** One background behind all lines instead of one behind each. */
   backgroundCard: z.boolean().nullable().optional(),
+  /** Small drawings at the corners of the text. */
+  accents: z.object({ type: z.enum(TEXT_ACCENTS), color: HexColor }).nullable().optional(),
   /** Sets the first word in small capitals. */
   leadCaps: z.boolean().nullable().optional(),
 });

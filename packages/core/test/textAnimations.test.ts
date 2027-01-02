@@ -144,7 +144,7 @@ describe("text presets with an animation", () => {
 
   it("uses fonts that are inside the app, and animations that exist", () => {
     const bundled = new Set(FONTS.filter((f) => f.data.builtIn).map((f) => f.data.family));
-    for (const p of TEXT_PRESETS.filter((x) => ["Bold", "Clean", "Playful"].includes(x.category))) {
+    for (const p of TEXT_PRESETS.filter((x) => ["Bold", "Clean", "Playful", "Mood", "Seasonal", "Promo"].includes(x.category))) {
       expect(bundled, p.id).toContain(p.data.style.fontFamily);
       for (const [slot, ref] of Object.entries(p.data.animation ?? {})) expect((getCatalogItem("textAnimations", ref!.id).data as { slot: string }).slot, p.id).toBe(slot);
     }
