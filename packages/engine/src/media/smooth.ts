@@ -42,9 +42,15 @@ let pixelsPerSecond: Promise<number> | undefined;
 /** How much one core of this device makes in a second, from a short trial. */
 function measureSpeed(): Promise<number> {
   return (pixelsPerSecond ??= (async () => {
-    const started = performance.now();
-    await runFfmpeg(["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=0.4", "-vf", `minterpolate=fps=60:${INTERPOLATE}`, "-f", "null", "-"]);
-    return (320 * 180 * 20) / ((performance.now() - started) / 1000);
+    // Two lengths, so that the time FFmpeg takes to start, long on a phone, does not count as work.
+    const trial = async (seconds: number) => {
+      const started = performance.now();
+      await runFfmpeg(["-v", "error", "-f", "lavfi", "-i", `testsrc2=s=320x180:r=30:d=${seconds}`, "-vf", `minterpolate=fps=60:${INTERPOLATE}`, "-f", "null", "-"]);
+      return (performance.now() - started) / 1000;
+    };
+    const short = await trial(0.2);
+    const long = await trial(0.8);
+    return (320 * 180 * 36) / Math.max(long - short, long / 10);
   })().catch((e) => {
     pixelsPerSecond = undefined;
     throw e;
@@ -65,8 +71,8 @@ export async function estimateSmooth(media: MediaAsset, spec: SmoothSpec): Promi
   const frames = frameCount(spec);
   const pixels = width * height;
   const pieces = pieceCount(pixels, frames);
-  // Half as much again: pieces that run together, and real footage, are slower than the test clip.
-  const seconds = (1.5 * pixels * (frames / pieces + 2 * PAD_SECONDS * spec.fps)) / (await measureSpeed());
+  // Twice the trial: pieces that run together, and real footage, are slower than the test clip.
+  const seconds = (2 * pixels * (frames / pieces + 2 * PAD_SECONDS * spec.fps)) / (await measureSpeed());
   return { seconds: Math.max(1, Math.round(seconds)), bytes: Math.round((pixels * frames * BITS_PER_PIXEL) / 8), width, height, frames };
 }
 

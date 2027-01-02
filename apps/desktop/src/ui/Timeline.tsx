@@ -242,7 +242,9 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
   /** A click or tap on a clip: all of its group, and on a second one only the clip itself. */
   const pick = (id: string) => {
     const all = inCompound ? [id] : withGroups(project, [id]);
-    if (all.length < 2 || all.length !== selectionIds.length || !all.every((x) => selection.has(x))) return select(id, false);
+    // What is selected now, which on a busy device can be newer than what is on screen.
+    const now = live.state.appState?.selection.elementIds ?? [];
+    if (all.length < 2 || all.length !== now.length || !all.every((x) => now.includes(x))) return select(id, false);
     setActiveTransition(null);
     void live.call("setSelection", { elementIds: [id] }).catch(() => {});
   };
@@ -764,7 +766,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                     }
                     if (additive) return select(id, true);
                     if (locked) return pick(id);
-                    const again = selection.has(id);
+                    const again = inCompound ? selection.has(id) : !!live.state.appState?.selection.elementIds.includes(id);
                     if (!again) select(id, false);
                     if (tool === "trim") {
                       if (kind === "body" && !slips) return;

@@ -651,6 +651,7 @@ describe("desktop app", () => {
 
     // Trim: dragging a cut rolls it, and shows the frames on both sides.
     await press("t");
+    await app.waitFor(`document.querySelector('.timeline-tools button[aria-label="Trim tool"]').getAttribute("aria-checked") === "true"`);
     const before = await main();
     await mouse("mousePressed", before[1].start, 3);
     await mouse("mouseMoved", before[1].start, 20);
