@@ -1,4 +1,4 @@
-import type { SavedTextStyle } from "@jamcut/core";
+import type { SavedTextStyle, ShortcutChanges, ShortcutMapId } from "@jamcut/core";
 import { ipcRenderer } from "electron";
 import { applyPatches, enablePatches, type Patch } from "immer";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -24,6 +24,8 @@ export interface AppState {
   recent: LibraryItems;
   /** Looks saved from titles and captions, newest first. */
   textStyles: SavedTextStyle[];
+  shortcutMap: ShortcutMapId;
+  shortcutChanges: ShortcutChanges;
 }
 
 export interface Toast {

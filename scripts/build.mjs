@@ -20,7 +20,17 @@ fs.copyFileSync(path.join(host, "src/page.html"), path.join(host, "dist/page.htm
 
 // Desktop app: Electron main process + React UI (renderer has Node integration; engine runs in a child process).
 const desktop = path.join(root, "apps", "desktop");
-const define = { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "production"), __JAMCUT_WEB__: "false" };
+// The About page lists what docs/ASSETS.md does. Names only: the apps hold no outside addresses.
+const plain = (cell) => cell.trim().replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/`/g, "");
+const credits = fs.readFileSync(path.join(root, "docs/ASSETS.md"), "utf8").split(/^## /m).slice(1).flatMap((part) => {
+  const lines = part.split(/\r?\n/);
+  const rows = lines.filter((l) => l.startsWith("|")).slice(2).map((l) => l.split("|").slice(1, -1).map(plain));
+  const head = (lines.find((l) => l.startsWith("|")) ?? "").split("|").slice(1, -1).map(plain);
+  const at = (start) => head.findIndex((h) => h.startsWith(start));
+  return rows.length ? [{ title: lines[0].trim(), rows: rows.map((r) => ({ name: r[0], author: r[at("Author")], licence: r[at("Licence")] })) }] : [];
+});
+const about = { version: JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, credits };
+const define = { __JAMCUT_ABOUT__: JSON.stringify(about), "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "production"), __JAMCUT_WEB__: "false" };
 await build({ ...common, entryPoints: [path.join(desktop, "src/main/main.ts")], outfile: path.join(desktop, "dist/main.cjs"), target: "node22" });
 await build({ ...common, define, jsx: "automatic", entryPoints: [path.join(desktop, "src/ui/index.tsx")], outfile: path.join(desktop, "dist/app.js"), target: "chrome130" });
 for (const f of ["index.html", "styles.css"]) fs.copyFileSync(path.join(desktop, "src/ui", f), path.join(desktop, "dist", f));

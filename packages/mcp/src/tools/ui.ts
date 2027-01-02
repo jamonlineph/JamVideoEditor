@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { buildAudioPlan, compositionDuration, EditError } from "@jamcut/core";
+import { ACTION_GROUPS, buildAudioPlan, changeShortcut, compositionDuration, EditError, resetShortcut, SHORTCUT_MAPS, shortcutKeys, shortcutProblem, type Action } from "@jamcut/core";
 import { decodePcm, MIX_SAMPLE_RATE, renderAudioMix, speechAvailable, visionAvailable, whisperAvailable, writeWav } from "@jamcut/engine";
 import { defineTool, type ToolContext } from "../defineTool.js";
 import { round } from "./common.js";
+
+const ACTIONS = Object.keys(SHORTCUT_MAPS.edits.keys) as [Action, ...Action[]];
 
 const playbackMixes = new Map<string, Promise<void>>();
 
@@ -160,7 +162,7 @@ export const voiceoverTools = [
     name: "getSettings",
     title: "Get settings",
     category: "project",
-    description: "App settings: shortcut map, default caption style, silence and padding defaults, Whisper language, and which optional features this computer supports (features: transcription, speech, vision).",
+    description: "App settings: shortcut map and its keys by action (shortcuts), default caption style, silence and padding defaults, Whisper language, and which optional features this computer supports (features: transcription, speech, vision).",
     input: z.object({}),
     readOnly: true,
     handler: async (_a, ctx) => {
@@ -171,7 +173,7 @@ export const voiceoverTools = [
         speech: await speechAvailable(),
         vision: visionAvailable(),
       };
-      return { shortcutMap: s.shortcutMap, defaultCaptionStyle: s.defaultCaptionStyle, minSilenceSeconds: s.minSilenceSeconds, cutPaddingSeconds: s.cutPaddingSeconds, language: s.language, workspace: ctx.host.paths.root, features };
+      return { shortcutMap: s.shortcutMap, shortcuts: shortcutKeys(s.shortcutMap, s.shortcutChanges), defaultCaptionStyle: s.defaultCaptionStyle, minSilenceSeconds: s.minSilenceSeconds, cutPaddingSeconds: s.cutPaddingSeconds, language: s.language, workspace: ctx.host.paths.root, features };
     },
   }),
   defineTool({
@@ -190,6 +192,34 @@ export const voiceoverTools = [
       const patch = Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined));
       const s = ctx.host.updateSettings(patch);
       return { ok: true, shortcutMap: s.shortcutMap, defaultCaptionStyle: s.defaultCaptionStyle };
+    },
+  }),
+  defineTool({
+    name: "setShortcut",
+    title: "Set a keyboard shortcut",
+    category: "project",
+    description: "Put an action on another key in the current shortcut layout. Keys are written like \"Meta+Shift+z\" (Meta is Ctrl, or Cmd on a Mac), \"Alt+g\", \"s\", \"Space\" or \"ArrowLeft\"; an empty key leaves the action without one. Fails when the browser or system keeps the key for itself, and when another action has it, unless replace is true (that action is then left without a key).",
+    input: z.object({ action: z.enum(ACTIONS), key: z.string().max(40), replace: z.boolean().optional() }),
+    handler: (a, ctx) => {
+      const { shortcutMap: map, shortcutChanges: changes } = ctx.host.settings;
+      const problem = a.key ? shortcutProblem(map, changes, a.action, a.key) : null;
+      if (problem?.kind === "invalid") throw new EditError("INVALID_ARGUMENT", `"${a.key}" is not a key this can use`);
+      if (problem?.kind === "reserved") throw new EditError("INVALID_ARGUMENT", `The system or the editor already uses ${a.key}`);
+      if (problem?.kind === "taken" && !a.replace) throw new EditError("INVALID_ARGUMENT", `${a.key} is already used for "${ACTION_GROUPS.flatMap((g) => g.actions).find(([id]) => id === problem.by)![1]}" (${problem.by})`, { takenBy: problem.by });
+      const s = ctx.host.updateSettings({ shortcutChanges: changeShortcut(map, changes, a.action, a.key) });
+      return { ok: true, shortcutMap: map, shortcuts: shortcutKeys(map, s.shortcutChanges) };
+    },
+  }),
+  defineTool({
+    name: "resetShortcuts",
+    title: "Reset keyboard shortcuts",
+    category: "project",
+    description: "Put one action, or every action when none is named, back on the keys of the current shortcut layout.",
+    input: z.object({ action: z.enum(ACTIONS).optional() }),
+    handler: (a, ctx) => {
+      const { shortcutMap: map, shortcutChanges: changes } = ctx.host.settings;
+      const s = ctx.host.updateSettings({ shortcutChanges: resetShortcut(map, changes, a.action) });
+      return { ok: true, shortcutMap: map, shortcuts: shortcutKeys(map, s.shortcutChanges) };
     },
   }),
 ];

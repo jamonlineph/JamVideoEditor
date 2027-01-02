@@ -1,7 +1,7 @@
 import { shareFile, useDeviceFeatures } from "./device.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { refreshUserFonts } from "./userFonts.js";
-import { compositionDuration, exactFps, isLocked, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES } from "@jamcut/core";
+import { compositionDuration, exactFps, isLocked, mainTrack, clipBoundaries, ASPECT_RATIOS, FRAME_RATES, RESOLUTIONS, estimateExportBytes } from "@jamcut/core";
 import { FILE_MANAGER, live, selectedElements, useLive, WEB } from "./live.js";
 import { setActiveJob, popSequenceTo, ui, useUi, useMedia, PHONE_LAYOUT, type TimelineTool, type UiState } from "./uiStore.js";
 import { PhoneToolbar, SheetHeader } from "./PhoneToolbar.js";
@@ -9,35 +9,48 @@ import { Dock, DOCK_LABEL, DOCK_RAIL, importFiles } from "./Dock.js";
 import { Viewport, type ViewportApi } from "./Viewport.js";
 import { Inspector } from "./Inspector.js";
 import { Timeline } from "./Timeline.js";
-import { actionFor, type ShortcutMapId } from "./shortcuts.js";
+import { actionFor, keyLabel, shortcutKeys } from "./shortcuts.js";
+import type { SettingsSection } from "./SettingsDialog.js";
+import { TrimImportDialog } from "./TrimImportDialog.js";
 import { cutToAngle, multicamPieceAt } from "./multicam.js";
-import { ShortcutsDialog } from "./ShortcutsDialog.js";
 import { SnapshotsDialog } from "./SnapshotsDialog.js";
 import { recorder } from "./recorder.js";
-import { EditorIcon } from "./EditorIcon.js";
-import { EditingCacheDialog } from "./EditingCacheDialog.js";
+import { EditorIcon, type EditorIconName } from "./EditorIcon.js";
+import { storageSize } from "./CacheSettings.js";
 import { t } from "./i18n.js";
 
 const compactEditor = "(max-width: 1000px)";
 type SidePanel = "library" | "inspector";
 
 type PaneSizes = { library: number | null; inspector: number | null; timeline: number | null };
+/** Which panel gets the full height: the timeline is then beside it instead of below everything. */
+type Layout = "timeline" | "libraries" | "attributes";
+const LAYOUTS: Layout[] = ["timeline", "libraries", "attributes"];
+type Panes = { layout: Layout; sizes: Record<Layout, PaneSizes> };
+const PANE_RANGE = { library: [220, 540], inspector: [220, 500], timeline: [140, 540] } as const;
 const PANES_KEY = "jamcut.panes";
-function loadPaneSizes(): PaneSizes {
-  try {
-    const raw = localStorage.getItem(PANES_KEY);
-    if (!raw) return { library: null, inspector: null, timeline: null };
-    const p = JSON.parse(raw) as Partial<PaneSizes>;
-    return {
-      library: typeof p.library === "number" ? Math.max(220, Math.min(540, p.library)) : null,
-      inspector: typeof p.inspector === "number" ? Math.max(220, Math.min(500, p.inspector)) : null,
-      timeline: typeof p.timeline === "number" ? Math.max(140, Math.min(540, p.timeline)) : null,
-    };
-  } catch {
-    return { library: null, inspector: null, timeline: null };
-  }
+
+function readSizes(raw: unknown): PaneSizes {
+  const one = (pane: keyof PaneSizes) => {
+    const value = (raw as Partial<PaneSizes> | undefined)?.[pane];
+    return typeof value === "number" ? Math.max(PANE_RANGE[pane][0], Math.min(PANE_RANGE[pane][1], value)) : null;
+  };
+  return { library: one("library"), inspector: one("inspector"), timeline: one("timeline") };
 }
-function savePaneSizes(next: PaneSizes) {
+function loadPanes(): Panes {
+  let raw: (Partial<Panes> & Partial<PaneSizes>) | null = null;
+  try {
+    raw = JSON.parse(localStorage.getItem(PANES_KEY) ?? "null");
+  } catch {
+    /* private mode, or not readable */
+  }
+  return {
+    layout: LAYOUTS.find((l) => l === raw?.layout) ?? "timeline",
+    // Before there were layouts, the sizes were saved on their own.
+    sizes: { timeline: readSizes(raw?.sizes?.timeline ?? raw), libraries: readSizes(raw?.sizes?.libraries), attributes: readSizes(raw?.sizes?.attributes) },
+  };
+}
+function savePanes(next: Panes) {
   try {
     localStorage.setItem(PANES_KEY, JSON.stringify(next));
   } catch {
@@ -45,16 +58,17 @@ function savePaneSizes(next: PaneSizes) {
   }
 }
 
-export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: () => void }) {
+export function Editor({ onHome, onOpenSettings }: { onHome: () => void; onOpenSettings: (section: SettingsSection) => void }) {
   const s = useLive();
   const showGuides = useUi("showGuides");
+  const reelsGuide = useUi("reelsGuide");
+  const profileGuide = useUi("profileGuide");
+  const trimImport = useUi("trimImport");
   const recordingTools = useUi("recorder");
   const exportOpen = useUi("exportOpen");
   const dockTab = useUi("dockTab");
   const project = s.project!;
   const viewport = useRef<ViewportApi>(null);
-  const [shortcutMap, setShortcutMap] = useState<ShortcutMapId>("edits");
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [compact, setCompact] = useState(() => matchMedia(compactEditor).matches);
   const [compactPanel, setCompactPanel] = useState<SidePanel | null>(null);
   const phone = useMedia(PHONE_LAYOUT) && compact;
@@ -65,9 +79,9 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
   const inspectorOpen = compact ? compactPanel === "inspector" : widePanels.inspector;
   const [job, setJob] = useState<ExportJob | null>(null);
   const [exportPending, setExportPending] = useState(false);
-  const [cacheOpen, setCacheOpen] = useState(false);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
-  const [paneSizes, setPaneSizes] = useState<PaneSizes>(loadPaneSizes);
+  const [panes, setPanes] = useState<Panes>(loadPanes);
+  const paneSizes = panes.sizes[panes.layout];
   const activeJobs = useUi("activeJobs");
   const libraryToggle = useRef<HTMLButtonElement>(null);
   const inspectorToggle = useRef<HTMLButtonElement>(null);
@@ -113,9 +127,8 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
   };
 
   useEffect(() => {
-    void live.call<{ shortcutMap: ShortcutMapId }>("getSettings").then((r) => setShortcutMap(r.shortcutMap)).catch(() => {});
     ui.set({ playhead: s.appState?.playheadSeconds ?? 0, sequenceStack: [], innerSelection: [] });
-    return () => ui.set({ exportOpen: false, recorder: false, sequenceStack: [], innerSelection: [] });
+    return () => ui.set({ exportOpen: false, recorder: false, trimImport: null, sequenceStack: [], innerSelection: [] });
   }, []);
 
   useEffect(() => {
@@ -185,7 +198,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           return;
         }
       }
-      const action = actionFor(shortcutMap, e);
+      const action = actionFor(live.state.appState?.shortcutMap ?? "edits", e, live.state.appState?.shortcutChanges);
       if (!action) return;
       e.preventDefault();
       const st = live.state;
@@ -331,7 +344,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           player?.shuttle(1);
           break;
         case "showShortcuts":
-          setShortcutsOpen(true);
+          onOpenSettings("shortcuts");
           break;
       }
     };
@@ -342,7 +355,6 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       if (a === "import") void importFiles();
       if (a === "undo") void live.run("undo");
       if (a === "redo") void live.run("redo");
-      if (a === "shortcuts") setShortcutsOpen(true);
     };
     window.addEventListener("menu", onMenu);
     const onSeek = (e: Event) => viewport.current?.player?.seek((e as CustomEvent<number>).detail);
@@ -364,7 +376,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       window.removeEventListener("jamcut-seek", onSeek);
       window.removeEventListener("jamcut-back", onBack);
     };
-  }, [shortcutMap, compactPanel, recorderBusy, onHome]);
+  }, [compactPanel, recorderBusy, onHome, onOpenSettings]);
 
   const [agentActive, setAgentActive] = useState(false);
   useEffect(() => {
@@ -394,8 +406,28 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
     window.addEventListener("jamcut-inspect", onInspect);
     return () => window.removeEventListener("jamcut-inspect", onInspect);
   }, [compact]);
+  const shortcutsKey = shortcutKeys(s.appState?.shortcutMap ?? "edits", s.appState?.shortcutChanges).showShortcuts;
   const jobEntries = Object.entries(activeJobs);
   const primaryJob = jobEntries[0];
+
+  const setPaneSize = (pane: keyof PaneSizes, size: number | null, save = false) => setPanes((cur) => {
+    const next = { ...cur, sizes: { ...cur.sizes, [cur.layout]: { ...cur.sizes[cur.layout], [pane]: size } } };
+    if (save) savePanes(next);
+    return next;
+  });
+  const chooseLayout = (layout: Layout) => {
+    const next = { ...panes, layout };
+    setPanes(next);
+    savePanes(next);
+    // The panel a layout is about has to be open.
+    if (layout !== "timeline") showPanel(layout === "libraries" ? "library" : "inspector", true);
+  };
+  const layouts: [Layout, EditorIconName, string][] = [
+    ["timeline", "layoutTimeline", t("Timeline layout")],
+    ["libraries", "layoutLibraries", t("Libraries layout")],
+    ["attributes", "layoutAttributes", t("Attributes layout")],
+  ];
+  const tall = compact ? "" : panes.layout === "libraries" && libraryOpen ? " tall-library" : panes.layout === "attributes" && inspectorOpen ? " tall-inspector" : "";
 
   const startPaneResize = (pane: keyof PaneSizes) => (e: React.PointerEvent) => {
     if (e.button !== 0 || compact) return;
@@ -406,36 +438,25 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
       : root?.querySelector<HTMLElement>(pane === "library" ? "#editor-library" : "#editor-inspector")?.getBoundingClientRect().width;
     const initial = paneSizes[pane] ?? measured ?? (pane === "library" ? 300 : pane === "inspector" ? 280 : 250);
     const origin = pane === "timeline" ? e.clientY : e.clientX;
-    const min = pane === "timeline" ? 140 : 220;
-    const max = pane === "timeline" ? 540 : pane === "library" ? 540 : 500;
+    const [min, max] = PANE_RANGE[pane];
     const sign = pane === "library" ? 1 : -1;
     let latest = Math.round(initial);
     const move = (ev: PointerEvent) => {
       const delta = ((pane === "timeline" ? ev.clientY : ev.clientX) - origin) * sign;
       latest = Math.round(Math.max(min, Math.min(max, initial + delta)));
-      setPaneSizes((cur) => ({ ...cur, [pane]: latest }));
+      setPaneSize(pane, latest);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
-      setPaneSizes((cur) => {
-        const next = { ...cur, [pane]: latest };
-        savePaneSizes(next);
-        return next;
-      });
+      setPaneSize(pane, latest, true);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
   };
-  const resetPane = (pane: keyof PaneSizes) => {
-    setPaneSizes((cur) => {
-      const next = { ...cur, [pane]: null };
-      savePaneSizes(next);
-      return next;
-    });
-  };
+  const resetPane = (pane: keyof PaneSizes) => setPaneSize(pane, null, true);
   const sheetOpen = phone && compactPanel !== null;
   const editorStyle: CSSProperties | undefined = sheetOpen
     ? ({ "--sheet-height": `${sheetShare * 100}%` } as CSSProperties)
@@ -469,7 +490,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
               title={jobEntries.map(([, j]) => `${j.label}${j.progress >= 0 ? ` ${Math.round(j.progress * 100)}%` : "…"}`).join(" · ")}
               onClick={() => {
                 if (primaryJob[1].kind === "export") ui.set({ exportOpen: true });
-                else if (primaryJob[1].kind === "proxies") setCacheOpen(true);
+                else if (primaryJob[1].kind === "proxies") onOpenSettings("storage");
               }}
             >
               <span className="job-dot" aria-hidden="true" />
@@ -482,11 +503,14 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
             <span>{!s.connected ? t("Reconnecting") : agentActive ? `${s.lastChange!.source.replace(/^mcp:/, "")} is editing` : t("Connected")}</span>
           </span>
           <div className="editor-header-actions">
+            {!compact && <div className="segmented editor-layouts" role="radiogroup" aria-label={t("Layout of the window")}>
+              {layouts.map(([id, icon, label]) => <button key={id} role="radio" aria-checked={panes.layout === id} aria-label={label} title={label} onClick={() => chooseLayout(id)}><EditorIcon name={icon} /></button>)}
+            </div>}
             <div className="editor-layout-actions">
               <button ref={libraryToggle} className={libraryOpen ? "on" : "ghost"} title={t("Library")} aria-label={t("Library")} aria-pressed={libraryOpen} aria-controls="editor-library" onClick={() => showPanel("library", !libraryOpen)}><EditorIcon name="library" /><span>{t("Library")}</span></button>
               <button ref={inspectorToggle} className={inspectorOpen ? "on" : "ghost"} title={t("Inspector")} aria-label={t("Inspector")} aria-pressed={inspectorOpen} aria-controls="editor-inspector" onClick={() => showPanel("inspector", !inspectorOpen)}><EditorIcon name="inspector" /><span>{t("Inspector")}</span></button>
             </div>
-            <button className="ghost editor-mcp" aria-haspopup="dialog" aria-label={t("MCP settings")} title={t("MCP settings")} onClick={onOpenMcp}><EditorIcon name="plug" /><span>{t("MCP")}</span></button>
+            <button className="ghost editor-mcp" aria-haspopup="dialog" aria-label={t("MCP settings")} title={t("MCP settings")} onClick={() => onOpenSettings("automation")}><EditorIcon name="plug" /><span>{t("MCP")}</span></button>
             <details className="editor-more" onBlur={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
             }} onKeyDown={(e) => {
@@ -503,6 +527,8 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
                   </select>
                 </label>
                 <button aria-pressed={showGuides} onClick={() => ui.set({ showGuides: !showGuides })}><EditorIcon name="grid" size={15} /><span>{t("Grid guides")}</span></button>
+                <button aria-pressed={reelsGuide} title={t("Roughly what the Reels interface covers. Never in the export.")} onClick={() => ui.set({ reelsGuide: !reelsGuide })}><EditorIcon name="safeZone" size={15} /><span>{t("Reels safe zone")}</span></button>
+                <button aria-pressed={profileGuide} title={t("The part a 3:4 profile grid shows. Never in the export.")} onClick={() => ui.set({ profileGuide: !profileGuide })}><EditorIcon name="crop" size={15} /><span>{t("3:4 profile crop")}</span></button>
                 <button aria-pressed={Boolean(s.appState?.teleprompterOpen)} onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
                   setCompactPanel(null);
@@ -514,12 +540,16 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
                 }}><EditorIcon name="history" size={15} /><span>{t("Snapshots")}</span></button>
                 <button onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
-                  setCacheOpen(true);
+                  onOpenSettings("storage");
                 }}><EditorIcon name="storage" size={15} /><span>{t("Editing cache")}</span></button>
                 <button onClick={(e) => {
                   e.currentTarget.closest("details")!.open = false;
-                  setShortcutsOpen(true);
-                }}><EditorIcon name="keyboard" size={15} /><span>{t("Keyboard shortcuts")}</span> <kbd>?</kbd></button>
+                  onOpenSettings("shortcuts");
+                }}><EditorIcon name="keyboard" size={15} /><span>{t("Keyboard shortcuts")}</span>{shortcutsKey && <> <kbd>{keyLabel(shortcutsKey)}</kbd></>}</button>
+                <button onClick={(e) => {
+                  e.currentTarget.closest("details")!.open = false;
+                  onOpenSettings("general");
+                }}><EditorIcon name="settings" size={15} /><span>{t("Settings")}</span></button>
               </div>
             </details>
             <button className="primary editor-export" onClick={() => ui.set({ exportOpen: true })}>
@@ -541,7 +571,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           </nav>
           <ToolSearch onOpen={openTool} />
         </div>}
-        <div className={`editor${libraryOpen ? " with-library" : ""}${inspectorOpen ? " with-inspector" : ""}${sheetOpen ? " with-sheet" : ""}`} style={editorStyle}>
+        <div className={`editor${libraryOpen ? " with-library" : ""}${inspectorOpen ? " with-inspector" : ""}${sheetOpen ? " with-sheet" : ""}${tall}`} style={editorStyle}>
           <aside id="editor-library" className="editor-library" aria-label={t("Library")} hidden={!libraryOpen}>
             {phone && libraryOpen && <SheetHeader title={t(DOCK_LABEL[dockTab])} icon={dockTab} share={sheetShare} onShare={setSheetShare} onClose={() => setCompactPanel(null)} />}
             {libraryOpen && <Dock onClose={() => { showPanel("library", false); libraryToggle.current?.focus(); }} />}
@@ -549,7 +579,7 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
           {!compact && libraryOpen && (
             <div className="pane-resizer vertical library-resizer" role="separator" aria-orientation="vertical" aria-label={t("Resize library")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("library")} onDoubleClick={() => resetPane("library")} />
           )}
-          <Viewport ref={viewport} blocked={compact && !phone && compactPanel !== null} onOpenEditingCache={() => setCacheOpen(true)} onImportMedia={importMedia} />
+          <Viewport ref={viewport} blocked={compact && !phone && compactPanel !== null} onOpenEditingCache={() => onOpenSettings("storage")} onImportMedia={importMedia} />
           {!compact && inspectorOpen && (
             <div className="pane-resizer vertical inspector-resizer" role="separator" aria-orientation="vertical" aria-label={t("Resize inspector")} title={t("Drag to resize · double-click to reset")} onPointerDown={startPaneResize("inspector")} onDoubleClick={() => resetPane("inspector")} />
           )}
@@ -577,9 +607,8 @@ export function Editor({ onHome, onOpenMcp }: { onHome: () => void; onOpenMcp: (
         )}
       </div>
       {exportOpen && <ExportDialog job={job} pending={exportPending} runJob={runExport} onClose={() => ui.set({ exportOpen: false })} />}
-      <EditingCacheDialog open={cacheOpen} onClose={() => setCacheOpen(false)} />
+      {trimImport && <TrimImportDialog ids={trimImport} onClose={() => ui.set({ trimImport: null })} />}
       <SnapshotsDialog open={snapshotsOpen} onClose={() => setSnapshotsOpen(false)} />
-      <ShortcutsDialog open={shortcutsOpen} map={shortcutMap} onClose={() => setShortcutsOpen(false)} />
     </>
   );
 }
@@ -670,6 +699,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
       .then((r) => setSubtitles(r))
       .catch((error: Error) => live.toast("error", error.message));
   const device = useDeviceFeatures();
+  const estimate = estimateExportBytes(s.project!, preset === "custom" || format !== "video" ? undefined : preset);
   const reveal = (file: string) => void import("electron").then(({ ipcRenderer }) => ipcRenderer.invoke("reveal", file)).catch((error: Error) => live.toast("error", error.message));
   return (
     <dialog className="dialog export-dialog" ref={dialog} onClose={onClose} aria-labelledby="export-title">
@@ -724,7 +754,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
         <label className="field wide">
           <span>{t("Resolution")}</span>
           <select value={settings.resolution} onChange={(e) => set({ resolution: e.target.value })}>
-            {["720p", "1080p", "4K"].map((r) => (
+            {RESOLUTIONS.map((r) => (
               <option key={r}>{r}</option>
             ))}
           </select>
@@ -817,6 +847,7 @@ function ExportDialog({ job, pending, runJob, onClose }: {
           </span>
         </div>
       )}
+      {!working && estimate !== null && estimate > 0 && <p className="muted small export-estimate" title={t("From the quality and the length. Still or very plain videos come out smaller.")}>{t("Estimated file size: about {size}", { size: storageSize(estimate) })}</p>}
       <div className="row export-actions">
         <button onClick={() => dialog.current?.close()}>{working ? t("Hide") : t("Close")}</button>
         {working && <button className="danger" disabled={pending} onClick={() => void runJob("cancelRender", { jobId: job.jobId })}>{t("Cancel export")}</button>}

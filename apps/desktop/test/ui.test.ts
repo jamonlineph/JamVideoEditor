@@ -52,7 +52,7 @@ describe("desktop app", () => {
     expect(await app.eval(clickButton("MCP settings", ".home-titlebar"))).toBe(true);
     await app.waitFor(`document.querySelector("#mcp-url")?.value.endsWith("/mcp")`);
     expect(await app.eval(`document.querySelector(".mcp-config").value.includes("Bearer ••••••••")`)).toBe(true);
-    expect(await app.eval(clickButton("Show token", ".mcp-dialog"))).toBe(true);
+    expect(await app.eval(clickButton("Show token", ".mcp-settings"))).toBe(true);
     const config = `document.querySelector(".mcp-config").value`;
     const info = () => JSON.parse(fs.readFileSync(path.join(ws, ".engine.json"), "utf8")) as { port: number; token: string };
     const { port, token } = info();
@@ -66,16 +66,16 @@ describe("desktop app", () => {
     await app.waitFor(`JSON.parse(${config}).mcpServers.jamcut.serverUrl === "${url}"`);
 
     // A new token asks first, then locks out the old one while the window stays connected.
-    expect(await app.eval(clickButton("New token", ".mcp-dialog"))).toBe(true);
+    expect(await app.eval(clickButton("New token", ".mcp-settings"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".mcp-replace")`);
     expect(info().token).toBe(token);
-    expect(await app.eval(clickButton("Replace token", ".mcp-dialog"))).toBe(true);
+    expect(await app.eval(clickButton("Replace token", ".mcp-settings"))).toBe(true);
     await app.waitFor(`document.querySelector(".mcp-copy-status").textContent.includes("token was replaced") && window.jamcut.live.state.connected && !!document.querySelector(".mcp-config")`);
     expect(info().token).not.toBe(token);
     expect((await fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}` } })).status).toBe(401);
     await agent.close();
     agent = await connectAgent(ws);
-    await app.eval(`document.querySelector('button[aria-label="Close MCP settings"]').click()`);
+    await app.eval(`document.querySelector('button[aria-label="Close settings"]').click()`);
     expect(await app.eval(clickButton("Resume editing", ".resume-project"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".editor .timeline")`);
     expect(await app.eval(`window.jamcut.live.state.project.id`)).toBe(id);
@@ -869,6 +869,176 @@ describe("desktop app", () => {
     await app.eval(`document.querySelector(".speaker-list").scrollIntoView()`);
     await shot("speakers");
   }, 150_000);
+  it("imports the middle two seconds of a clip", async () => {
+    const before = await mainIds();
+    await app.pick([media.clipA]);
+    expect(await app.eval(clickButton("Import media"))).toBe(true);
+    await app.waitFor(`document.querySelectorAll(".trim-dialog[open] .trim-handle").length === 2 && !document.querySelector(".trim-dialog").getAnimations().length`);
+    const drag = async (end: string, seconds: number) => {
+      const track = await app.box(".trim-track");
+      const handle = await app.box(`.trim-handle.${end}`);
+      const x = track.x + (seconds / 6) * track.width - (end === "from" ? 3 : -3);
+      const from = end === "from" ? track.x - 3 : track.x + track.width + 3;
+      // The screen's own pointer may still report a move of its own after the first event.
+      for (const [type, at] of [["mouseMoved", from], ["mousePressed", from], ["mouseMoved", (from + x) / 2], ["mouseMoved", x], ["mouseReleased", x]] as const)
+        await app.cdp("Input.dispatchMouseEvent", { type, x: at, y: handle.cy, button: "left", buttons: type === "mouseReleased" || at === from && type === "mouseMoved" ? 0 : 1, clickCount: 1 });
+    };
+    await drag("from", 2);
+    await drag("to", 4);
+    await shot("trim-import");
+    expect(await app.eval(clickButton("Add to the timeline", ".trim-dialog"))).toBe(true);
+    await expect.poll(async () => (await mainIds()).length).toBe(before.length + 1);
+    await app.waitFor(`!document.querySelector(".trim-dialog")`);
+    const id = (await mainIds()).find((x) => !before.includes(x))!;
+    const clip = (await project()).elements[id] as { duration: number; sourceInSourceSeconds: number };
+    expect(clip.sourceInSourceSeconds).toBeCloseTo(2, 1);
+    expect(clip.duration).toBeCloseTo(2, 1);
+    // The rest of the file is still there.
+    await app.call("trim", { elementId: id, side: "right", deltaSeconds: -1 });
+    await expect.poll(async () => (await project()).elements[id].duration as number).toBeCloseTo(3, 1);
+    await app.call("undo");
+    await app.call("undo");
+    await expect.poll(mainIds).toEqual(before);
+  });
+
+  it("has three layouts that remember their sizes", async () => {
+    const box = (sel: string) => app.box(sel);
+    const choose = async (name: string) => {
+      await app.eval(`document.querySelector('.editor-layouts [aria-label="${name} layout"]').click()`);
+      await app.waitFor(`document.querySelector('.editor-layouts [aria-label="${name} layout"]').getAttribute("aria-checked") === "true"`);
+    };
+    await choose("Timeline");
+    const bottom = (b: { y: number; height: number }) => b.y + b.height;
+    const wide = await box(".timeline");
+    expect(bottom(await box(".editor-library"))).toBeLessThanOrEqual(wide.y + 8);
+
+    await choose("Libraries");
+    let [timeline, library, inspector] = [await box(".timeline"), await box(".editor-library"), await box(".editor-inspector")];
+    expect(bottom(library)).toBeGreaterThan(timeline.y + 100);
+    expect(timeline.x).toBeGreaterThanOrEqual(library.x + library.width - 1);
+    expect(bottom(inspector)).toBeLessThanOrEqual(timeline.y + 8);
+    // Its own size, which the others do not get.
+    const grip = await box(".library-resizer");
+    for (const [type, x] of [["mousePressed", grip.cx], ["mouseMoved", grip.cx + 50], ["mouseReleased", grip.cx + 50]] as const)
+      await app.cdp("Input.dispatchMouseEvent", { type, x, y: grip.cy, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await expect.poll(async () => (await box(".editor-library")).width).toBeGreaterThan(library.width + 30);
+    const wider = (await box(".editor-library")).width;
+    await shot("layout-libraries");
+
+    await choose("Attributes");
+    [timeline, library, inspector] = [await box(".timeline"), await box(".editor-library"), await box(".editor-inspector")];
+    expect(bottom(inspector)).toBeGreaterThan(timeline.y + 100);
+    expect(timeline.x + timeline.width).toBeLessThanOrEqual(inspector.x + 8);
+    expect(library.width).toBeLessThan(wider - 30);
+    await shot("layout-attributes");
+
+    // The last one is used after leaving and coming back.
+    await choose("Libraries");
+    expect(await app.eval(clickButton("Home", ".editor-titlebar"))).toBe(true);
+    await app.waitFor(`!!document.querySelector(".resume-project")`);
+    expect(await app.eval(clickButton("Resume editing", ".resume-project"))).toBe(true);
+    await app.waitFor(`document.querySelector('.editor-layouts [aria-label="Libraries layout"]')?.getAttribute("aria-checked") === "true"`);
+    await expect.poll(async () => (await box(".editor-library")).width).toBeCloseTo(wider, 0);
+    await choose("Timeline");
+  });
+
+  it("zooms into the preview, where clips still follow the pointer", async () => {
+    const { elementId } = await app.call<{ elementId: string }>("addText", { text: "Zoom", start: 0, duration: 2 });
+    await app.eval(`window.jamcut.ui.set({ playhead: 1, reelsGuide: true, profileGuide: true })`);
+    await app.call("setSelection", { elementIds: [elementId] });
+    await app.waitFor(`!!document.querySelector(".gizmo") && !!document.querySelector(".reels-guide") && !!document.querySelector(".profile-guide")`);
+    const canvas = () => app.eval<{ width: number; cx: number; cy: number }>(`(() => { const r = document.querySelector("canvas.preview").getBoundingClientRect(); return { width: r.width, cx: r.x + r.width / 2, cy: r.y + r.height / 2 }; })()`);
+    const fitted = await canvas();
+    const middle = { x: fitted.cx, y: fitted.cy };
+    for (let i = 0; i < 20 && (await canvas()).width < fitted.width * 3; i++) await app.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...middle, deltaX: 0, deltaY: -40, modifiers: 2 });
+    const big = await canvas();
+    expect(big.width / fitted.width).toBeGreaterThan(2.9);
+    expect(Math.abs(big.cx - fitted.cx)).toBeLessThan(3);
+    await shot("preview-zoom");
+
+    // 60 pixels on the screen is 60 pixels of the enlarged picture.
+    const at = await app.box(".gizmo");
+    const x0 = ((await project()).elements[elementId].transform as { x: number }).x;
+    const press = async (moves: [string, number][]) => {
+      for (const [type, x] of moves) await app.cdp("Input.dispatchMouseEvent", { type, x, y: at.cy, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, modifiers: 1 });
+    };
+    await press([["mousePressed", at.cx], ["mouseMoved", at.cx + 30], ["mouseMoved", at.cx + 60], ["mouseReleased", at.cx + 60]]);
+    const x = async () => ((await project()).elements[elementId].transform as { x: number }).x;
+    await expect.poll(async () => (await x()) - x0).toBeCloseTo(60 / big.width, 2);
+    await expect.poll(async () => (await app.box(".gizmo")).cx).toBeCloseTo(at.cx + 60, 0);
+
+    // The hand moves the view, not the clip.
+    const placed = await x();
+    await app.eval(`window.jamcut.ui.set({ timelineTool: "hand" })`);
+    await app.waitFor(`!!document.querySelector(".viewport.hand")`);
+    await press([["mousePressed", at.cx], ["mouseMoved", at.cx - 40], ["mouseReleased", at.cx - 40]]);
+    await expect.poll(async () => (await canvas()).cx).toBeCloseTo(big.cx - 40, 0);
+    expect(await x()).toBe(placed);
+    await app.eval(`window.jamcut.ui.set({ timelineTool: "select", reelsGuide: false, profileGuide: false })`);
+    await app.eval(`document.querySelector(".preview-fit").click()`);
+    await expect.poll(async () => (await canvas()).width).toBeCloseTo(fitted.width, 0);
+    await app.call("delete", { elementIds: [elementId] });
+  });
+
+  it("changes a shortcut in settings, from the editor and from Home", async () => {
+    const press = (key: string, code: string, modifiers = 0) => app.cdp("Input.dispatchKeyEvent", { type: "keyDown", key, code, modifiers }).then(() => app.cdp("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers }));
+    const row = (action: string) => `document.querySelector('.settings-dialog [data-action="${action}"]')`;
+    await app.eval(`document.activeElement?.blur()`);
+    await press("?", "Slash", 8);
+    await app.waitFor(`!!${row("split")}`);
+    await app.eval(`${row("split")}.querySelector(".shortcut-key").click()`);
+    await app.waitFor(`${row("split")}.textContent.includes("Press a key")`);
+    // Reserved, then taken, then used here instead.
+    await press("F11", "F11");
+    await app.waitFor(`${row("split")}.textContent.includes("kept by the system")`);
+    await press("a", "KeyA");
+    await app.waitFor(`${row("split")}.textContent.includes("Select tool")`);
+    await app.eval(clickButton("Use it here instead", ".settings-dialog"));
+    await app.waitFor(`${row("split")}.querySelector("kbd")?.textContent === "A" && ${row("toolSelect")}.textContent.includes("None")`);
+    await shot("settings-shortcuts");
+    await app.eval(clickButton("Reset all", ".settings-dialog"));
+    await app.waitFor(`${row("toolSelect")}.querySelector("kbd")?.textContent === "A"`);
+    await app.eval(`${row("split")}.querySelector(".shortcut-key").click()`);
+    await app.waitFor(`${row("split")}.textContent.includes("Press a key")`);
+    await press("x", "KeyX");
+    await app.waitFor(`${row("split")}.querySelector("kbd")?.textContent === "X"`);
+    await app.eval(`document.querySelector('button[aria-label="Close settings"]').click()`);
+    await app.waitFor(`!document.querySelector(".settings-dialog")`);
+
+    // The new key splits; the old one no longer does.
+    const clips = await mainIds();
+    const first = (await project()).elements[clips[0]] as { start: number; duration: number };
+    await app.eval(`window.jamcut.ui.set({ playhead: ${first.start + first.duration / 2} })`);
+    await app.call("setSelection", { elementIds: [clips[0]] });
+    await app.waitFor(`window.jamcut.live.state.appState.selection.elementIds.includes(${JSON.stringify(clips[0])})`);
+    await press("b", "KeyB", 2);
+    await press("x", "KeyX");
+    await expect.poll(async () => (await mainIds()).length).toBe(clips.length + 1);
+    await app.call("undo");
+    await app.call("resetShortcuts");
+
+    // Every section opens from the editor and from Home.
+    const visit = async () => {
+      for (const [name, proof] of [["General", 'select[aria-label="Theme"]'], ["Automation (MCP)", "#mcp-url"], ["Keyboard shortcuts", ".shortcuts-sheet"], ["Storage", ".editing-cache"], ["Help", ".settings-help"], ["About", ".settings-about"]]) {
+        await app.eval(clickButton(name, ".settings-dialog nav"));
+        await app.waitFor(`!!document.querySelector(${JSON.stringify(`.settings-dialog ${proof}`)})`);
+      }
+      expect(await app.eval(`document.querySelector(".settings-about").textContent`)).toMatch(/Version \d+\.\d+.*On-device models.*MIT.*Fonts.*OFL/s);
+      await app.eval(`document.querySelector('button[aria-label="Close settings"]').click()`);
+      await app.waitFor(`!document.querySelector(".settings-dialog")`);
+    };
+    await app.eval(clickButton("Settings", ".editor-titlebar"));
+    await app.waitFor(`!!document.querySelector(".settings-dialog[open]")`);
+    await visit();
+    await app.eval(clickButton("Home", ".editor-titlebar"));
+    await app.waitFor(`!!document.querySelector(".home-nav")`);
+    await app.eval(clickButton("Settings", ".home-nav"));
+    await app.waitFor(`!!document.querySelector(".settings-dialog[open]")`);
+    await visit();
+    await app.eval(clickButton("Resume editing", ".resume-project"));
+    await app.waitFor(`!!document.querySelector(".editor .timeline")`);
+  });
+
   it("switches the interface to Spanish from Home settings and back", async () => {
     const pick = (value: string) =>
       app.eval(`(() => { const s = document.querySelector('select[aria-label="${value === "en" ? "Idioma" : "Language"}"]'); s.value = "${value}"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
@@ -883,11 +1053,11 @@ describe("desktop app", () => {
     // The page reloads in Spanish; the engine and the open project stay as they were.
     await app.waitFor(`document.documentElement.lang === "es" && !!document.querySelector(".home-nav")?.textContent.includes("Ajustes")`, 30_000);
     expect(await app.eval(clickButton("Ajustes", ".home-nav"))).toBe(true);
-    await app.waitFor(`document.querySelector(".home-heading h1")?.textContent === "Ajustes"`);
+    await app.waitFor(`document.querySelector(".settings-dialog[open] h3")?.textContent === "Ajustes"`);
     expect(await app.eval(`document.querySelector('select[aria-label="Idioma"]').value`)).toBe("es");
     await shot("settings-es");
-    expect(await app.eval(clickButton("Proyectos", ".home-nav"))).toBe(true);
-    await app.waitFor(`!!document.querySelector(".resume-project")`);
+    await app.eval(`document.querySelector('button[aria-label="Cerrar ajustes"]').click()`);
+    await app.waitFor(`!document.querySelector(".settings-dialog") && !!document.querySelector(".resume-project")`);
     await shot("home-es");
     expect(await app.eval(clickButton("Seguir editando", ".resume-project"))).toBe(true);
     await app.waitFor(`!!document.querySelector(".editor .timeline")`);

@@ -9,6 +9,7 @@ import { groupName, Library, SaveButton, type LibraryItem } from "./Library.js";
 import { PreviewTile } from "./PreviewTile.js";
 import { EditorIcon } from "./EditorIcon.js";
 import { MediaThumbnail } from "./TimelineFilmstrip.js";
+import { offerTrim } from "./trimImport.js";
 import { t } from "./i18n.js";
 import { sampleStyle } from "./textSample.js";
 
@@ -27,10 +28,12 @@ function fmt(sec?: number) {
   return `${m}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 }
 
-/** Import files into the media panel (asks with the file picker when no paths are given). */
+/** Import files into the media panel. With no paths it asks for files, and then which part of each to add to the timeline. */
 export async function importFiles(paths?: string[]) {
   const files = paths ?? ((await ipcRenderer.invoke("pick-files", {})) as string[]);
-  if (files.length) await live.run("importToMediaPanel", { paths: files });
+  if (!files.length) return;
+  const result = await live.run<{ media: MediaAsset[] }>("importToMediaPanel", { paths: files });
+  if (result && !paths) offerTrim(result.media);
 }
 
 /**

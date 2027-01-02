@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { sourceTimeAt, type Element as TimelineElement, type ImageElement, type MediaAsset, type Project, type VideoElement } from "@jamcut/core";
 import { fileUrl, live } from "./live.js";
 
-let queue = Promise.resolve();
+/** One picture at a time. Those shown while dragging do not wait for the timeline's own. */
+const queues = { strip: Promise.resolve(), drag: Promise.resolve() };
 const cachedUrls = new Map<string, string>();
 const visibleCallbacks = new WeakMap<Element, () => void>();
 let observer: IntersectionObserver | undefined;
@@ -49,7 +50,8 @@ function useThumbnail(projectId: string | undefined, media: MediaAsset | undefin
         }
         if (active) setResult({ key, url });
       };
-      queue = queue.then(load).catch(() => {});
+      const line = exact ? "drag" : "strip";
+      queues[line] = queues[line].then(load).catch(() => {});
     });
     return () => {
       active = false;
@@ -66,6 +68,12 @@ export function invalidateMediaThumbnails() {
 export function MediaThumbnail({ media }: { media: MediaAsset }) {
   const { target, url, forget } = useThumbnail(live.state.project?.id, media, 0);
   return <span className="media-thumbnail" ref={target} aria-hidden="true">{url && <img src={url} alt="" draggable={false} onError={forget} />}</span>;
+}
+
+/** One moment of a media file, for when the browser cannot play the file itself. */
+export function SourceFrame({ media, seconds }: { media: MediaAsset; seconds: number }) {
+  const { target, url } = useThumbnail(live.state.project?.id, media, seconds, true);
+  return <span className="source-frame" ref={target}>{url && <img src={url} alt="" draggable={false} />}</span>;
 }
 
 function Cell({ projectId, media, time }: { projectId: string; media: MediaAsset | undefined; time: number }) {

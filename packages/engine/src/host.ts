@@ -1,4 +1,4 @@
-import type { SavedTextStyle } from "@jamcut/core";
+import type { SavedTextStyle, ShortcutChanges, ShortcutMapId } from "@jamcut/core";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
@@ -51,6 +51,9 @@ export interface AppState {
   saved: LibraryItems;
   recent: LibraryItems;
   textStyles: SavedTextStyle[];
+  /** The keyboard layout, and the keys changed in each. */
+  shortcutMap: ShortcutMapId;
+  shortcutChanges: ShortcutChanges;
 }
 
 export interface EngineOptions {
@@ -118,6 +121,8 @@ export class EngineHost extends EventEmitter {
     saved: {},
     recent: {},
     textStyles: [],
+    shortcutMap: "edits",
+    shortcutChanges: {},
   };
 
   private constructor(opts: EngineOptions) {
@@ -125,7 +130,7 @@ export class EngineHost extends EventEmitter {
     this.paths = resolveWorkspace(opts.workspaceRoot);
     ensureWorkspace(this.paths);
     this.settings = loadSettings(this.paths);
-    this._appState = { ...this._appState, saved: this.settings.saved, recent: this.settings.recent, textStyles: this.settings.textStyles };
+    this._appState = { ...this._appState, saved: this.settings.saved, recent: this.settings.recent, textStyles: this.settings.textStyles, shortcutMap: this.settings.shortcutMap, shortcutChanges: this.settings.shortcutChanges };
     this.library = new Library(this.paths.libraryDb);
     this.ids = opts.ids ?? randomIds;
     this.now = opts.now ?? Date.now;
@@ -503,6 +508,8 @@ export class EngineHost extends EventEmitter {
   updateSettings(patch: Partial<Settings>): Settings {
     this.settings = { ...this.settings, ...patch };
     saveSettings(this.paths, this.settings);
+    const { shortcutMap, shortcutChanges } = this.settings;
+    if (patch.shortcutMap || patch.shortcutChanges) this.setAppState({ shortcutMap, shortcutChanges });
     return this.settings;
   }
 

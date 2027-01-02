@@ -73,6 +73,17 @@ describe("library and persistence", () => {
     expect(h.listProjects().map((x) => x.id)).toEqual([a.id]);
   });
 
+  it("keeps changed keyboard shortcuts after a restart", () => {
+    const root = tempWorkspace("keys");
+    const first = host(root);
+    first.updateSettings({ shortcutChanges: { edits: { split: "s" } } });
+    expect(first.appState.shortcutChanges).toEqual({ edits: { split: "s" } });
+    first.dispose();
+    const second = host(root);
+    expect(second.appState).toMatchObject({ shortcutMap: "edits", shortcutChanges: { edits: { split: "s" } } });
+    second.dispose();
+  });
+
   it("restores state and undo history after a restart", async () => {
     const root = tempWorkspace("persist");
     const m = testMedia();

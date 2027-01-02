@@ -3,6 +3,8 @@ export * from "./color.js";
 export * from "./errors.js";
 export * from "./ids.js";
 export * from "./canvas.js";
+export * from "./exportSize.js";
+export * from "./shortcuts.js";
 export * from "./schema.js";
 export * from "./defaults.js";
 export * from "./keyframes.js";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { McpConnectionDialog } from "./McpConnectionDialog.js";
+import { SettingsDialog, type SettingsSection } from "./SettingsDialog.js";
 import { Home, Logo } from "./Home.js";
 import { Editor } from "./Editor.js";
 import { live, useLive } from "./live.js";
@@ -10,7 +10,7 @@ import { t } from "./i18n.js";
 
 export function App() {
   const s = useLive();
-  const [mcpOpen, setMcpOpen] = useState(false);
+  const [settings, setSettings] = useState<SettingsSection | null>(null);
   const [navigation, setNavigation] = useState<{ projectId: string | null; home: boolean } | null>(null);
   const screen = s.appState?.screen;
   const projectId = s.appState?.openProjectId ?? null;
@@ -23,7 +23,8 @@ export function App() {
     const onMenu = (_e: unknown, action: string) => {
       if (action === "newProject") void live.run("newProject", {});
       if (action === "closeProject") void live.run("closeProject");
-      if (action === "mcpSettings") setMcpOpen(true);
+      if (action === "mcpSettings") setSettings("automation");
+      if (action === "shortcuts") setSettings("shortcuts");
       window.dispatchEvent(new CustomEvent("menu", { detail: action }));
     };
     ipcRenderer.on("menu", onMenu);
@@ -55,12 +56,12 @@ export function App() {
   return (
     <>
       {!s.appState ? <Splash connected={s.connected} /> : showEditor ? (
-        <Editor key={projectId} onHome={() => setNavigation({ projectId, home: true })} onOpenMcp={() => setMcpOpen(true)} />
+        <Editor key={projectId} onHome={() => setNavigation({ projectId, home: true })} onOpenSettings={setSettings} />
       ) : (
         <Home onOpenProject={() => setNavigation({ projectId: live.state.appState?.openProjectId ?? null, home: false })}
-          onOpenMcp={() => setMcpOpen(true)} />
+          onOpenSettings={setSettings} />
       )}
-      {mcpOpen && <McpConnectionDialog onClose={() => setMcpOpen(false)} />}
+      {settings && <SettingsDialog section={settings} onSection={setSettings} onClose={() => setSettings(null)} />}
       <div className="toasts">
         {s.toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`}>

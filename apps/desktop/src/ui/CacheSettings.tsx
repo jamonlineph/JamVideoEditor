@@ -1,19 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { editingCache, useEditingCache } from "./editingCache.js";
+import { useEffect, useState } from "react";
+import { editingCache, useEditingCache, useProxyJob, watchProxyJob, type ProxyJob } from "./editingCache.js";
 import { live } from "./live.js";
 import { invalidateMediaThumbnails } from "./TimelineFilmstrip.js";
-import { setActiveJob } from "./uiStore.js";
 import { t } from "./i18n.js";
 
-interface ProxyJob {
-  jobId: string;
-  status: "running" | "done" | "failed" | "cancelled";
-  progress: number;
-  message?: string;
-  error?: { message: string };
-}
-
-function storageSize(bytes: number) {
+export function storageSize(bytes: number) {
   if (bytes === 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
@@ -21,42 +12,16 @@ function storageSize(bytes: number) {
   return `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 }
 
-export function EditingCacheDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+/** Smaller copies of the open project's clips, and its generated previews. */
+export function EditingCache() {
   const cache = useEditingCache();
-  const [job, setJob] = useState<ProxyJob | null>(null);
+  const job = useProxyJob();
   const [pending, setPending] = useState(false);
   const activeId = job?.status === "running" ? job.jobId : null;
   const proxyCount = Object.keys(cache.proxies).length;
   const previewBytes = cache.previewBytes + cache.thumbnailBytes;
 
-  useEffect(() => {
-    if (open && dialog.current && !dialog.current.open) {
-      dialog.current.showModal();
-      void editingCache.refresh();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!activeId) return;
-    let disposed = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      const current = await live.call<ProxyJob>("editingProxyStatus", { jobId: activeId }).catch(() => null);
-      if (disposed) return;
-      if (current) {
-        setJob(current);
-        setActiveJob("proxies", current.status === "running" ? { label: t("Proxies"), progress: current.progress, kind: "proxies" } : null);
-      }
-      if (!current || current.status === "running") timer = setTimeout(poll, 1000);
-      else void editingCache.refresh();
-    };
-    timer = setTimeout(poll, 1000);
-    return () => {
-      disposed = true;
-      clearTimeout(timer);
-    };
-  }, [activeId]);
+  useEffect(() => { void editingCache.refresh(); }, []);
 
   async function proxyAction() {
     setPending(true);
@@ -64,10 +29,7 @@ export function EditingCacheDialog({ open, onClose }: { open: boolean; onClose: 
       const result = activeId
         ? await live.run<ProxyJob>("cancelEditingProxies", { jobId: activeId })
         : await live.run<ProxyJob>("generateEditingProxies");
-      if (result) {
-        setJob(result);
-        if (result.status !== "running") await editingCache.refresh();
-      }
+      if (result) watchProxyJob(result);
     } finally {
       setPending(false);
     }
@@ -87,8 +49,8 @@ export function EditingCacheDialog({ open, onClose }: { open: boolean; onClose: 
   }
 
   return (
-    <dialog ref={dialog} className="dialog editing-cache-dialog" aria-labelledby="editing-cache-title" onClose={onClose}>
-      <h3 id="editing-cache-title">{t("Editing cache")}</h3>
+    <section className="editing-cache">
+      <h4>{t("Editing cache")}</h4>
       <p className="muted">{t("Proxies are smaller copies of your clips for editing. Exports use the original media.")}</p>
       <label className="cache-toggle">
         <input type="checkbox" checked={cache.enabled} onChange={(e) => editingCache.setEnabled(e.target.checked)} />
@@ -106,8 +68,7 @@ export function EditingCacheDialog({ open, onClose }: { open: boolean; onClose: 
         <button className={activeId ? "" : "primary"} disabled={pending || (!activeId && cache.eligibleVideos <= proxyCount)} onClick={() => void proxyAction()}>{activeId ? "Cancel generation" : "Generate proxies"}</button>
         <button disabled={pending || !!activeId || !cache.proxyBytes} onClick={() => void clear("proxies")}>{t("Clear proxies")}</button>
         <button disabled={pending || !previewBytes} onClick={() => void clear("previews")}>{t("Clear previews")}</button>
-        <button className="ghost" onClick={() => dialog.current?.close()}>{t("Close")}</button>
       </div>
-    </dialog>
+    </section>
   );
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addMediaToTimeline, addShape, addSticker, addText, alignElements, copyElements, deleteElements, duplicateElement, duplicateElements, elementBoxes, evaluateScene, groupElements, mainTrack, migrateProject, moveElement, moveElements,
   nudgeElements, pasteElements, setCanvas, setCrop, setKeyframe, setLocked, setOpacity, setRippleTiers, setSmooth, setSpeed, setSpeedCurve, setStabilization, smoothFits, smoothNeeds, splitElement, trimElement, ungroupElements, withGroups, type Scene, type VideoElement,
-  allElements, createCompound, isLocked,
+  SCHEMA_VERSION, allElements, createCompound, isLocked,
 } from "../src/index.js";
 import { makeSession } from "./fixtures.js";
 
@@ -262,5 +262,13 @@ it("opens a project saved before groups and links, and draws it as before", () =
   const project = migrateProject(saved.project);
   // One switch used to decide for both.
   expect(project.rippleSettings).toMatchObject({ tier1RippleEnabled: false, linkAudioEnabled: false });
+  for (const scene of saved.scenes) expect(JSON.parse(JSON.stringify(evaluateScene(project, scene.timeSeconds, saved.size)))).toEqual(scene);
+});
+
+it("opens a project saved before 5:4 and 2K, and draws it as before", () => {
+  const saved = JSON.parse(fs.readFileSync(new URL("./fixtures-data/project-v9.json", import.meta.url), "utf8")) as { project: { schemaVersion: number }; size: { width: number; height: number }; scenes: Scene[] };
+  expect(saved.project.schemaVersion).toBe(9);
+  const project = migrateProject(saved.project);
+  expect(project.schemaVersion).toBe(SCHEMA_VERSION);
   for (const scene of saved.scenes) expect(JSON.parse(JSON.stringify(evaluateScene(project, scene.timeSeconds, saved.size)))).toEqual(scene);
 });

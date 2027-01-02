@@ -227,8 +227,10 @@ async function createWindow(info: EngineInfo) {
   win.on("resize", scheduleSave);
   win.on("move", scheduleSave);
   win.on("close", () => win && saveWindowState(win));
-  // Only the bundled page runs here: no navigation, no new windows.
-  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  // Only the bundled page runs here, without new windows. Reloading it (after a change of language) is allowed.
+  win.webContents.on("will-navigate", (e, url) => {
+    if (url !== win!.webContents.getURL()) e.preventDefault();
+  });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   if (process.env.JAMCUT_DEBUG) {
     win.on("close", () => debug("window close"));

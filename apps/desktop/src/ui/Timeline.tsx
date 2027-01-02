@@ -769,7 +769,7 @@ export function Timeline({ onSeek, phone = false }: { onSeek: (t: number) => voi
                     const again = inCompound ? selection.has(id) : !!live.state.appState?.selection.elementIds.includes(id);
                     if (!again) select(id, false);
                     if (tool === "trim") {
-                      if (kind === "body" && !slips) return;
+                      if (kind === "body" && !slips) return again ? pick(id) : undefined;
                       const [from, to] = kind === "r" ? [el, clipAfterCut(project, el)] : kind === "l" ? [t.elementIds.map((x) => project.elements[x]).find((x) => x && x.id !== id && clipAfterCut(project, x)?.id === id), el] : [];
                       capturePointer(scroller.current!, e.pointerId);
                       if (from && to) return setDrag({ kind: "roll", from: from.id, to: to.id, startX: e.clientX, dx: 0 });

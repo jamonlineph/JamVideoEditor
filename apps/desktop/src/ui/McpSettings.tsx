@@ -41,9 +41,10 @@ function Steps({ id }: { id: string }) {
   return <>{t("Open")} <strong>{t("MCP Servers → Manage MCP Servers → View raw config")}</strong>{t(". Paste the")} <code>jamcut</code> {t("entry under")} <code>mcpServers</code> {t("and refresh the server list.")}</>;
 }
 
-export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
+/** How AI tools connect to this app. */
+export function McpSettings() {
   const { connected } = useLive();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const configField = useRef<HTMLTextAreaElement>(null);
   const urlField = useRef<HTMLInputElement>(null);
   const adbField = useRef<HTMLInputElement>(null);
@@ -56,7 +57,6 @@ export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
   const [replacing, setReplacing] = useState<"ask" | "busy">();
   const android = WEB && window.__jamcut?.android === true;
 
-  useEffect(() => { dialog.current?.showModal(); }, []);
   useEffect(() => {
     setConnection(undefined);
     setShowToken(false);
@@ -99,13 +99,13 @@ export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
       else await ipcRenderer.invoke("copy-text", value);
       setStatus(`${label} copied.`);
     } catch {
-      // Some Android WebViews only support copying a selection in the active dialog.
+      // Some Android WebViews only support copying a selection, and only one inside the open window.
       const source = document.activeElement as HTMLElement | null;
       const temp = document.createElement("textarea");
       temp.value = value;
       temp.readOnly = true;
       temp.style.cssText = "position:absolute;opacity:0;inset:0;width:1px;height:1px";
-      dialog.current?.append(temp);
+      root.current?.append(temp);
       temp.select();
       let copied = false;
       try { copied = document.execCommand("copy"); } catch { /* offer manual copy */ }
@@ -127,16 +127,8 @@ export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <dialog ref={dialog} className="dialog mcp-dialog" onClose={onClose} aria-labelledby="mcp-title">
-      <div className="dialog-heading">
-        <div className="mcp-symbol"><EditorIcon name="plug" /></div>
-        <div>
-          <h3 id="mcp-title">{t("MCP settings")}</h3>
-          <span className="muted small">Streamable HTTP · {connected ? "Engine online" : "Reconnecting"}</span>
-        </div>
-        <button className="icon ghost" autoFocus aria-label={t("Close MCP settings")} onClick={() => dialog.current?.close()}><EditorIcon name="close" /></button>
-      </div>
-
+    <div ref={root} className="mcp-settings">
+      <p className="muted small">{t("Connect an AI tool to edit with you.")} Streamable HTTP · {connected ? t("Engine online") : t("Reconnecting")}</p>
       {connection && <>
         {moved && <p className="mcp-moved" role="alert">{t("Another program is using port {preferred}, so JamCut is on port {port} this time. AI tools set up earlier can’t connect until you close that program and restart JamCut.", { preferred: moved, port: connection.port })}</p>}
         <label className="setup-field" htmlFor="mcp-url">{t("Server URL")}</label>
@@ -175,6 +167,6 @@ export function McpConnectionDialog({ onClose }: { onClose: () => void }) {
         {connected && failed && <button onClick={() => setAttempt((value) => value + 1)}>{t("Retry")}</button>}
       </div>}
       <div className="mcp-copy-status small" role="status">{status}</div>
-    </dialog>
+    </div>
   );
 }

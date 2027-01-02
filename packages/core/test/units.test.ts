@@ -105,8 +105,8 @@ describe("canvas", () => {
   it("preserves normalized placement across aspect/resolution changes", () => {
     const t = defaultTransform({ x: 0.25, y: 0.8, scale: 0.5, fit: "contain" });
     const media = { width: 1920, height: 1080 };
-    for (const aspectRatio of ["9:16", "16:9", "1:1", "4:5"] as const) {
-      for (const resolution of ["720p", "1080p", "4K"] as const) {
+    for (const aspectRatio of ["9:16", "16:9", "1:1", "4:5", "5:4"] as const) {
+      for (const resolution of ["720p", "1080p", "2K", "4K"] as const) {
         const c = canvasPixelSize({ aspectRatio, resolution });
         const r = mediaElementPixelRect({ aspectRatio, resolution }, t, media);
         expect(r.cx / c.width).toBeCloseTo(0.25, 9);
@@ -122,6 +122,8 @@ describe("canvas", () => {
     expect(canvasPixelSize({ aspectRatio: "3:4", resolution: "1080p" })).toEqual({ width: 1080, height: 1440 });
     expect(canvasPixelSize({ aspectRatio: "21:9", resolution: "1080p" })).toEqual({ width: 2520, height: 1080 });
     expect(canvasPixelSize({ aspectRatio: "2:3", resolution: "720p" })).toEqual({ width: 720, height: 1080 });
+    expect(canvasPixelSize({ aspectRatio: "5:4", resolution: "1080p" })).toEqual({ width: 1350, height: 1080 });
+    expect(canvasPixelSize({ aspectRatio: "9:16", resolution: "2K" })).toEqual({ width: 1440, height: 2560 });
     expect(aspectValue("21:9")).toBeCloseTo(2.3333, 4);
   });
 

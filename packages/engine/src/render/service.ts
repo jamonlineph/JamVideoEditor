@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { listUserFonts } from "../fonts.js";
-import { EditError, compositionDuration, elementBoxes, exactFps, fpsExpression, fpsRational, frameTimes, renderContextFor, renderSizeFor, type ElementBox, type Project } from "@jamcut/core";
+import { EditError, FAST_PRESET_HEIGHT, SHORT_SIDE, WEBM_AUDIO_KBPS, compositionDuration, elementBoxes, exportBitrate, exactFps, fpsExpression, fpsRational, frameTimes, renderContextFor, renderSizeFor, type ElementBox, type Project } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobInfo } from "../jobs.js";
 import { expandHome, ffmpegEncoders, ffmpegPath, runFfmpeg, videoEncoderArgs, writeWav } from "../ffmpeg.js";
@@ -31,9 +31,6 @@ export interface SheetResult {
   warnings: string[];
 }
 
-const SHORT_SIDE = { "720p": 720, "1080p": 1080, "4K": 2160 } as const;
-const BITRATE_1080P30 = { low: 5e6, medium: 8e6, high: 12e6, max: 24e6 } as const;
-const FAST_PRESET_HEIGHT = { "fast-720p": 720, "fast-1080p": 1080 } as const;
 
 async function androidFastEncoder(width: number, height: number, fps: number, bitrate: number, signal: AbortSignal) {
   const names = process.env.JAMCUT_ANDROID_AVC_ENCODERS?.split(",").filter(Boolean);
@@ -86,7 +83,7 @@ function webmVideoArgs(bitrate: number): { encoder: string; args: string[] } {
 }
 
 function webmAudioArgs(): string[] {
-  if (hasEncoder("libopus")) return ["-c:a", "libopus", "-b:a", "160k"];
+  if (hasEncoder("libopus")) return ["-c:a", "libopus", "-b:a", `${WEBM_AUDIO_KBPS}k`];
   if (hasEncoder("libvorbis")) return ["-c:a", "libvorbis", "-q:a", "5"];
   throw new EditError("INTERNAL", "This ffmpeg has no Opus or Vorbis encoder for WebM audio. Export as MP4 instead.");
 }
@@ -272,8 +269,7 @@ export class RenderService {
     const codec = preview || preset ? "h264" : webm ? "vp9" : gif ? "gif" : settings.codec;
     const container = gif ? "gif" : webm ? "webm" : codec === "prores" ? "mov" : preview || preset ? "mp4" : settings.container;
     const quality = preview ? "low" : settings.quality;
-    const scale = ((size.width * size.height) / (1080 * 1920)) * Math.pow(fps / 30, 0.75);
-    const bitrate = Math.round(Math.max(600e3, BITRATE_1080P30[quality] * scale * (codec === "hevc" ? 0.65 : codec === "vp9" ? 0.7 : 1) * (preview ? 1.6 : 1)));
+    const bitrate = exportBitrate(size, fps, quality, codec, preview ? 1.6 : 1);
     const safeName = exportBaseName(project);
     const output = opts.outputPath ?? (preview ? path.join(this.cacheDir("previews"), `preview-${this.stamp()}.mp4`) : uniquePath(this.exportDir(project), safeName, container));
     const start = times[0];

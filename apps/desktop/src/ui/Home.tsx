@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import path from "node:path";
 import { ipcRenderer } from "electron";
+import type { MediaAsset } from "@jamcut/core";
 import { EditorIcon } from "./EditorIcon.js";
 import { additiveClick, fileUrl, live, useLive, WEB, WORKSPACE } from "./live.js";
-import { ACTION_GROUPS, keyLabel, SHORTCUT_MAPS, type ShortcutMapId } from "./shortcuts.js";
-import { LANGUAGES, type LanguageId, languageChoice, setLanguage, t } from "./i18n.js";
-import { THEMES, type ThemeId, themeChoice, setTheme } from "./theme.js";
+import { t } from "./i18n.js";
+import type { SettingsSection } from "./SettingsDialog.js";
+import { offerTrim } from "./trimImport.js";
 
 interface ProjectRow {
   id: string;
@@ -38,7 +39,6 @@ interface AutopilotJob {
 const sections = [
   { id: "projects", label: "Projects", icon: "projects" },
   { id: "inbox", label: "Inbox", icon: "inbox" },
-  { id: "settings", label: "Settings", icon: "settings" },
 ] as const;
 
 const filters = [
@@ -52,6 +52,7 @@ const aspects = [
   { id: "16:9", label: "Widescreen" },
   { id: "1:1", label: "Square" },
   { id: "4:5", label: "Portrait" },
+  { id: "5:4", label: "Photo" },
   { id: "4:3", label: "Classic" },
   { id: "3:4", label: "Tall" },
   { id: "21:9", label: "Cinema" },
@@ -99,7 +100,7 @@ export function Logo({ size = 26 }: { size?: number }) {
   );
 }
 
-export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; onOpenMcp: () => void }) {
+export function Home({ onOpenProject, onOpenSettings }: { onOpenProject: () => void; onOpenSettings: (section: SettingsSection) => void }) {
   const { connected, appState } = useLive();
   const openProjectId = appState?.openProjectId;
   const [projects, setProjects] = useState<ProjectRow[]>();
@@ -113,13 +114,11 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
   const [inboxError, setInboxError] = useState(false);
   const [jobs, setJobs] = useState<AutopilotJob[]>([]);
   const [waiting, setWaiting] = useState<string[]>([]);
-  const [shortcutMap, setShortcutMap] = useState<ShortcutMapId>("edits");
   const [aspect, setAspect] = useState<Aspect>("9:16");
   const [createMode, setCreateMode] = useState<CreationMode | null>(null);
   const [opening, setOpening] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [workspace, setWorkspace] = useState<WorkspaceSummary>();
-  const [theme, setThemeState] = useState<ThemeId>(themeChoice);
   const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; label: string } | null>(null);
 
   useEffect(() => {
@@ -146,7 +145,6 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
           setWaiting(result.waiting);
         }),
         live.call<WorkspaceSummary>("workspaceSummary", { recentExports: 4 }).then((result) => { if (!stopped) setWorkspace(result); }),
-        live.call<{ shortcutMap: ShortcutMapId }>("getSettings").then((result) => { if (!stopped) setShortcutMap(result.shortcutMap); }),
       ];
       await Promise.allSettled(tasks);
       if (!stopped) timer = setTimeout(refresh, 5000);
@@ -195,7 +193,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
           <i className={`status-dot ${connected ? "" : "off"}`} />
           <span>{connected ? t("Engine online") : t("Reconnecting")}</span>
         </span>
-        <button className="home-mcp" aria-haspopup="dialog" onClick={onOpenMcp}><EditorIcon name="plug" />{t("MCP settings")}</button>
+        <button className="home-mcp" aria-haspopup="dialog" onClick={() => onOpenSettings("automation")}><EditorIcon name="plug" />{t("MCP settings")}</button>
       </header>
       <div className="home">
         <nav className="home-nav" aria-label={t("Home")}>
@@ -205,6 +203,7 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
               {item.id === "inbox" && !!inbox?.length && <span className="nav-count">{inbox.length}</span>}
             </button>
           ))}
+          <button className="ghost" aria-haspopup="dialog" onClick={() => onOpenSettings("general")}><EditorIcon name="settings" />{t("Settings")}</button>
           {workspace && <div className="home-nav-footer">
             {workspace.recentExports.length > 0 && <section aria-labelledby="recent-exports">
               <h2 id="recent-exports">{t("Recent exports")}</h2>
@@ -335,47 +334,6 @@ export function Home({ onOpenProject, onOpenMcp }: { onOpenProject: () => void; 
               {!jobs.length && !waiting.length && <p className="muted">{t("No jobs yet.")}</p>}
               <StyleGuideEditor connected={connected} />
             </section>}
-          </>}
-          {section === "settings" && <>
-            <header className="home-heading"><div><h1>{t("Settings")}</h1><p>{t("Manage connections, language and keyboard shortcuts.")}</p></div></header>
-            <section className="home-settings-card settings-mcp">
-              <div><h2>{t("MCP connection")}</h2><p className="muted">{t("Connect Antigravity or another Streamable HTTP MCP client to your editor.")}</p></div>
-              <button aria-haspopup="dialog" onClick={onOpenMcp}><EditorIcon name="plug" />{t("MCP settings")}</button>
-            </section>
-            <section className="home-settings-card settings-mcp">
-              <div><h2>{t("Language")}</h2><p className="muted">{t("The language of menus and labels. Your projects, captions and transcripts keep their own language.")}</p></div>
-              <select aria-label={t("Language")} value={languageChoice()} onChange={(e) => setLanguage(e.target.value as LanguageId | "auto")}>
-                <option value="auto">{t("Same as the system")}</option>
-                {LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            </section>
-            <section className="home-settings-card settings-mcp">
-              <div><h2>{t("Theme")}</h2><p className="muted">{t("Choose between the Crimson look and Classic mint.")}</p></div>
-              <select aria-label={t("Theme")} value={theme} onChange={(e) => {
-                const next = e.target.value as ThemeId;
-                setThemeState(next);
-                setTheme(next);
-              }}>
-                {THEMES.map((th) => <option key={th.id} value={th.id}>{th.name}</option>)}
-              </select>
-            </section>
-            <section className="home-settings-card">
-              <div className="settings-mcp">
-                <h2>{t("Keyboard shortcuts")}</h2>
-                <select aria-label={t("Shortcut layout")} value={shortcutMap} disabled={!connected} onChange={(e) => {
-                  const value = e.target.value as ShortcutMapId;
-                  setShortcutMap(value);
-                  void live.run("updateSettings", { shortcutMap: value }).then(refresh);
-                }}>
-                  {Object.entries(SHORTCUT_MAPS).map(([id, map]) => <option key={id} value={id}>{map.name}</option>)}
-                </select>
-              </div>
-              <div className="shortcuts">
-                {ACTION_GROUPS.flatMap((group) => group.actions).map(([action, label]) => (
-                  <div className="shortcut" key={action}><span>{t(label)}</span><kbd>{keyLabel(SHORTCUT_MAPS[shortcutMap].keys[action])}</kbd></div>
-                ))}
-              </div>
-            </section>
           </>}
         </main>
       </div>
@@ -518,7 +476,12 @@ function CreateProjectDialog({ mode, aspect, setAspect, onClose }: {
       const options = { ...(name ? { name } : {}), canvas: { aspectRatio: aspect } };
       if (fromFiles) {
         const files = await ipcRenderer.invoke("pick-files", { multi: true }) as string[];
-        if (files.length) await live.call("create_project", { ...options, files });
+        if (files.length) {
+          await live.call("newProject", { ...options, name: name || path.basename(files[0]).replace(/\.[^.]+$/, "") });
+          const { media } = await live.call<{ media: MediaAsset[] }>("importToMediaPanel", { paths: files });
+          // Their lengths are asked in the editor, which has opened by now.
+          if (!offerTrim(media)) await live.call("addClips", { clips: media.map((m) => ({ mediaId: m.id })) });
+        }
       } else {
         await live.call("newProject", options);
       }
