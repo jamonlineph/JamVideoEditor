@@ -1,20 +1,23 @@
-import { type Project } from "@jamcut/core";
+import { isLocked, type Project } from "@jamcut/core";
 import { TextStylePanel } from "../TextStylePanel.js";
 import { t } from "../i18n.js";
 import { live } from "../live.js";
 import { ui } from "../uiStore.js";
 import { groupIntoCompound } from "./ClipStrips.js";
-import { run, Slider } from "./controls.js";
+import { AlignButtons } from "./AlignButtons.js";
+import { run, Slider, Title } from "./controls.js";
 
 // The inspector with several clips selected: shared actions, batch controls, compound clips and multicam.
 
 export function MultiPanel({ project, ids }: { project: Project; ids: string[] }) {
   const media = ids.filter((id) => ["video", "image"].includes(project.elements[id]?.type));
   const videos = ids.filter((id) => project.elements[id]?.type === "video");
-  // Clips on locked tracks stay as they are; including one would refuse the change for all of them.
-  const locked = new Set(project.tracks.filter((track) => track.locked).flatMap((track) => track.elementIds));
+  // Locked clips and clips on locked tracks stay as they are; including one would refuse the change for all of them.
+  const locked = new Set(ids.filter((id) => project.elements[id] && isLocked(project, project.elements[id])));
   const audioCapable = ids.filter((id) => ["video", "audio"].includes(project.elements[id]?.type) && !locked.has(id));
   const visual = ids.filter((id) => project.elements[id] && "opacity" in project.elements[id] && !locked.has(id));
+  const placed = visual.filter((id) => "transform" in project.elements[id]);
+  const oneGroup = !!project.elements[ids[0]]?.groupId && ids.every((id) => project.elements[id]?.groupId === project.elements[ids[0]].groupId);
   const grouping = ids.filter((id) => project.elements[id]);
   const selectedCaption = project.elements[ids[0]];
   const allSelectedAreCaptions = selectedCaption?.type === "caption" && ids.every((id) => project.elements[id]?.type === "caption");
@@ -48,7 +51,12 @@ export function MultiPanel({ project, ids }: { project: Project; ids: string[] }
             </button>
           </div>
         )}
-        <div className="row" style={{ flexWrap: "wrap" }}>
+        {placed.length > 0 && <><Title>{t("Align")}</Title><AlignButtons ids={placed} /></>}
+        <div className="row" style={{ flexWrap: "wrap", marginTop: 10 }}>
+          {!oneGroup && <button title={t("Select, move and delete these clips together")} onClick={() => run("groupClips", { elementIds: ids })}>{t("Group")}</button>}
+          {ids.some((id) => project.elements[id]?.groupId) && <button onClick={() => run("ungroupClips", { elementIds: ids })}>{t("Ungroup")}</button>}
+          {ids.some((id) => !project.elements[id]?.locked) && <button onClick={() => run("setClipLock", { elementIds: ids, locked: true })}>{t("Lock")}</button>}
+          {ids.some((id) => project.elements[id]?.locked) && <button onClick={() => run("setClipLock", { elementIds: ids, locked: false })}>{t("Unlock")}</button>}
           <button onClick={() => run("splitAt", { times: [ui.get().playhead], elementIds: ids })}>{t("Split at playhead")}</button>
           {media.length === 2 && <button onClick={() => run("splitScreen", { elementIds: media })}>{t("Split screen")}</button>}
           {grouping.length === ids.length && <button title={t("Group these clips into one compound clip you can move, trim, grade and reuse as one")} onClick={() => void groupIntoCompound(ids)}>{t("Group into compound clip")}</button>}

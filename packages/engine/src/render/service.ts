@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { listUserFonts } from "../fonts.js";
-import { EditError, compositionDuration, exactFps, fpsExpression, fpsRational, frameTimes, renderContextFor, renderSizeFor, type Project } from "@jamcut/core";
+import { EditError, compositionDuration, elementBoxes, exactFps, fpsExpression, fpsRational, frameTimes, renderContextFor, renderSizeFor, type ElementBox, type Project } from "@jamcut/core";
 import type { EngineHost } from "../host.js";
 import type { JobInfo } from "../jobs.js";
 import { expandHome, ffmpegEncoders, ffmpegPath, runFfmpeg, videoEncoderArgs, writeWav } from "../ffmpeg.js";
@@ -155,6 +155,14 @@ export class RenderService {
     const { ctx, warnings } = this.context(project);
     const r = await this.client.request<{ warnings: string[]; drawMs?: number }>("renderFrames", { ctx, times: [time], width: size.width, height: size.height, outputs: [out], format, quality: 0.88, measure: opts.measure });
     return { path: out, ...size, timeSeconds: time, warnings: [...warnings, ...r.warnings], ...(r.drawMs !== undefined && { drawMs: r.drawMs }) };
+  }
+
+  /** The real size of elements at a time, before rotation (see elementBoxes), text included. */
+  async elementBoxes(ids: string[], time: number) {
+    const project = this.host.project;
+    const { canvas, boxes, text } = elementBoxes(project, ids, time);
+    if (text.length) Object.assign(boxes, await this.client.request<Record<string, ElementBox>>("measureText", { ctx: this.context(project).ctx, layers: text }));
+    return { canvas, boxes };
   }
 
   /** Lay out image files as one labelled sheet. */

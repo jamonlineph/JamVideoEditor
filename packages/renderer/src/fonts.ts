@@ -64,7 +64,7 @@ function familyAvailable(family: string): boolean {
  * Canvas text metrics are fixed at draw time, so wait for the same faces in preview and export:
  * bundled and imported fonts. Returns warnings for families this machine does not have.
  */
-export async function loadSceneFonts(scene: Scene): Promise<string[]> {
+export async function loadSceneFonts(scene: Pick<Scene, "layers">): Promise<string[]> {
   const pending = new Set<string>();
   const waits: Promise<void>[] = [];
   const families = new Set<string>();

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
+  ALIGN_EDGES,
   EditError,
+  alignElements,
   MaskTypeSchema,
   SpeedPresetSchema,
   evaluateProperty,
@@ -68,6 +70,24 @@ export const transformTools = [
         },
         keyframes: Object.fromEntries(Object.entries(el.keyframes).filter(([p]) => ["x", "y", "scale", "rotationDegrees", "opacity"].includes(p))),
       };
+    },
+  }),
+  defineTool({
+    name: "alignElements",
+    title: "Align",
+    category: "transform",
+    description: "Put elements (default: the selection) against an edge of the picture or in its middle: left, center or right; top, middle or bottom. Uses the size each one really has after scale, crop and rotation, text included. Each is aligned by itself; all in one undo step. An animated position gets a keyframe at `time` (default: the playhead).",
+    input: z.object({ elementIds: z.array(z.string()).min(1).optional(), edge: z.enum(ALIGN_EDGES), time: z.number().min(0).optional(), expectedVersion }),
+    handler: async (a, ctx) => {
+      const ids = [...new Set(a.elementIds ?? ctx.host.appState.selection.elementIds)];
+      if (!ids.length) throw new EditError("INVALID_ARGUMENT", "elementIds is required (nothing is selected)");
+      for (const id of ids) {
+        const el = requireElement(ctx.host.project, id);
+        if (!("transform" in el)) throw new EditError("INVALID_ELEMENT_TYPE", `${id} is ${el.type}, which has no place on the picture`);
+      }
+      const time = a.time ?? ctx.host.appState.playheadSeconds;
+      const { canvas, boxes } = await ctx.host.render.elementBoxes(ids, time);
+      return mutate(ctx, `Align ${a.edge}`, (c) => alignElements(c, ids, a.edge, boxes, canvas, time), { expectedVersion: a.expectedVersion });
     },
   }),
   defineTool({

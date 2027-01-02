@@ -227,6 +227,25 @@ describe("screen sizes", () => {
     await app.touch([{ from: [700, 300] }]);
     await app.waitFor(`!document.querySelector(".clip-context-menu")`);
 
+    // Two clips become a group with taps: "Select more", the second clip, "Group". Holding one then moves both.
+    await app.eval(`document.querySelector(".lanes").scrollLeft = 0`);
+    const star = (await app.call<{ elementId: string }>("addSticker", { stickerId: "star", start: (await text()).start, duration: 1 })).elementId;
+    await app.waitFor(`!!document.querySelector(".clip-sticker")`);
+    const titleAt = await app.box(".clip.clip-text");
+    await app.touch([{ from: [titleAt.cx, titleAt.cy] }]);
+    await until("the title selected", async () => (await selection()).length === 1);
+    await tool("Select more");
+    const starAt = await app.box(".clip.clip-sticker");
+    await app.touch([{ from: [starAt.cx, starAt.cy] }]);
+    await until("both selected", async () => (await selection()).length === 2);
+    await tool("Group");
+    await until("the group", () => app.eval<boolean>(`!!window.jamcut.live.state.project.elements[${JSON.stringify(star)}].groupId`));
+    const apart = async () => (await clips()).find((c) => c.id === star)!.start - (await text()).start;
+    const [gap, start] = [await apart(), (await text()).start];
+    await app.touch([{ from: [starAt.cx, starAt.cy], to: [starAt.cx + 80, starAt.cy] }], 600);
+    await until("the group's move", async () => (await text()).start > start + 0.2);
+    expect(await apart()).toBeCloseTo(gap);
+
     // A track's lock, mute and hide open from its button.
     await app.tap(".track-button", "Main");
     await app.tap(".clip-context-menu button", "Mute");

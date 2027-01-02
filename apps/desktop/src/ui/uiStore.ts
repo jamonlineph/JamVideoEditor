@@ -15,7 +15,7 @@ export interface ActiveJob {
   label: string;
   /** 0..1 when known, or -1 for indeterminate. */
   progress: number;
-  kind: "export" | "stabilize" | "proxies" | "speakers" | "edit";
+  kind: "export" | "stabilize" | "smooth" | "proxies" | "speakers" | "edit";
 }
 
 export interface SequenceCrumb {
@@ -34,6 +34,8 @@ export interface UiState {
   dockTab: "media" | "audio" | "text" | "captions" | "effects" | "transitions" | "filters" | "luts" | "stickers";
   panel: string | null;
   panelPicks: number;
+  /** Touch: a tap on another clip adds it to the selection. */
+  selectMore: boolean;
   /** What the pointer does on the timeline. */
   timelineTool: TimelineTool;
   /** Open part of the text settings. */
@@ -65,6 +67,7 @@ let state: UiState = {
   panel: null,
   panelPicks: 0,
   textTab: "style",
+  selectMore: false,
   timelineTool: "select",
   showGuides: false,
   previewQuality: "auto",

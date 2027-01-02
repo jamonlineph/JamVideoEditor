@@ -24,6 +24,7 @@ export const DEFAULT_RIPPLE: RippleSettings = {
   magnetEnabled: true,
   snappingEnabled: true,
   tier1RippleEnabled: true,
+  linkAudioEnabled: true,
   tier2RippleEnabled: false,
 };
 

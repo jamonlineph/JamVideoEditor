@@ -60,7 +60,18 @@ export function requireMedia(project: Project, id: string): MediaAsset {
   return m;
 }
 
+/** The message tells people and agents how to go on. */
+export function lockedError(el: Element): EditError {
+  return new EditError("ELEMENT_LOCKED", `"${el.name ?? el.id}" is locked. Unlock it first: its menu > Unlock clip, or setClipLock with locked: false`, { elementId: el.id });
+}
+
+/** Locked itself, or on a locked track. Clips inside a compound clip are on tracks of its own. */
+export function isLocked(project: Project, el: Element): boolean {
+  return !!el.locked || !!project.tracks.find((t) => t.id === el.trackId)?.locked;
+}
+
 export function assertUnlocked(project: Project, el: Element) {
+  if (el.locked) throw lockedError(el);
   const t = trackOf(project, el);
   if (t.locked) throw new EditError("TRACK_LOCKED", `Track "${t.name}" is locked`, { trackId: t.id, elementId: el.id });
 }

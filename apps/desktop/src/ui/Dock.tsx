@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import fs from "node:fs";
 import path from "node:path";
 import { ipcRenderer, webUtils } from "electron";
-import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, allElements, compositionDuration, fontStack, mainTrack, type Element, type MediaAsset } from "@jamcut/core";
+import { CAPTION_STYLES, EFFECTS_CATALOG, FILTERS_CATALOG, LUTS_CATALOG, STICKERS_CATALOG, TEXT_PRESETS, TRANSITIONS_CATALOG, allElements, compositionDuration, fontStack, isLocked, mainTrack, type Element, type MediaAsset } from "@jamcut/core";
 import { fileUrl, live, selectedElements, useFeatures, useLive, WEB, WORKSPACE } from "./live.js";
 import { ui, useUi, type UiState } from "./uiStore.js";
 import { groupName, Library, SaveButton, type LibraryItem } from "./Library.js";
@@ -79,7 +79,7 @@ function MediaTab() {
   const used = useMemo(() => new Set(allElements(project).flatMap((e) => ("mediaId" in e ? [e.mediaId] : []))), [s.revision]);
   const q = query.trim().toLowerCase();
   const items = Object.values(project.media)
-    .filter((m) => !m.name.startsWith("Subject mask") && !m.name.startsWith("Stabilized: ") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)) && (!q || m.name.toLowerCase().includes(q)))
+    .filter((m) => !m.name.startsWith("Subject mask") && !m.name.startsWith("Stabilized: ") && !m.name.startsWith("Smooth: ") && (filter === "all" || m.kind === filter) && (!unused || !used.has(m.id)) && (!q || m.name.toLowerCase().includes(q)))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "duration" ? (a.durationSourceSeconds ?? 0) - (b.durationSourceSeconds ?? 0) : sort === "type" ? a.kind.localeCompare(b.kind) : a.importedAt - b.importedAt));
   const add = (m: MediaAsset, overlay = false) => void live.run("addMedia", overlay ? { mediaId: m.id, asOverlay: true, start: ui.get().playhead } : m.kind === "audio" ? { mediaId: m.id, start: ui.get().playhead, role: "music" } : { mediaId: m.id });
   const unusedCount = Object.keys(project.media).filter((id) => !used.has(id)).length;
@@ -355,7 +355,7 @@ function EffectsTab({ tab }: { tab: Extract<DockTab, LookTab> }) {
   const s = useLive();
   const project = s.project!;
   const [picked, setPicked] = useState<string | null>(null);
-  const unlocked = (e: Element) => !project.tracks.find((tr) => tr.id === e.trackId)?.locked;
+  const unlocked = (e: Element) => !isLocked(project, e);
   const selected = selectedElements(s);
   const takes = (e: Element) => (tab === "effects" ? "effects" in e : "color" in e);
   const targets = selected.filter(takes);

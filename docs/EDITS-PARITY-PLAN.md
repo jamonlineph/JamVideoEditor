@@ -51,7 +51,7 @@ Use one AI on one task at a time until milestone M0 is finished. After that you 
 | Area | Already there | Main gaps | Milestone |
 |---|---|---|---|
 | Creative library | 33 of 273 named items, 33 close | 207 new items | M1 |
-| Timeline and editing | Most | Cursor modes, roll trim, groups, custom speed curves, smooth slow motion | M2 |
+| Timeline and editing | Nearly all | Trimming before import, paste to a new project, markers | M2 |
 | Projects and workspace | Half | Folders, versions, layouts, custom shortcuts | M2 |
 | Colour and masks | Most | Real automatic colour, compare, saved looks, retouch | M3 |
 | Audio | Most | Voice effects, built-in sounds and music, master volume | M3 |
@@ -60,7 +60,7 @@ Use one AI on one task at a time until milestone M0 is finished. After that you 
 | Camera | None | Everything | M5 |
 | Templates and planning | Teleprompter | Everything else | M6 |
 | Export | 720p, 1080p, 4K, no watermark | 2K, HDR | M2, M7 |
-| Agent control (MCP) | 206 tools at a fixed address, with setup for four AI tools | Tools for each new feature | Every milestone |
+| Agent control (MCP) | 212 tools at a fixed address, with setup for four AI tools | Tools for each new feature | Every milestone |
 
 JamCut already does things that are not in the Edits list: multicam, compound clips, green screen on recorded clips, stabilization, and GIF, WebM and audio export.
 

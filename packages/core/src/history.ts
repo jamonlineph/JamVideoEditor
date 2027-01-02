@@ -4,6 +4,7 @@ import { EditError } from "./errors.js";
 import { randomIds, type IdGenerator } from "./ids.js";
 import { EditContext } from "./ops/context.js";
 import { finalize, snapshotMain } from "./timeline/finalize.js";
+import { lockedError } from "./timeline/query.js";
 import { validateProject } from "./timeline/validate.js";
 
 enablePatches();
@@ -89,6 +90,25 @@ function detach<T>(value: T): T {
   if (Array.isArray(value)) return value.map(detach) as T;
   if (Object.getPrototypeOf(value) === Object.prototype) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, detach(v)])) as T;
   return value;
+}
+
+/** What may still change on a locked element: where it sits among the others, and who it belongs with. */
+const LOCK_KEEPS = new Set(["anchor", "groupId", "trackId", "linkedAudioId", "linkedVideoId"]);
+
+/** Whatever an edit was about, it must leave locked elements alone. Clips on the main track may slide along it. */
+function assertLockedUnchanged(before: Project, next: Project) {
+  const check = (was: Pick<Project, "elements" | "tracks">, now: Pick<Project, "elements"> | undefined) => {
+    if (!now || was.elements === now.elements) return;
+    for (const el of Object.values(was.elements)) {
+      if (!el.locked || now.elements[el.id] === el) continue;
+      const after = now.elements[el.id] as Record<string, unknown> | undefined;
+      if (after && !after.locked) continue;
+      const same = (key: string) => LOCK_KEEPS.has(key) || (key === "start" && el.trackId === was.tracks[0].id && after?.trackId === el.trackId) || (el as Record<string, unknown>)[key] === after?.[key];
+      if (!after || ![...new Set([...Object.keys(el), ...Object.keys(after)])].every(same)) throw lockedError(el);
+    }
+  };
+  check(before, next);
+  for (const [id, seq] of Object.entries(before.sequences ?? {})) check(seq, next.sequences?.[id]);
 }
 
 /**
@@ -178,6 +198,7 @@ export class Session {
       result = detach(result);
     });
     const ctx = ctxRef!;
+    assertLockedUnchanged(before, next);
     if (patches.length === 0) {
       return { result, version: this._version, label, noop: true, changed: { elementIds: [], trackIds: [] }, created: [], removed: [], warnings: ctx.warnings };
     }

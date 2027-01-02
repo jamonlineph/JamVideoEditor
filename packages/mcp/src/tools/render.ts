@@ -234,7 +234,7 @@ export const renderTools = [
     name: "cancelRender",
     title: "Cancel render",
     category: "export",
-    description: "Cancel a running preview or export job. Its partial output file is removed.",
+    description: "Cancel a running background job: a preview, an export, stabilizeClip, smoothSlowMotion and others. Its partial output file is removed.",
     input: z.object({ jobId: z.string() }),
     handler: async (a, ctx) => {
       ctx.host.jobs.cancel(a.jobId);

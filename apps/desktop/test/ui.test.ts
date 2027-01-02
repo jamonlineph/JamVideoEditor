@@ -711,6 +711,104 @@ describe("desktop app", () => {
     await expect.poll(async () => (await main())[2].start).toBeCloseTo(last.start + 0.5, 2);
   }, 60_000);
 
+  it("groups, locks and aligns clips, and draws a speed curve", async () => {
+    await app.call("newProject", { name: "Groups" });
+    const imp = await app.call<{ media: { id: string }[] }>("importToMediaPanel", { paths: [media.clipA] });
+    const { elementId: clip } = await app.call<{ elementId: string }>("addMedia", { mediaId: imp.media[0].id });
+    const { elementId: title } = await app.call<{ elementId: string }>("addText", { text: "Hi", start: 0, duration: 1 });
+    const { elementId: sticker } = await app.call<{ elementId: string }>("addSticker", { stickerId: "star", start: 0.5, duration: 1 });
+    await app.waitFor(`document.querySelectorAll(".clip").length === 3`);
+    type El = { start: number; groupId?: string; locked?: boolean; transform: { x: number; y: number }; speed: { points: { position: number; rate: number }[] } };
+    const el = async (id: string) => (await project()).elements[id] as unknown as El;
+    const selected = () => app.eval<string[]>(`[...window.jamcut.live.state.appState.selection.elementIds].sort()`);
+    const version = () => app.eval<number>(`window.jamcut.live.state.version`);
+    const mouse = (type: string, x: number, y: number, modifiers = 0) => app.cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, modifiers });
+    const click = async (id: string, modifiers = 0) => {
+      const { cx, cy } = await app.box(`.clip[data-id="${id}"]`);
+      await mouse("mousePressed", cx, cy, modifiers);
+      await mouse("mouseReleased", cx, cy, modifiers);
+    };
+    const both = [title, sticker].sort();
+
+    // Ctrl+click adds the second clip, Ctrl+G groups them.
+    await click(title);
+    await expect.poll(selected).toEqual([title]);
+    await click(sticker, 2);
+    await expect.poll(selected).toEqual(both);
+    await app.eval(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "g", ctrlKey: true }))`);
+    await expect.poll(async () => (await el(title)).groupId).toBeTruthy();
+    expect((await el(sticker)).groupId).toBe((await el(title)).groupId);
+
+    // A click takes the group, a second one only the clip, and dragging one moves both.
+    await app.call("setSelection", { elementIds: [] });
+    await expect.poll(selected).toEqual([]);
+    await click(title);
+    await expect.poll(selected).toEqual(both);
+    await click(title);
+    await expect.poll(selected).toEqual([title]);
+    await app.call("setSelection", { elementIds: [] });
+    await expect.poll(selected).toEqual([]);
+    const before = await version();
+    const at = await app.box(`.clip[data-id="${title}"]`);
+    await mouse("mousePressed", at.cx, at.cy);
+    for (const dx of [30, 60, 90]) await mouse("mouseMoved", at.cx + dx, at.cy);
+    await shot("group-drag");
+    await mouse("mouseReleased", at.cx + 90, at.cy);
+    await expect.poll(async () => (await el(title)).start).toBeGreaterThan(0.3);
+    expect((await el(sticker)).start - (await el(title)).start).toBeCloseTo(0.5);
+    expect(await version()).toBe(before + 1);
+
+    // On the picture too: the sticker goes as far as the title.
+    await expect.poll(selected).toEqual(both);
+    await app.eval(`document.querySelector(".lanes").scrollLeft = 0; window.jamcut.ui.set({ playhead: ${(await el(sticker)).start + 0.1} })`);
+    await app.waitFor(`!!document.querySelector(".gizmo")`);
+    const [t0, s0] = [(await el(title)).transform, (await el(sticker)).transform];
+    const box = await app.box(".gizmo");
+    await mouse("mousePressed", box.cx, box.cy, 1);
+    await mouse("mouseMoved", box.cx + 20, box.cy + 30, 1);
+    await mouse("mouseMoved", box.cx + 25, box.cy + 40, 1);
+    await mouse("mouseReleased", box.cx + 25, box.cy + 40, 1);
+    await expect.poll(async () => (await el(title)).transform.y).toBeGreaterThan(t0.y + 0.02);
+    expect((await el(sticker)).transform.y - s0.y).toBeCloseTo((await el(title)).transform.y - t0.y);
+
+    // Aligning, then a locked clip that says so and lets go.
+    await app.call("setSelection", { elementIds: [sticker] });
+    await app.eval(clickButton("Layout", ".inspector-tabs"));
+    await app.waitFor(`!!document.querySelector(".align-buttons")`);
+    await app.eval(`document.querySelector('[aria-label="Align top"]').click()`);
+    await expect.poll(async () => (await el(sticker)).transform.y).toBeLessThan(0.2);
+    await app.call("setClipLock", { elementIds: [clip], locked: true });
+    await click(clip);
+    await app.waitFor(`document.querySelector(".clip-locked")?.textContent.includes("locked")`);
+    expect(await app.eval(`document.querySelectorAll('.clip[data-id="${clip}"] .trim').length`)).toBe(0);
+    await shot("locked");
+    expect(await app.eval(clickButton("Unlock clip", ".clip-locked"))).toBe(true);
+    await expect.poll(async () => (await el(clip)).locked ?? false).toBe(false);
+
+    // The speed curve: dragging a point is one undo step, and the saved curve has the new speed.
+    await app.call("setSpeedCurve", { elementId: clip, preset: "HERO" });
+    await app.waitFor(`[...document.querySelectorAll(".inspector-tabs button")].some((b) => b.textContent === "Speed")`);
+    await app.eval(clickButton("Speed", ".inspector-tabs"));
+    await app.waitFor(`!!document.querySelector(".panel-list")`);
+    await app.eval(clickButton("Speed Ramp", ".panel-list"));
+    await app.waitFor(`document.querySelectorAll(".speed-curve circle").length === 6`);
+    await app.eval(`document.querySelector(".speed-curve").scrollIntoView({ block: "nearest" })`);
+    const point = await app.eval<{ x: number; y: number }>(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.querySelectorAll(".speed-curve circle")[2].getBoundingClientRect())`);
+    const step = await version();
+    await mouse("mousePressed", point.x, point.y);
+    for (const dy of [6, 12, 18]) await mouse("mouseMoved", point.x, point.y + dy);
+    expect((await el(clip)).speed.points[2].rate).toBe(0.3);
+    await shot("speed-curve");
+    await mouse("mouseReleased", point.x, point.y + 18);
+    await expect.poll(async () => (await el(clip)).speed.points[2].rate).toBeLessThan(0.25);
+    expect((await el(clip)).speed.points).toHaveLength(6);
+    expect((await el(clip)).speed.points[2].position).toBeCloseTo(0.45, 2);
+    expect(await version()).toBe(step + 1);
+    expect(await app.eval(clickButton("Remove point", ".speed-curve"))).toBe(true);
+    await expect.poll(async () => (await el(clip)).speed.points.length).toBe(5);
+    await app.waitFor(`document.querySelector(".smooth-panel")?.textContent.includes("Smooth slow motion")`);
+  });
+
   it("cuts a multicam clip between angles from the inspector and the number keys", async () => {
     const imp = await agent.call<{ media: { id: string }[] }>("importToMediaPanel", { paths: [media.clipA, media.clipB] });
     const [a, b] = imp.media.map((m) => m.id);

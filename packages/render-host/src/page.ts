@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { ipcRenderer } from "electron";
-import { evaluateScene, sceneMediaLayers, type RenderContext } from "@jamcut/core";
-import { Compositor, loadSceneFonts } from "@jamcut/renderer";
+import { evaluateScene, sceneMediaLayers, type RenderContext, type TextBoxLayer } from "@jamcut/core";
+import { Compositor, loadSceneFonts, textBox } from "@jamcut/renderer";
 import { MediaManager } from "./media.js";
 
 const canvas = document.createElement("canvas");
@@ -97,6 +97,13 @@ const handlers: Record<string, (params: any, progress: Progress, signal: AbortSi
       await encodeImage(p.ctx.ffmpeg, pixels, p.width, p.height, p.outputs[i], p.format, p.quality ?? 0.85);
     }
     return { width: p.width, height: p.height, warnings: [...warnings], ...(drawMs !== undefined && { drawMs }) };
+  },
+
+  /** How far titles and captions reach from their centre, in the pixels their layers were made for. */
+  async measureText(p: { ctx: RenderContext; layers: TextBoxLayer[] }) {
+    media.use(p.ctx);
+    await loadSceneFonts({ layers: p.layers });
+    return Object.fromEntries(p.layers.map((layer) => [layer.elementId, textBox(layer)]));
   },
 
   /** Render composited frames into one labelled contact sheet. */

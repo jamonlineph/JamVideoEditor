@@ -125,6 +125,21 @@ if (person) {
   await call("undo");
 }
 
+step("smooth slow motion");
+{
+  // FFmpeg on the phone has to have the filter that makes the frames in between.
+  const el = (await call("elements", { type: "video" })).items[0];
+  await call("trim", { elementId: added.elementId, side: "right", deltaSeconds: el.duration - 0.5 });
+  await call("setSpeed", { elementId: added.elementId, rate: 0.5 });
+  const estimate = await call("smoothSlowMotion", { elementId: added.elementId, estimate: true });
+  console.log(`estimate ${JSON.stringify(estimate)}`);
+  const started = Date.now();
+  const job = await call("smoothSlowMotion", { elementId: added.elementId, waitSeconds: 600 });
+  if (job.status !== "done") throw new Error(`smooth slow motion: ${JSON.stringify(job)}`);
+  console.log(`made in ${Math.round((Date.now() - started) / 1000)} s`);
+  for (let i = 0; i < 3; i++) await call("undo");
+}
+
 step("render a frame with the WebView compositor");
 const frame = await call("captureFrame", { timeSeconds: 1 });
 console.log(`frame ${frame.path} ${frame.width}x${frame.height}`);

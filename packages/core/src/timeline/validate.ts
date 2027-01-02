@@ -53,6 +53,7 @@ export function validateProject(project: Project): string[] {
       }
     }
     if (el.type === "video" && el.stabilization && !project.media[el.stabilization.mediaId]) problems.push(`element ${el.id} references missing stabilized media ${el.stabilization.mediaId}`);
+    if (el.type === "video" && el.smooth && !project.media[el.smooth.mediaId]) problems.push(`element ${el.id} references missing smooth media ${el.smooth.mediaId}`);
     if (el.type === "image" && !project.media[el.mediaId]) problems.push(`element ${el.id} references missing media ${el.mediaId}`);
     if (el.start < -EPS) problems.push(`element ${el.id} starts before 0`);
     if (el.type === "compound") {

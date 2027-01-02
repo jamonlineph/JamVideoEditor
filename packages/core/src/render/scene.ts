@@ -34,7 +34,7 @@ import { SPOKEN_WORD_SECONDS, TEXT_RECIPES, type TextMotion } from "./textMotion
 import { TRANSITION_RECIPES } from "./effectRecipes.js";
 import { motionPasses, resolveEffects, type ClipClock, type ResolvedEffect } from "./recipes.js";
 import { sourceTimeAt } from "./timeMap.js";
-import { pictureMediaId } from "../ops/stabilize.js";
+import { pictureSource } from "../ops/smooth.js";
 import { MAX_NESTING, sequenceProject } from "../timeline/sequences.js";
 
 export interface RenderSize {
@@ -311,21 +311,23 @@ function mediaLayer(project: Project, el: VideoElement | ImageElement, t: number
   const crop = el.crop ?? NO_CROP;
   const fitted = baselineFit(size, croppedSize(dims, crop), el.transform.fit);
   const sourceSeconds = el.type === "video" ? sourceTimeAt(project, el, t, { extrapolate }) : 0;
+  const { sourceFrames: moments } = sourceFrames(project, el, t, base.effects, extrapolate);
+  const source = el.type === "video" ? pictureSource(el, sourceSeconds, moments?.map((m) => m.sourceSeconds)) : { mediaId: el.mediaId, offsetSeconds: 0 };
   return {
     ...base,
     kind: "media",
     mediaKind: el.type,
-    mediaId: el.type === "video" ? pictureMediaId(el) : el.mediaId,
+    mediaId: source.mediaId,
     width: fitted.width * scale,
     height: fitted.height * scale,
     crop,
     flip: el.flip,
-    sourceSeconds,
+    sourceSeconds: sourceSeconds - source.offsetSeconds,
     reversed: el.type === "video" ? el.reversed : false,
-    sourceInSourceSeconds: el.type === "video" ? el.sourceInSourceSeconds : 0,
+    sourceInSourceSeconds: el.type === "video" ? el.sourceInSourceSeconds - source.offsetSeconds : 0,
     sourceDurationSourceSeconds: el.type === "video" ? el.sourceDurationSourceSeconds : 0,
     subjectMasks: subjectMasks(project, el, t, sourceSeconds, base.subjectEffects),
-    ...sourceFrames(project, el, t, base.effects, extrapolate),
+    ...(moments && { sourceFrames: moments.map((m) => ({ ...m, sourceSeconds: m.sourceSeconds - source.offsetSeconds })) }),
   };
 }
 
@@ -586,6 +588,9 @@ function groupLayer(project: Project, el: CompoundElement, t: number, size: Rend
     nesting--;
   }
 }
+
+/** What one element looks like at a time, without its transitions. */
+export const evaluateElement = (project: Project, el: Element, t: number, size: RenderSize) => drawLayer(project, el, t, size);
 
 function drawLayer(project: Project, el: Element, t: number, size: RenderSize, opts: SceneOptions = {}): DrawLayer | AdjustmentLayer | null {
   const short = Math.min(size.width, size.height);

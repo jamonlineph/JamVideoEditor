@@ -127,6 +127,7 @@ export function breakApartCompound(ctx: EditContext, el: Element): string[] {
   let mainIndex = main.elementIds.indexOf(el.id);
 
   const idMap = new Map<string, string>();
+  const groups = new Map<string, string>();
   const created: Element[] = [];
   const inWindow = (inner: Element) => inner.start < to - EPS && end(inner) > from + EPS;
   for (const id of Object.keys(seq.elements)) if (inWindow(seq.elements[id])) idMap.set(id, ctx.ids("el"));
@@ -145,6 +146,11 @@ export function breakApartCompound(ctx: EditContext, el: Element): string[] {
       copy.id = newId;
       copy.start = cleanTime(Math.max(0, inner.start + shift));
       delete copy.anchor;
+      delete copy.locked;
+      if (copy.groupId) {
+        if (!groups.has(copy.groupId)) groups.set(copy.groupId, ctx.ids("grp"));
+        copy.groupId = groups.get(copy.groupId);
+      }
       if (copy.type === "video" && copy.linkedAudioId) copy.linkedAudioId = idMap.get(copy.linkedAudioId);
       if (copy.type === "audio" && copy.linkedVideoId) copy.linkedVideoId = idMap.get(copy.linkedVideoId);
       if (copy.type === "video" && !copy.linkedAudioId) delete copy.linkedAudioId;

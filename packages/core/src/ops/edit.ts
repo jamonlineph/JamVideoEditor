@@ -168,9 +168,9 @@ export function splitAt(ctx: EditContext, opts: SplitAtOptions): { splits: numbe
   } else if (opts.trackIds?.length || opts.allTracks) {
     const tracks = opts.allTracks ? project.tracks : project.tracks.filter((t) => opts.trackIds!.includes(t.id));
     if (!opts.allTracks && tracks.length !== opts.trackIds!.length) throw new EditError("TRACK_NOT_FOUND", "One or more trackIds do not exist", { trackIds: opts.trackIds });
-    scope = new Set(tracks.filter((t) => !t.locked).flatMap((t) => t.elementIds));
+    scope = new Set(tracks.filter((t) => !t.locked).flatMap((t) => t.elementIds).filter((id) => !project.elements[id].locked));
   } else {
-    scope = new Set(mainTrack(project).elementIds);
+    scope = new Set(mainTrack(project).elementIds.filter((id) => !project.elements[id].locked));
   }
 
   // Plain list of in-scope elements sorted by start for fast lookup.

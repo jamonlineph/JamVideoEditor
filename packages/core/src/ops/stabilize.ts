@@ -19,6 +19,8 @@ export function setStabilization(ctx: EditContext, el: Element, value: { strengt
     if (copy.kind !== "video") throw new EditError("UNSUPPORTED_MEDIA", `${copy.name} is not a video`);
     el.stabilization = { strength: value.strength, mediaId: value.mediaId };
   } else delete el.stabilization;
+  // Its frames came from the other picture.
+  delete el.smooth;
   ctx.touch(el.id);
 }
 

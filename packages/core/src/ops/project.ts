@@ -40,6 +40,7 @@ export function usedMediaIds(project: Project): Set<string> {
   for (const el of allElements(project)) {
     if ("mediaId" in el) used.add(el.mediaId);
     if (el.type === "video" && el.stabilization?.mediaId) used.add(el.stabilization.mediaId);
+    if (el.type === "video" && el.smooth) used.add(el.smooth.mediaId);
     if (el.type === "caption" && el.sourceMediaId) used.add(el.sourceMediaId);
   }
   for (const g of Object.values(project.multicams ?? {})) {
